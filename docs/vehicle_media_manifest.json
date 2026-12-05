@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-24T12:50:49.193Z",
+  "generatedAt": "2026-12-05T04:01:58.664Z",
   "qiniu": {
     "bucket": "tcg-media",
     "cdnBase": "",
@@ -628,11 +628,11 @@
         },
         {
           "fileName": "长安深蓝(G318)_v2.mp4",
-          "sha256": "",
-          "size": 0,
+          "sha256": "ac4b41ffc40960cf67cd36ba5669e03e251ad5981b1fb1ce3f4131d7ddc7d997",
+          "size": 3100111,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": "tcgv_ac4b41ffc4.mp4"
+          "releaseAsset": "default.tmp_1789747927882_.G318._v2.mp4"
         }
       ]
     },
@@ -747,11 +747,11 @@
         },
         {
           "fileName": "长安启源(EADO_PLUS)_v2_4ffd5489.mp4",
-          "sha256": "",
-          "size": 0,
+          "sha256": "ad959cdfbef2d7214af6783e64e30cd29cbb9e71a0f228848ad38d1b57157a58",
+          "size": 2391946,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": "tcgv_ad959cdfbe.mp4"
+          "releaseAsset": "default.tmp_1790148799313_.EADO_PLUS._v2_4ffd5489.mp4"
         }
       ]
     },
@@ -2130,11 +2130,11 @@
       "videos": [
         {
           "fileName": "奇瑞捷途JETOUR(G700-GAIA)_v1_fce9c2a6.mp4",
-          "sha256": "",
-          "size": 0,
+          "sha256": "e3af4b53576b15c6dd29c114198b5ab1611fe6231ab178f2ea9cfbd05571857e",
+          "size": 9516730,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": "tcgv_e3af4b5357.mp4"
+          "releaseAsset": "default.tmp_1790062198155_.JETOUR.G700-GAIA._v1_fce9c2a6.mp4"
         }
       ]
     },

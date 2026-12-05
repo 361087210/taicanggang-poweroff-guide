@@ -122,6 +122,7 @@ const TEST_SUITES = [
   'test:v10285-update-prompt',
   'test:v10286-rollback',
   'test:media-source-bench',
+  'test:video-crosscheck',
   'test:cross'
 ];
 

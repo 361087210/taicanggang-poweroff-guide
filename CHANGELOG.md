@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### 跨仓视频资产复刻评估与三条断链修复（分支 feat/tcg-assets-import）
+
+- 新增 `docs/dev/22-tcg-poweroff-复刻评估与引进方案.md`：源仓 `tcg-poweroff`（私有）逐项评估，结论为「视频实体已同源，无需搬运 449 MB；照片零增量；方案不复制原文」。
+- 新增 `docs/video_crosscheck_tcg.json`：49 条跨仓只读校验基准（MD5 / bytes / sha256 / git blob SHA-1 同源证明）。
+- 修复：3 个视频的 `docs/media_release_map.json` 与 `js/00-bootstrap.js#MEDIA_DIRECT_ASSETS` 原指向 Release 中不存在的 `tcgv_*.mp4` 规范名，播放必 404；改为 Release 实测存在的 `default.tmp_*.mp4` 实际资产名。
+- 补齐：`docs/video_fingerprints.json` 46/49 → 49/49；重生成 `docs/vehicle_media_manifest.json` / `docs/vehicle_media_mapping.json` / `media_library.json`，视频 sha256 46/49 → 49/49。
+- 门禁：`scripts/check_video_crosscheck.js` + `tests/test_video_crosscheck.js` + `npm run test:video-crosscheck`，已登记 `run_all_tests.js` 与 `ci.yml`。先红（13 项失败）后绿，常驻断言防复发。
+- 未改动版本号与七源版本文件（不涉及发版）；未上传任何 Release 资产。
+
+
 本文件记录太仓港商品车断电操作标准化指导平台的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [10.28.4] - 2026-11-28

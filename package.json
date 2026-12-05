@@ -127,6 +127,7 @@
     "check:fields": "node scripts/check_field_duplicates.js",
     "check:ownership": "node scripts/check_media_ownership.js",
     "test:v10251-gc": "node tests/test_v10251_media_gc_plan.js",
-    "test:v10251": "node tests/test_v10251_media_fallback.js"
+    "test:v10251": "node tests/test_v10251_media_fallback.js",
+    "test:video-crosscheck": "node tests/test_video_crosscheck.js"
   }
 }

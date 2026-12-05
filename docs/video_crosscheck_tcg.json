@@ -1,0 +1,611 @@
+{
+ "schemaVersion": 1,
+ "generatedAt": "2026-12-05T03:51:40+00:00",
+ "source": {
+  "repo": "361087210/tcg-poweroff",
+  "commit": "6f0294254e8d37f8fc96529edf2153da4602795f",
+  "private": true,
+  "manifests": [
+   "cos-upload/baseline-manifest.tsv",
+   ".baseline-media/upload-manifest.csv"
+  ]
+ },
+ "method": "git blob SHA-1 + MD5 双算法比对。3 个断链视频已从主仓 media-videos Release 下载实测，blob SHA-1 与源仓 tree 完全一致，证明两仓视频逐字节同源，无需搬运 449 MB。",
+ "note": "只读跨仓校验基准，不参与运行时。key = media-videos Release 中实际存在的资产名；3 条的 canonicalAsset 为内容哈希规范名（当前 Release 未存该名，映射表已指向实际名）。sha256 唯一真源仍是 docs/video_fingerprints.json。",
+ "assets": {
+  "tcgv_0267256ec1.mp4": {
+   "sourceFile": "tcgv_0267256ec1.mp4",
+   "bytes": 14113244,
+   "sha256": "94066cb228c6b048e35e4fc0f578c0d7ede0b7ef4ae72a241c83a084b21102b0",
+   "md5": "2e5b825ee82af6da462dbca4ea3faa5d",
+   "releaseAsset": "tcgv_0267256ec1.mp4",
+   "gitBlobSha1": "dfeb4de1cf00217e56d63203a1cda33d0926e287",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "上汽名爵_赛博斯特.mp4"
+   ]
+  },
+  "tcgv_104bb1ef84.mp4": {
+   "sourceFile": "tcgv_104bb1ef84.mp4",
+   "bytes": 12328133,
+   "sha256": "a6068b296a983e669cf069c933329a4f646cff56fbcb30550cc10f40bcaa6ef5",
+   "md5": "e6f768c511c3eecd2b4a7c6c70843848",
+   "releaseAsset": "tcgv_104bb1ef84.mp4",
+   "gitBlobSha1": "8b9a96f28b583057fa3fdcd5ad5a0350a34637cb",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "上汽名爵_ZS_HS_EHS_PHEV_.mp4"
+   ]
+  },
+  "tcgv_1a4e8e380c.mp4": {
+   "sourceFile": "tcgv_1a4e8e380c.mp4",
+   "bytes": 2836529,
+   "sha256": "f51e9ecf9ccd80212e4eb771e27fbcc08efc915c5a48fe083404088933ac3185",
+   "md5": "",
+   "releaseAsset": "tcgv_1a4e8e380c.mp4",
+   "gitBlobSha1": "127f2a672391ed0203da4b65290eec6a02400318",
+   "note": "源仓 .baseline-media/upload-manifest 覆盖(仅 sha256 前16位)",
+   "originalNames": [
+    "比亚迪唐_ATTO8.mp4"
+   ]
+  },
+  "tcgv_1d7b63d0d5.mp4": {
+   "sourceFile": "tcgv_1d7b63d0d5.mp4",
+   "bytes": 9484553,
+   "sha256": "3442c98efec9bae8120ff04315b8aee97e92a6adaf82ceb545f131b1625eb72c",
+   "md5": "1fa5e31785a07829e4ae6bd1079e7684",
+   "releaseAsset": "tcgv_1d7b63d0d5.mp4",
+   "gitBlobSha1": "ecdc799af7f1c906a75fa37fec8d197bbac79cc5",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "奇瑞捷途JETOUR_T1_I_DM.mp4"
+   ]
+  },
+  "tcgv_212333ea73.mp4": {
+   "sourceFile": "tcgv_212333ea73.mp4",
+   "bytes": 10713444,
+   "sha256": "b91879b5118f4f19d027932346eb21bb7c65dab234f401ce1505a78f6e5ad01a",
+   "md5": "f834d925169afb621b75d8c9c7511af8",
+   "releaseAsset": "tcgv_212333ea73.mp4",
+   "gitBlobSha1": "16f7838be164efa26e4cfd94da690ec8d13a2d4c",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "奇瑞瑞虎_瑞虎7PRO.mp4"
+   ]
+  },
+  "tcgv_22119c21b2.mp4": {
+   "sourceFile": "tcgv_22119c21b2.mp4",
+   "bytes": 3390364,
+   "sha256": "f71c141dc251d47d5eb0a15fb72684587c4f85cc3fe435239ed0ef31a4b13b3b",
+   "md5": "0324a3ea40f8c69c0189432d55a18683",
+   "releaseAsset": "tcgv_22119c21b2.mp4",
+   "gitBlobSha1": "905d9c3ede82596aba9870dac7140e553f3c0087",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "比亚迪元_元UP.mp4"
+   ]
+  },
+  "tcgv_2390f2570f.mp4": {
+   "sourceFile": "tcgv_2390f2570f.mp4",
+   "bytes": 11585321,
+   "sha256": "1a75db222eae1167c4314aa77dabccc7a73cbbbf28c1888d6b04c242b7ccb86d",
+   "md5": "4ade8137a8698944b46848307bdae3b9",
+   "releaseAsset": "tcgv_2390f2570f.mp4",
+   "gitBlobSha1": "5abe42e883f757b1c17321f36e4acd5c9ed7b07c",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "东风锐棋_RICH__RICH6.mp4"
+   ]
+  },
+  "tcgv_24411bae03.mp4": {
+   "sourceFile": "tcgv_24411bae03.mp4",
+   "bytes": 7238689,
+   "sha256": "0badf3e31731d129061e983256938a23e629855e516a9e97f0f45b2a1eef873a",
+   "md5": "0730b2d9a9bb0da446d22b2e202816e2",
+   "releaseAsset": "tcgv_24411bae03.mp4",
+   "gitBlobSha1": "d25497ce490a1968d5961def027fbf3e77a2f690",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "长安启源_EADO_PLUS.mp4"
+   ]
+  },
+  "tcgv_31d9a7e1f6.mp4": {
+   "sourceFile": "tcgv_31d9a7e1f6.mp4",
+   "bytes": 8644005,
+   "sha256": "dde8dff0afd0116171c2b98cf5053436bf9da240daddcb5ad56a2138aaffbcbc",
+   "md5": "",
+   "releaseAsset": "tcgv_31d9a7e1f6.mp4",
+   "gitBlobSha1": "fd6e87f5fea10bd4ec82619e9eac6f3f79ec9716",
+   "note": "源仓 .baseline-media/upload-manifest 覆盖(仅 sha256 前16位)",
+   "originalNames": [
+    "比亚迪海豚_低配.mp4"
+   ]
+  },
+  "tcgv_3a9d541a72.mp4": {
+   "sourceFile": "tcgv_3a9d541a72.mp4",
+   "bytes": 16569637,
+   "sha256": "60398e22640b0c413193afdab1c8c57cdc22660fbac2391cce97f4a2a7193672",
+   "md5": "4d57b8f183edd50d7e464b48bddcb34a",
+   "releaseAsset": "tcgv_3a9d541a72.mp4",
+   "gitBlobSha1": "602a6a863d597aeb82312cc1fa2bb37a2308daef",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "长安长安之星_小货车.mp4"
+   ]
+  },
+  "tcgv_3af4ec1480.mp4": {
+   "sourceFile": "tcgv_3af4ec1480.mp4",
+   "bytes": 6740331,
+   "sha256": "e0e282ce9493c4528e1700bb8becf65b77c1dcd95b67e1abf7d08924cda65103",
+   "md5": "53daad46f4c24c59a64c275e17eb38f4",
+   "releaseAsset": "tcgv_3af4ec1480.mp4",
+   "gitBlobSha1": "30010af529bbd5916751dc0860e3adcee51cd70b",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "江淮E_JS1_4_E_JS1_4.mp4"
+   ]
+  },
+  "tcgv_3cbf27c326.mp4": {
+   "sourceFile": "tcgv_3cbf27c326.mp4",
+   "bytes": 18099624,
+   "sha256": "a067f51a64f2a9c5f664d98519ce2ee3549777cda345af0b670d4cdf643923ed",
+   "md5": "165dcd5b8f17568c91a8dfff51e631b9",
+   "releaseAsset": "tcgv_3cbf27c326.mp4",
+   "gitBlobSha1": "033dd6ab960eb9cb95957f08ddb1a5da3be5c8c0",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "比亚迪海豹_海豹DM_I.mp4"
+   ]
+  },
+  "tcgv_3d0e993e4d.mp4": {
+   "sourceFile": "tcgv_3d0e993e4d.mp4",
+   "bytes": 6114647,
+   "sha256": "53bcef4e3862959c0371b4d58cc1b2aa89c49027e2620281c3f06d48cb8de66e",
+   "md5": "04ec841149f7af56167df6bf939c2e51",
+   "releaseAsset": "tcgv_3d0e993e4d.mp4",
+   "gitBlobSha1": "5e2658a3b8e417df97015cfbbbe821ce7851ceed",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "上汽大通_大通货车.mp4"
+   ]
+  },
+  "tcgv_44e962a169.mp4": {
+   "sourceFile": "tcgv_44e962a169.mp4",
+   "bytes": 13685910,
+   "sha256": "e9482160d499ec5f44954588854a2b4c084839dcd5b197d0140e1746bdd05ac2",
+   "md5": "351af8ce67f398022353d13f74ae1536",
+   "releaseAsset": "tcgv_44e962a169.mp4",
+   "gitBlobSha1": "b2a9aaec5434d8a6afb27b41ec5e7ac02079df59",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "奇瑞捷途JETOUR_DASHENG.mp4"
+   ]
+  },
+  "tcgv_454b6bb506.mp4": {
+   "sourceFile": "tcgv_454b6bb506.mp4",
+   "bytes": 14264319,
+   "sha256": "62cab25d6dbd1e3f0bc4e474ec92fc8d919db36cbeeb5bbec19df40f46c43533",
+   "md5": "9a93627a1116ced58029564159b44f51",
+   "releaseAsset": "tcgv_454b6bb506.mp4",
+   "gitBlobSha1": "b087e1c4c8633c736fc9b2d9c485e052ed74f794",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "吉利沃尔沃_S60.mp4"
+   ]
+  },
+  "tcgv_4b14a1d1ef.mp4": {
+   "sourceFile": "tcgv_4b14a1d1ef.mp4",
+   "bytes": 17551332,
+   "sha256": "fd0c315939c97202e976acbc5c232521ef7b7aa8b7d2f4eac2d1b89013a42b9e",
+   "md5": "4be31768f926ace3347492e5ded570a3",
+   "releaseAsset": "tcgv_4b14a1d1ef.mp4",
+   "gitBlobSha1": "f9165b2f6d9ede3892a69a0931438a192231f069",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "东风小康_MPVC37.mp4"
+   ]
+  },
+  "tcgv_4cda31cd18.mp4": {
+   "sourceFile": "tcgv_4cda31cd18.mp4",
+   "bytes": 6142369,
+   "sha256": "608af0555987685c3d353b3ff0711f8cd91ff526371a82f6fc16004032df3739",
+   "md5": "154bfcd67091fe2c18448e7cf3cada71",
+   "releaseAsset": "tcgv_4cda31cd18.mp4",
+   "gitBlobSha1": "7031278a98f8b4c3932b24b393f89dd0e1380c5f",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "吉利极氪_极氪001_X_7X.mp4"
+   ]
+  },
+  "tcgv_54a5a92db2.mp4": {
+   "sourceFile": "tcgv_54a5a92db2.mp4",
+   "bytes": 16304541,
+   "sha256": "b6707ba2b9f852e3b345aadbe6a654e4108c60c81fda594c538a1072b40d2f2c",
+   "md5": "2fdc798c59b301f0eb63728d5175857a",
+   "releaseAsset": "tcgv_54a5a92db2.mp4",
+   "gitBlobSha1": "34e3b7be748fa43983414ce072494921cfddeed0",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "东风风神_风神HUGEMHD500T_MAGEMHD500T.mp4"
+   ]
+  },
+  "tcgv_572084283f.mp4": {
+   "sourceFile": "tcgv_572084283f.mp4",
+   "bytes": 8949872,
+   "sha256": "a782e0cfa795fd6c8fa635c4c6425ad49595b57073919bb8bd9b1dfacb9a6e42",
+   "md5": "8fc978cefcb09d5a9f2c15c6416a234e",
+   "releaseAsset": "tcgv_572084283f.mp4",
+   "gitBlobSha1": "79393ac0972817d9b50f20618b8a9a7f36d0f77d",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "长安悦翔_CS15_CS35MAX_CS75_CS55PLUS_2025款_.mp4"
+   ]
+  },
+  "tcgv_592deb3e23.mp4": {
+   "sourceFile": "tcgv_592deb3e23.mp4",
+   "bytes": 7201448,
+   "sha256": "32ec41c62d37396d0a78f5b33548c356035228b47c89240db67beee37110c647",
+   "md5": "b31450fb8efcc3e660258f8be2138993",
+   "releaseAsset": "tcgv_592deb3e23.mp4",
+   "gitBlobSha1": "3f8be338eb45f47857ebb58fdc052d37a70e9422",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "长安启源_CS55PLUS_2026款_.mp4"
+   ]
+  },
+  "tcgv_5f94195e59.mp4": {
+   "sourceFile": "tcgv_5f94195e59.mp4",
+   "bytes": 6503700,
+   "sha256": "42d92d9fb1219bd6b2a8b6307d988e7c7565739e1ea1898f95ca91adeb2fc3ca",
+   "md5": "47fd61704dfb6741769fad9b7bc448bf",
+   "releaseAsset": "tcgv_5f94195e59.mp4",
+   "gitBlobSha1": "59acf477e4225ee5d12305b31f4afdc10d3c8f08",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "长安糯米_糯米.mp4"
+   ]
+  },
+  "tcgv_6e6b51930c.mp4": {
+   "sourceFile": "tcgv_6e6b51930c.mp4",
+   "bytes": 10627875,
+   "sha256": "d3d7abd7b7f0292da0e8d10cef36cfafd55dc3c79fbde798e77934d7fd053a69",
+   "md5": "c4e4f88f68680a8204975e48a4297e57",
+   "releaseAsset": "tcgv_6e6b51930c.mp4",
+   "gitBlobSha1": "1002a51fb502b0c31c04e34b999b9761d5471b06",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "吉利银河_EX5_银河E5_.mp4"
+   ]
+  },
+  "tcgv_6f0841a530.mp4": {
+   "sourceFile": "tcgv_6f0841a530.mp4",
+   "bytes": 12188382,
+   "sha256": "c4e9e2e1126045f387015a67f31101e2557e56db5977d7f52e61af93038d2110",
+   "md5": "ff9b4e2029a2a9e612e58d929e25e5d2",
+   "releaseAsset": "tcgv_6f0841a530.mp4",
+   "gitBlobSha1": "210b6c635b5f89ec905ca661a2f6a518e3d047a5",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "奇瑞欧萌达_欧萌达5.mp4"
+   ]
+  },
+  "tcgv_77f5a28d53.mp4": {
+   "sourceFile": "tcgv_77f5a28d53.mp4",
+   "bytes": 8782659,
+   "sha256": "88e1b072643555fd1c6c10b1ae23ea019078f3e04dfe51163be879ca62fffb34",
+   "md5": "5f60464b2582eb5e18a72ddfdbd74bc7",
+   "releaseAsset": "tcgv_77f5a28d53.mp4",
+   "gitBlobSha1": "3dded252542bcdce92ed3326a9bf7ee96c1e4dea",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "奇瑞捷途JETOUR_X50.mp4"
+   ]
+  },
+  "tcgv_78fe67067e.mp4": {
+   "sourceFile": "tcgv_78fe67067e.mp4",
+   "bytes": 12752778,
+   "sha256": "e84384de46133a2e47375a682dd343ac39d253d808b18ab53723e4a5d17932a6",
+   "md5": "7ecc9e340d79b62d142b93e502dd630d",
+   "releaseAsset": "tcgv_78fe67067e.mp4",
+   "gitBlobSha1": "840e183429918c562470715e0ff8a400cda443fd",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "奇瑞东南SOUEAST_S07.mp4"
+   ]
+  },
+  "tcgv_83b045688d.mp4": {
+   "sourceFile": "tcgv_83b045688d.mp4",
+   "bytes": 14540909,
+   "sha256": "0739fa9f85cdd3c393a8fed3e40471eb5aa680db35350afbd5021184593ec24e",
+   "md5": "022748025a043f2951fb6b418fd9edd7",
+   "releaseAsset": "tcgv_83b045688d.mp4",
+   "gitBlobSha1": "d0ba8203a522a7c80e1d35d8d5d854aab49c0234",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "长城好猫_好猫.mp4"
+   ]
+  },
+  "tcgv_88925e8630.mp4": {
+   "sourceFile": "tcgv_88925e8630.mp4",
+   "bytes": 11129809,
+   "sha256": "ab0c79607fc6edef23e1b7b6e48e91bf40d04c4f55c55ad40cb6d5cd57a16f78",
+   "md5": "41425b9dd5639ecca7f479feb64d4ad1",
+   "releaseAsset": "tcgv_88925e8630.mp4",
+   "gitBlobSha1": "27d48bcb19802a02b9c6b5425f77adb383ea6a97",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "吉利领克_领克02.mp4"
+   ]
+  },
+  "tcgv_899fce1c47.mp4": {
+   "sourceFile": "tcgv_899fce1c47.mp4",
+   "bytes": 8840403,
+   "sha256": "f0e02a0d05fe127df0b6f1e01f0e6359c05c2129b653737025f13a589b3b3c38",
+   "md5": "ded3be24dfbac0d3086e250456479592",
+   "releaseAsset": "tcgv_899fce1c47.mp4",
+   "gitBlobSha1": "537b49d2cf2e4b59ab99eea08ad5af58a0a93652",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "比亚迪海鸥_高配_天窗_.mp4"
+   ]
+  },
+  "tcgv_8a190f229f.mp4": {
+   "sourceFile": "tcgv_8a190f229f.mp4",
+   "bytes": 13010319,
+   "sha256": "076212259905edeeb77e8e0da881ba4cc9887796ef550789bd7bfbc69aa59861",
+   "md5": "f67800d5bc6856bbabff350c183f83a9",
+   "releaseAsset": "tcgv_8a190f229f.mp4",
+   "gitBlobSha1": "ec270c5de6e40d36bb6b471447c8b57f7a9b03d3",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "奇瑞艾瑞泽_艾瑞泽5PRO.mp4"
+   ]
+  },
+  "tcgv_8a31a3eac5.mp4": {
+   "sourceFile": "tcgv_8a31a3eac5.mp4",
+   "bytes": 9176116,
+   "sha256": "23f783c367582a8f04e42999b832c16fcf4a9cadb35b1e91f85b61d7fec573ca",
+   "md5": "21b6dda69d77dd6c6e4120dd50841991",
+   "releaseAsset": "tcgv_8a31a3eac5.mp4",
+   "gitBlobSha1": "986c180c62339d36c00ecc16061f509390767cd3",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "奇瑞捷途JETOUR_T2_I_DM.mp4"
+   ]
+  },
+  "tcgv_a93a5f2ac6.mp4": {
+   "sourceFile": "tcgv_a93a5f2ac6.mp4",
+   "bytes": 14367122,
+   "sha256": "a0ac7d79e341bd049f45fb8c1d81c53933a7c8d181ed532eff3684df7a157e93",
+   "md5": "7312dcbe8b46594fccd787b0008203fc",
+   "releaseAsset": "tcgv_a93a5f2ac6.mp4",
+   "gitBlobSha1": "a3231e0c7562a75ec0d90064e6f8128aa8d05b4e",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "长安深蓝_G318.mp4"
+   ]
+  },
+  "tcgv_abb8e25867.mp4": {
+   "sourceFile": "tcgv_abb8e25867.mp4",
+   "bytes": 9594556,
+   "sha256": "b6bc3bfcd0686ac35c83cded05fdc87be2cd90aea2ec072e7d111654da157135",
+   "md5": "00b773057c01c4459d43b5f3e8511bd9",
+   "releaseAsset": "tcgv_abb8e25867.mp4",
+   "gitBlobSha1": "8fe6454e60a638ecb29e4eedd25823409be6b89d",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "奇瑞捷途JETOUR_T2_XWD.mp4"
+   ]
+  },
+  "tcgv_b1cd814e4b.mp4": {
+   "sourceFile": "tcgv_b1cd814e4b.mp4",
+   "bytes": 8321693,
+   "sha256": "4b3e39ed2b82ccf8e7233674125cb6b20b33f608330af7ad0564758633bc081d",
+   "md5": "eb2205d17e6e8700429e46ecc6bb6cec",
+   "releaseAsset": "tcgv_b1cd814e4b.mp4",
+   "gitBlobSha1": "644dd1fc76bbc8afc5452535abfaa2d1f68296f4",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "长安深蓝_S7_S5.mp4"
+   ]
+  },
+  "tcgv_b3d7b8ed9a.mp4": {
+   "sourceFile": "tcgv_b3d7b8ed9a.mp4",
+   "bytes": 8864889,
+   "sha256": "c636f451a35ddb265b85a986d54f0a1f4ec98780da9af594ab7e2cf427d4fb2d",
+   "md5": "e5e954d83e604218b42e344f242b947c",
+   "releaseAsset": "tcgv_b3d7b8ed9a.mp4",
+   "gitBlobSha1": "a3c3e3fca52fe5efa224f36a917fd89e751a1f1d",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "奇瑞东南SOUEAST_S08DM.mp4"
+   ]
+  },
+  "tcgv_b5fc668c92.mp4": {
+   "sourceFile": "tcgv_b5fc668c92.mp4",
+   "bytes": 6020510,
+   "sha256": "06e99eb976e07d36eb2846c3028def92ee0ef88b94d45e841e2fc3d45ce0137d",
+   "md5": "",
+   "releaseAsset": "tcgv_b5fc668c92.mp4",
+   "gitBlobSha1": "7d117bc55456e8fef7a7f31763572b04d04ee97e",
+   "note": "源仓 .baseline-media/upload-manifest 覆盖(仅 sha256 前16位)",
+   "originalNames": [
+    "通用断电视频.mp4"
+   ]
+  },
+  "tcgv_ba44523dad.mp4": {
+   "sourceFile": "tcgv_ba44523dad.mp4",
+   "bytes": 10057701,
+   "sha256": "4a5725d8ee33f880f56fbbfd6cc360e3ebaf3a75ff84ced116038ea2bd7578bd",
+   "md5": "9a98415e5f77b71b2a5ad7f6186cdbf5",
+   "releaseAsset": "tcgv_ba44523dad.mp4",
+   "gitBlobSha1": "7090c2e93b61efc1e44fe60798a2e5298506db78",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "东风风行_T5EVO.mp4"
+   ]
+  },
+  "tcgv_c8f5274b15.mp4": {
+   "sourceFile": "tcgv_c8f5274b15.mp4",
+   "bytes": 5369747,
+   "sha256": "f53b0bcdfb7e38e788e9d0e277eef3ad8f4857545a4d6ecac02087aee958df1d",
+   "md5": "a347180ee8313e5f9e3352d3a897a426",
+   "releaseAsset": "tcgv_c8f5274b15.mp4",
+   "gitBlobSha1": "0a66694a2b4cd27e3e6594af5f6e0a7427866040",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "比亚迪宋_宋PLUS_DM_I.mp4"
+   ]
+  },
+  "tcgv_cea9e0e51f.mp4": {
+   "sourceFile": "tcgv_cea9e0e51f.mp4",
+   "bytes": 13003534,
+   "sha256": "824d91b9cc26da8f3f89ccfba723ab8139c0cc3151cb7521b3a363e9b1c799ef",
+   "md5": "3c82a1cb80d206e91ddf649dcda615a9",
+   "releaseAsset": "tcgv_cea9e0e51f.mp4",
+   "gitBlobSha1": "d7ded18ae828636e3ba37f6ccba141e05dba9d6b",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "长安UNI__UNI_T.mp4"
+   ]
+  },
+  "tcgv_dc3fd70d32.mp4": {
+   "sourceFile": "tcgv_dc3fd70d32.mp4",
+   "bytes": 11739954,
+   "sha256": "e488176b8974d561c2aac864cb741f3c41d2eca06c35c6fdcf5e76d638eae810",
+   "md5": "305faf65578c92619d1fab749362053d",
+   "releaseAsset": "tcgv_dc3fd70d32.mp4",
+   "gitBlobSha1": "506407f79418bd85d642014bdfc2f838abc90695",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "东风风度_帕拉丁_PALADIN_.mp4"
+   ]
+  },
+  "tcgv_e01aad92b9.mp4": {
+   "sourceFile": "tcgv_e01aad92b9.mp4",
+   "bytes": 9149298,
+   "sha256": "b8323c12b3c4f6c158784715e8d6c20225581ced89ce6db60b7410d1e2d6b0a2",
+   "md5": "bbdf4e5c6e5da6619bece7493d85bed5",
+   "releaseAsset": "tcgv_e01aad92b9.mp4",
+   "gitBlobSha1": "5f0f3796114903e27f9b5b1685300a29b8680811",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "比亚迪腾势_方程豹B5.mp4"
+   ]
+  },
+  "tcgv_e6e7f70cf0.mp4": {
+   "sourceFile": "tcgv_e6e7f70cf0.mp4",
+   "bytes": 16480362,
+   "sha256": "e3e2840a511208174494486dfd4a382f58ece297dedd1c4b206633a9758e6a24",
+   "md5": "1780271a5577c0c51f94543d64e3b90c",
+   "releaseAsset": "tcgv_e6e7f70cf0.mp4",
+   "gitBlobSha1": "f5a1d8a31106ac9d97b068c482d82664342761ba",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "零跑零跑_零跑B10.mp4"
+   ]
+  },
+  "tcgv_e84bf378ac.mp4": {
+   "sourceFile": "tcgv_e84bf378ac.mp4",
+   "bytes": 8902760,
+   "sha256": "0849e7045c1d7d457e3860d19669f03d110b1d429dcea3d70b39a3c5963864d2",
+   "md5": "4ea01dbee7797dcd85bc56581f3cd348",
+   "releaseAsset": "tcgv_e84bf378ac.mp4",
+   "gitBlobSha1": "9a107590d8dd66827736cf37563a0a6d8993aaee",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "奇瑞捷途JETOUR_X70.mp4"
+   ]
+  },
+  "tcgv_eb64e09d2f.mp4": {
+   "sourceFile": "tcgv_eb64e09d2f.mp4",
+   "bytes": 8536413,
+   "sha256": "62bebcd543fa19a72f31cee429b849841351309ab22bb713c883b7d9cec7d74e",
+   "md5": "35cff5bf236b0e51038c0f27196cc7d9",
+   "releaseAsset": "tcgv_eb64e09d2f.mp4",
+   "gitBlobSha1": "bbc8462145a8f8285dfe801f482f4b3308999fec",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "长城哈佛_H6.mp4"
+   ]
+  },
+  "tcgv_ec0bb6fa76.mp4": {
+   "sourceFile": "tcgv_ec0bb6fa76.mp4",
+   "bytes": 7338817,
+   "sha256": "137aece21524c83c4c3f0c1309350df24bc3155d2af6ba3a25ce2d36fd9dbb51",
+   "md5": "62b502c9cf4d536c6b1c4f853871e3af",
+   "releaseAsset": "tcgv_ec0bb6fa76.mp4",
+   "gitBlobSha1": "7e2ac89b38d6b0eb0929126d9c9fb5010a409715",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "奇瑞瑞虎_瑞虎8_CSH.mp4"
+   ]
+  },
+  "tcgv_ec0bb6fa76_2.mp4": {
+   "sourceFile": "tcgv_ec0bb6fa76_2.mp4",
+   "bytes": 7353361,
+   "sha256": "d96cb9c2749a812ee26201f8e54125496412091b877c8114b38a43b94b716ab2",
+   "md5": "a9fced27efb42aac0b138bfbf49bbf66",
+   "releaseAsset": "tcgv_ec0bb6fa76_2.mp4",
+   "gitBlobSha1": "152c78db983380b30f97d069bef025ef4ff30445",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "长安皮卡_HUNTER_猎手_燃油版_混动版.mp4"
+   ]
+  },
+  "tcgv_f543b57fde.mp4": {
+   "sourceFile": "tcgv_f543b57fde.mp4",
+   "bytes": 6333627,
+   "sha256": "b348d820f618e720877ea5e5c853e3a383732d70547d3cd286425d3709bb99d7",
+   "md5": "f757439ef4059630a4b6f951682f1f92",
+   "releaseAsset": "tcgv_f543b57fde.mp4",
+   "gitBlobSha1": "eaba8584aaa8a04e5b0c29715e1e0c6199263214",
+   "note": "源仓 baseline-manifest 覆盖",
+   "originalNames": [
+    "东风VIGO_VIGO_纳米06海外版__纳米06国内版.mp4"
+   ]
+  },
+  "default.tmp_1789747927882_.G318._v2.mp4": {
+   "sourceFile": "default.tmp_1789747927882_.G318._v2.mp4",
+   "bytes": 3100111,
+   "md5": "6aa7ac3554e69d7705e50504957dae14",
+   "sha256": "ac4b41ffc40960cf67cd36ba5669e03e251ad5981b1fb1ce3f4131d7ddc7d997",
+   "releaseAsset": "default.tmp_1789747927882_.G318._v2.mp4",
+   "gitBlobSha1": "a03765b45bfcde66aaa99e8dfb65f3ec4adf2a6e",
+   "sourceTreeSha1": "a03765b45bfcde66aaa99e8dfb65f3ec4adf2a6e",
+   "originalNames": [
+    "长安深蓝(G318)_v2.mp4"
+   ],
+   "note": "源仓 default.tmp 临时名；主仓 Release 同名资产已实测存在，sha256 前10位即规范资产名",
+   "canonicalAsset": "tcgv_ac4b41ffc4.mp4"
+  },
+  "default.tmp_1790062198155_.JETOUR.G700-GAIA._v1_fce9c2a6.mp4": {
+   "sourceFile": "default.tmp_1790062198155_.JETOUR.G700-GAIA._v1_fce9c2a6.mp4",
+   "bytes": 9516730,
+   "md5": "1a7e7ba8e409d3e45f7ec35497d775bb",
+   "sha256": "e3af4b53576b15c6dd29c114198b5ab1611fe6231ab178f2ea9cfbd05571857e",
+   "releaseAsset": "default.tmp_1790062198155_.JETOUR.G700-GAIA._v1_fce9c2a6.mp4",
+   "gitBlobSha1": "42215496ef5f3a0df66cd2ec9cbec9d2da639b94",
+   "sourceTreeSha1": "42215496ef5f3a0df66cd2ec9cbec9d2da639b94",
+   "originalNames": [
+    "奇瑞捷途JETOUR(G700-GAIA)_v1_fce9c2a6.mp4"
+   ],
+   "note": "源仓 default.tmp 临时名；主仓 Release 同名资产已实测存在，sha256 前10位即规范资产名",
+   "canonicalAsset": "tcgv_e3af4b5357.mp4"
+  },
+  "default.tmp_1790148799313_.EADO_PLUS._v2_4ffd5489.mp4": {
+   "sourceFile": "default.tmp_1790148799313_.EADO_PLUS._v2_4ffd5489.mp4",
+   "bytes": 2391946,
+   "md5": "588f8aaded11048554ac9ab97733c158",
+   "sha256": "ad959cdfbef2d7214af6783e64e30cd29cbb9e71a0f228848ad38d1b57157a58",
+   "releaseAsset": "default.tmp_1790148799313_.EADO_PLUS._v2_4ffd5489.mp4",
+   "gitBlobSha1": "91c90eec29deee725ba09d212e4a1fafa40b5963",
+   "sourceTreeSha1": "91c90eec29deee725ba09d212e4a1fafa40b5963",
+   "originalNames": [
+    "长安启源(EADO_PLUS)_v2_4ffd5489.mp4"
+   ],
+   "note": "源仓 default.tmp 临时名；主仓 Release 同名资产已实测存在，sha256 前10位即规范资产名",
+   "canonicalAsset": "tcgv_ad959cdfbe.mp4"
+  }
+ }
+}

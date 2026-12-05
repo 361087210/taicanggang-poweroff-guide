@@ -415,6 +415,33 @@
    "sha256": "b348d820f618e720877ea5e5c853e3a383732d70547d3cd286425d3709bb99d7",
    "size": 6333627,
    "asset": "tcgv_f543b57fde.mp4"
+  },
+  "default.tmp_1789747927882_.G318._v2.mp4": {
+   "sha256": "ac4b41ffc40960cf67cd36ba5669e03e251ad5981b1fb1ce3f4131d7ddc7d997",
+   "size": 3100111
+  },
+  "长安深蓝(G318)_v2.mp4": {
+   "sha256": "ac4b41ffc40960cf67cd36ba5669e03e251ad5981b1fb1ce3f4131d7ddc7d997",
+   "size": 3100111,
+   "asset": "default.tmp_1789747927882_.G318._v2.mp4"
+  },
+  "default.tmp_1790062198155_.JETOUR.G700-GAIA._v1_fce9c2a6.mp4": {
+   "sha256": "e3af4b53576b15c6dd29c114198b5ab1611fe6231ab178f2ea9cfbd05571857e",
+   "size": 9516730
+  },
+  "奇瑞捷途JETOUR(G700-GAIA)_v1_fce9c2a6.mp4": {
+   "sha256": "e3af4b53576b15c6dd29c114198b5ab1611fe6231ab178f2ea9cfbd05571857e",
+   "size": 9516730,
+   "asset": "default.tmp_1790062198155_.JETOUR.G700-GAIA._v1_fce9c2a6.mp4"
+  },
+  "default.tmp_1790148799313_.EADO_PLUS._v2_4ffd5489.mp4": {
+   "sha256": "ad959cdfbef2d7214af6783e64e30cd29cbb9e71a0f228848ad38d1b57157a58",
+   "size": 2391946
+  },
+  "长安启源(EADO_PLUS)_v2_4ffd5489.mp4": {
+   "sha256": "ad959cdfbef2d7214af6783e64e30cd29cbb9e71a0f228848ad38d1b57157a58",
+   "size": 2391946,
+   "asset": "default.tmp_1790148799313_.EADO_PLUS._v2_4ffd5489.mp4"
   }
  }
 }
