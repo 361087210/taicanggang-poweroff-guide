@@ -2,6 +2,30 @@
 
 本文件记录太仓港商品车断电操作标准化指导平台的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [10.28.5] - 2026-12-05
+
+### tcg-poweroff 资产引进：媒体治理方案 + COS 上传校验工具
+
+从只读参考仓库 `361087210/tcg-poweroff`（`master` @ `6f02942`）评估并引进可复刻的媒体治理方案与 COS 工具链。**不改变 App 业务行为**。
+
+#### ✨ 新增:
+- **评估台账**：`docs/imports/tcg-poweroff/README.md` 逐类盘点 1325 个文件 / 610.9 MB，给出可复刻性、适配成本、价值与采纳结论
+- **媒体治理方案（适配版）**：按 v10.28.4 现行脚本与路径重写，保留“清单即真源 / 内容哈希 / 三类缺失处置”，删除已被源文档更正的 id 前缀建议
+- **COS 端上直传方案（参考）**：预签名 PUT、对象键格式、TTL、幂等键与保真校验；明确当前未接入
+- **COS 上传/校验工具**：
+  - `scripts/cos_upload_photos.py`：从 `vehicle_images/` 补传照片，默认演练、懒加载 SDK、内容哈希幂等
+  - `scripts/cos_upload_videos.py`：视频补传 `media-library/baseline/`，`--src` 必填
+  - `scripts/verify_cos_upload.js`：零依赖 HEAD + 字节数/MD5 校验，支持 `--limit` 抽样
+
+#### ✅ 验证:
+- 版本一致性：`check_version_consistency.js` 通过（10.28.5 / 102805）
+- 脚本：`py_compile`、`node --check` 通过；照片/视频上传演练输出 PLAN；真实 COS 抽样返回 `OK _共享/image1.jpeg`
+- `npm run test:all`：81/87 通过；6 个失败为本机 Node 26 的 `vm` 沙箱兼容问题，与本次仅新增文档/独立脚本无关
+
+#### 🔒 安全:
+- 上传脚本默认演练，必须显式 `--apply` 且配置 COS 凭据才写远端
+- 凭据只从环境变量或 `~/.tcg/cos-credentials.json` 读取，不写入仓库、不打印
+
 ## [10.28.4] - 2026-11-28
 
 ### 回滚流程实测修复：同名备份可区分 / 入口改名 / 体积显示

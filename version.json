@@ -1,9 +1,14 @@
 {
-  "version": "10.28.4",
-  "versionCode": 102804,
+  "version": "10.28.5",
+  "versionCode": 102805,
   "apkSize": "16.7MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.28.4/tcg_poweroff_v10.28.4.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.28.5/tcg_poweroff_v10.28.5.apk",
   "releaseNotes": [
+    "V10.28.5 tcg-poweroff 资产引进版。一句话总结: 从只读参考仓库 tcg-poweroff 评估并引进可复刻的媒体资源治理方案与 COS 上传/校验工具, 不改现有业务代码。",
+    "新增(评估): docs/imports/tcg-poweroff/README.md 逐类盘点 1325 个文件 / 610.9 MB, 给出可复刻性、适配成本、价值与采纳结论",
+    "新增(方案): 媒体资源治理方案-适配版(按 v10.28.4 现行脚本重写) + COS 端上直传方案-参考(预签名 PUT / 键格式 / TTL / 幂等键)",
+    "新增(工具): scripts/cos_upload_photos.py、cos_upload_videos.py、verify_cos_upload.js —— 默认演练、内容哈希幂等、零依赖 HEAD 抽样校验",
+    "说明: 本版不改变 App 业务行为; 上传脚本需显式 --apply 并配置 COS 凭据才会写远端, 凭据不落库",
     "V10.28.4 回滚体验修复版。一句话总结: 把回滚流程真实跑了一遍, 修掉同名备份无法区分、入口与「关于」版本历史重名、备份大小显示为空三个问题。",
     "修复(数据回滚): 云端备份恢复改为按 file token 下载 —— 同名多档(vehicle_backup_2026-10-03.json 两份)此前只能取到最新那份, 选不到较早副本; 列表同时显示秒级时间便于区分",
     "修复(命名): 「我的」里的入口改名「安装包回滚」, 弹层标题为「安装包回滚（历史版本）」, 与「关于 → 版本历史」彻底区分",
