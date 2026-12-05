@@ -44,7 +44,7 @@
 | ④ 替代路径 | 整目录复制 ❌ / 精选文件 ✅ / **只搬"校验基准 + 方法论"、不搬代码与视频实体** ✅（最低成本、零架构污染） |
 | ⑤ 反方 / 最可能失败点 | 盲目复制 → 449 MB 进公开 Git（超单文件 100 MB 上限）、私有仓 `PUBLISHABLE_KEY` 进公开仓、三份互相冲突的治理方案同时入库 |
 | ⑥ 执行决策 | 原方案（整仓复刻）不值得继续；改「分批引进」：A 已完成 → B（P0 架构，待确认）→ C（P1/P2，可延后） |
-| ⑦ 对抗性复核 | 修正 5 处：视频非 49/49 同名（46+3 别名）；主仓已有指纹管线；46 条 bytes 零差异；照片 0 条可补齐；3 个别名实为断链。并识别出 Release 上传在本环境受限，改用仓库内映射修复（可回滚、零外部写） |
+| ⑦ 对抗性复核 | 修正 5 处：视频非 49/49 同名（46+3 别名）；主仓已有指纹管线；46 条 bytes 零差异；照片 0 条可补齐；3 个别名实为断链。并识别出首轮上传受凭据读取异常影响未完成，改用仓库内映射修复（零外部写、可回滚、与现有指纹 CI 兼容） |
 
 ---
 
@@ -100,7 +100,7 @@
 
 1. **私有 → 公开**：已扫 90 个候选文本文件，`poweroff-miniprogram/utils/cloud.js:7` 含硬编码 `PUBLISHABLE_KEY`，**不得复制**；其余命中为环境变量名、文档示例与测试桩。本分支新增文件已过 `npm run scan:secrets` ✓。
 2. **449 MB 不进 Git**：GitHub 单文件 100 MB 上限、公开仓体积膨胀、21 号文档明确「不给视频进 Git」。本轮**零视频入库、零 Release 上传**。
-3. **Release 上传受限**：尝试以规范名补齐 3 个 Release 资产时，本环境对外 POST 被阻断；改为仓库内映射修复（改 `media_release_map.json` + `MEDIA_DIRECT_ASSETS` 指向已存在的实际资产名），零外部写、可回滚。若后续希望资产名统一为 `tcgv_<hash>.mp4`，需另行上传或用 `scripts/publish_media_release.js` 正规发版，不要手改。
+3. **未新增 Release 资产**：首轮尝试以规范名补齐 3 个资产时本机凭据读取异常（非 GitHub 侧限制），未完成上传；最终采用仓库内映射修复（改 `media_release_map.json` + `MEDIA_DIRECT_ASSETS` 指向已存在的实际资产名），零外部写、可回滚，且与每周 `fingerprint-videos.yml` 的资产名口径一致。若后续希望资产名统一为 `tcgv_<hash>.mp4`，需用 `scripts/publish_media_release.js` 正规发版并同步回填指纹，不要手改。
 4. **版本与规范门禁**：本批次不改 `version.json` / `config.xml` / `sw.js` 等七源版本文件，不升版本；`npm run test:version` ✓。CHANGELOG 以 `[Unreleased]` 记录。
 5. **先解决真源再接 COS**：21 号 §13 明确 P0（硬删、双真源）未解决前接 COS 会在错误真源上叠加复杂度。
 6. **生成物纪律**：`media_library.json` / `vehicle_media_manifest.json` / `vehicle_media_mapping.*` 均由现有生成脚本重生成，未手改。
