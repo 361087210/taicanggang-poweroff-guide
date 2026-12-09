@@ -4,7 +4,7 @@
  * 为什么: 此前用 vendor/tailwind.js(441KB, Play CDN 运行时 JIT) —— 它要在浏览器里
  *   扫描 DOM 再生成 CSS, 首屏白等 441KB 且带来运行时开销; 官方也警告不可用于生产。
  * 怎么生成: npm run build:tailwind（scripts/build_tailwind_css.js，内部用 npx tailwindcss@3.4.17
- *   扫描 demo.html + js/**/*.js，即"所有模板字符串里的类名"都会被收集）
+ *   扫描 demo.html + js 目录下全部 .js，即"所有模板字符串里的类名"都会被收集）
  * 校验: tests/test_v10261_tailwind_static.js 断言产物存在、体积上限、关键类齐全,
  *   并禁止 demo.html 再把运行时 tailwind 引回首屏。
  * 注意: 新增了模板里的类名后必须重新生成, 否则样式会缺失（测试会红）。
