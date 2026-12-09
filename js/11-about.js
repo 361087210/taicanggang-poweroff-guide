@@ -8,6 +8,17 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.28.5',
+    date: '2026-12-05',
+    highlight: 'tcg-poweroff 资产引进: 媒体治理方案 + COS 上传校验工具',
+    features: [
+      '新增(评估): docs/imports/tcg-poweroff/README.md 逐类盘点源仓库 1325 个文件 / 610.9 MB, 给出采纳/不采纳结论',
+      '新增(方案): 媒体资源治理方案-适配版 + COS 端上直传方案-参考(预签名 PUT / 键格式 / TTL / 幂等键)',
+      '新增(工具): cos_upload_photos.py / cos_upload_videos.py / verify_cos_upload.js, 默认演练、内容哈希幂等、零依赖校验',
+      '说明: 本版不改变 App 业务行为; 上传需显式 --apply 并配置 COS 凭据'
+    ]
+  },
+  {
     version: 'V10.28.4',
     date: '2026-11-28',
     highlight: '回滚流程实测修复: 同名备份可区分 + 入口改名 + 体积显示',
@@ -866,7 +877,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.28.4'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.28.5'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 
