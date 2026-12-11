@@ -1,9 +1,14 @@
 {
-  "version": "10.28.5",
-  "versionCode": 102805,
+  "version": "10.28.6",
+  "versionCode": 102806,
   "apkSize": "16.7MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.28.5/tcg_poweroff_v10.28.5.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.28.6/tcg_poweroff_v10.28.6.apk",
   "releaseNotes": [
+    "V10.28.6 登录/注册按钮可见性修复版。一句话总结: 修复 Tailwind 预编译产物头部注释提前闭合, 导致登录、注册等渐变主按钮白底白字“隐形”的问题。",
+    "修复(UI): 登录页「登 录」、注册页「提交注册」、重置密码「确认重置」等主按钮恢复显示与点击; 根因是注释中的 js 通配路径构成注释结束符, 使 Tailwind 的 --tw-gradient-* 变量规则被浏览器整条丢弃, bg-gradient-to-r 计算为 background-image:none",
+    "修复(构建): scripts/build_tailwind_css.js 头部注释改为不含通配路径的表述, 并同步修正已生成的 css/tailwind.build.css, 避免下次构建复发",
+    "测试(回归): test_v10261_tailwind_static 新增 T1d 断言, 保证产物首条规则前只有一个注释结束符",
+    "验证: Chromium 在移动端 / WebView 模拟 / 桌面三种环境 36 项检查全部通过, 登录、注册、返回登录均可点击",
     "V10.28.5 tcg-poweroff 资产引进版。一句话总结: 从只读参考仓库 tcg-poweroff 评估并引进可复刻的媒体资源治理方案与 COS 上传/校验工具, 不改现有业务代码。",
     "新增(评估): docs/imports/tcg-poweroff/README.md 逐类盘点 1325 个文件 / 610.9 MB, 给出可复刻性、适配成本、价值与采纳结论",
     "新增(方案): 媒体资源治理方案-适配版(按 v10.28.4 现行脚本重写) + COS 端上直传方案-参考(预签名 PUT / 键格式 / TTL / 幂等键)",

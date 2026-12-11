@@ -2,6 +2,22 @@
 
 本文件记录太仓港商品车断电操作标准化指导平台的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [10.28.6] - 2026-12-11
+
+### 登录/注册按钮可见性修复：Tailwind 产物注释提前闭合
+
+登录页「登 录」、注册页「提交注册」、重置密码「确认重置」等渐变主按钮此前不可见（元素仍占位、仍可点击）。
+
+#### 🐛 修复:
+- **根因**：`css/tailwind.build.css` 头部注释里的 `js/**/*.js` 中 `**/` 构成 CSS 注释结束符 `*/`，注释提前闭合；浏览器把紧随其后的 `*,:after,:before{--tw-gradient-*}` 变量预置规则整条丢弃
+- **连锁**：`--tw-gradient-from-position` 等变量未定义，`.bg-gradient-to-r` 的 `background-image` 计算为 `none`；`text-white` 主按钮落在白色卡片上，肉眼不可见
+- **修复**：构建脚本头部注释改为「js 目录下全部 .js」，同步修正已生成产物；新增静态回归断言 T1d
+
+#### ✅ 验证:
+- 版本一致性：`check_version_consistency.js` 通过（10.28.6 / 102806）
+- Chromium（Playwright）：移动端 390×844、WebView 模拟、桌面 1280×900 共 36 项检查全过；登录/注册按钮可见且有渐变底色，点击「登 录」触发校验提示，注册页可进可退
+- `node tests/test_v10261_tailwind_static.js`：21 passed / 0 failed
+
 ## [10.28.5] - 2026-12-05
 
 ### tcg-poweroff 资产引进：媒体治理方案 + COS 上传校验工具

@@ -8,6 +8,17 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.28.6',
+    date: '2026-12-11',
+    highlight: '登录/注册按钮可见性修复: Tailwind 产物注释提前闭合',
+    features: [
+      '修复(UI): 登录「登 录」、注册「提交注册」、重置密码「确认重置」等渐变主按钮不再隐形',
+      '根因: css/tailwind.build.css 头部注释中的 js 通配路径构成注释结束符, 提前闭合注释, Tailwind 的 --tw-gradient-* 变量规则被浏览器整条丢弃, bg-gradient-to-r 计算为 background-image:none',
+      '修复(构建): scripts/build_tailwind_css.js 头部注释不再输出裸注释结束符, 避免重新生成坏产物',
+      '测试(回归): test_v10261_tailwind_static 新增 T1d 断言, 保证产物首条规则前只有一个注释结束符'
+    ]
+  },
+  {
     version: 'V10.28.5',
     date: '2026-12-05',
     highlight: 'tcg-poweroff 资产引进: 媒体治理方案 + COS 上传校验工具',
@@ -877,7 +888,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.28.5'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.28.6'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 
