@@ -46,6 +46,14 @@ section('T1 首屏样式来源');
 check('T1a 已用预编译 CSS 的 <link>', demo.indexOf('<link rel="stylesheet" href="css/tailwind.build.css">') > 0);
 check('T1b 不再加载运行时 tailwind.js', demo.indexOf('vendor/tailwind.js') < 0);
 check('T1c 产物文件存在且非空', css.length > 5000, css.length + ' bytes');
+/* 头部注释里若出现裸的注释结束符（例如把扫描范围写成 js 通配路径）会提前闭合注释,
+ * 使紧随其后的 *,:after,:before 变量预置规则被浏览器整条丢弃 —— 渐变按钮
+ * (bg-gradient-to-r) 因 --tw-gradient-* 未定义而 computed 成 background-image:none,
+ * 白底白字肉眼不可见。判据: 首条规则之前只能有一个注释结束符。 */
+const firstRuleAt = css.indexOf('*,:after,:before{--tw-border-spacing-x');
+check('T1d 产物首规则是变量预置（头部注释未提前闭合）',
+  firstRuleAt > 0 && (css.slice(0, firstRuleAt).match(/\*\//g) || []).length === 1,
+  '首规则位置=' + firstRuleAt);
 
 section('T2 产物体积');
 const kb = Math.round(css.length / 1024);
