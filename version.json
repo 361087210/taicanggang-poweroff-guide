@@ -1,9 +1,12 @@
 {
-  "version": "10.28.6",
-  "versionCode": 102806,
+  "version": "10.28.7",
+  "versionCode": 102807,
   "apkSize": "16.7MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.28.6/tcg_poweroff_v10.28.6.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.28.7/tcg_poweroff_v10.28.7.apk",
   "releaseNotes": [
+    "V10.28.7 播放可观测性版。一句话总结: 新增非侵入式 QoE 埋点, 首帧/卡顿/失败/源切换四件套首次可见 —— 不改动已工作的 COS 主源与回退链。随本版打包发布。",
+    "新增(可观测): 18-playback-qoe.js 捕获阶段监听 <video> 事件, 采集首帧TTFF/卡顿率/播放失败率/源切换次数核心四件套, 本地环形缓冲 + 1小时节流, 摘要复用飞书反馈表上报(密钥不落前端)",
+    "不变: COS 主源(主) → GitHub(备) → 飞书云(兜底) → 本地缓存 的播放回退链, 源健康记忆机制",
     "V10.28.6 登录/注册按钮可见性修复版。一句话总结: 修复 Tailwind 预编译产物头部注释提前闭合, 导致登录、注册等渐变主按钮白底白字“隐形”的问题。",
     "修复(UI): 登录页「登 录」、注册页「提交注册」、重置密码「确认重置」等主按钮恢复显示与点击; 根因是注释中的 js 通配路径构成注释结束符, 使 Tailwind 的 --tw-gradient-* 变量规则被浏览器整条丢弃, bg-gradient-to-r 计算为 background-image:none",
     "修复(构建): scripts/build_tailwind_css.js 头部注释改为不含通配路径的表述, 并同步修正已生成的 css/tailwind.build.css, 避免下次构建复发",

@@ -8,6 +8,16 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.28.7',
+    date: '2026-12-13',
+    highlight: '播放可观测性(QoE): 首帧/卡顿/失败/源切换核心四件套首次可见',
+    features: [
+      '新增(可观测): js/18-playback-qoe.js 捕获阶段监听 <video> 事件, 采集首帧TTFF / 卡顿率 / 播放失败率 / 源切换次数',
+      '实现: 本地环形缓冲 + 1小时节流, 摘要复用飞书反馈表上报, 密钥不落前端, 零侵入现有播放链',
+      '不变: COS 主源 → GitHub 备 → 飞书云兜底 → 本地缓存 的播放回退链与源健康记忆机制'
+    ]
+  },
+  {
     version: 'V10.28.6',
     date: '2026-12-11',
     highlight: '登录/注册按钮可见性修复: Tailwind 产物注释提前闭合',
@@ -888,7 +898,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.28.6'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.28.7'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 

@@ -2,6 +2,26 @@
 
 本文件记录太仓港商品车断电操作标准化指导平台的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [10.28.7] - 2026-12-13
+
+### 播放可观测性(QoE): 首帧/卡顿/失败/源切换核心四件套首次可见
+
+基于最新 main（V10.28.6）迁移 QoE 改动，因 v10.28.5 / v10.28.6 均已发布，顺延为 v10.28.7。不改动已工作的 COS 主源与回退链。
+
+#### ✨ 新增:
+- **非侵入式 QoE 模块** `js/18-playback-qoe.js`：捕获阶段监听 `<video>` 事件，采集首帧 TTFF（多次中位数）/ 卡顿率（排除 seek 引起的 waiting）/ 播放失败率 / 源切换次数核心四件套
+- **上报复用飞书反馈表**：摘要经 `TCGErrorReport.capture` 走既有通道，1 小时独立节流，本地环形缓冲最多 50 条；无密钥/离线/字段不匹配一律静默降级，绝不影响播放主流程
+- **测试** `test_v10287_playback_qoe.js`：32 断言覆盖聚合纯函数/上报文案/事件状态机/上报节流/非侵入性
+
+#### 🔒 不变:
+- 播放源链 `COS 主 → GitHub 备 → 飞书云兜底 → 本地缓存` 与 30 分钟源健康记忆机制
+- 老配置（未填 COS/CDN）行为不变，QoE 模块仅旁观
+
+#### ✅ 验证:
+- `node tests/test_v10287_playback_qoe.js`：32 passed / 0 failed
+- 版本一致性 `check_version_consistency.js` 七源对齐通过（10.28.7 / 102807）
+- `check_ci_coverage.js`：新测试在 CI 可达闭包内
+
 ## [10.28.6] - 2026-12-11
 
 ### 登录/注册按钮可见性修复：Tailwind 产物注释提前闭合
