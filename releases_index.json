@@ -1,16 +1,31 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-12T18:40:55Z",
+  "generatedAt": "2026-12-12T18:56:39Z",
   "repo": "361087210/taicanggang-poweroff-guide",
   "latest": "10.28.5",
   "counts": {
-    "total": 99,
+    "total": 100,
     "complete": 68,
-    "partial": 25,
+    "partial": 26,
     "missing": 0,
     "unreleased": 6
   },
   "releases": [
+    {
+      "version": "10.28.7",
+      "tag": "v10.28.7",
+      "status": "partial",
+      "publishedAt": "2026-12-12T18:56:24Z",
+      "releaseUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/tag/v10.28.7",
+      "apk": null,
+      "apkSha256": null,
+      "ipa": {
+        "name": "tcg_poweroff_v10.28.7_ios.ipa",
+        "url": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.28.7/tcg_poweroff_v10.28.7_ios.ipa",
+        "size": 18779288
+      },
+      "rollbackable": true
+    },
     {
       "version": "10.28.6",
       "tag": "v10.28.6",
