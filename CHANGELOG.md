@@ -2,6 +2,28 @@
 
 本文件记录太仓港商品车断电操作标准化指导平台的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [10.29.2] - 2026-12-13
+
+### COS 主源接线：已部署云函数接入门面，资源库上传/删除/替换走 COS-first
+
+V10.29.1 的门面/入口之上，把**已部署并全链路验证的 cos-sts 云函数**（函数 URL，`GET + x-tcg-token`，STS 900s 最小权限）接入 TCG_COS 门面，并重建资源库与展示链的 COS 接线。未配置 STS 时所有写链与展示链行为与 V10.29.1 逐字节等价。
+
+#### ✨ 新增:
+- **tcg 协议适配器（`js/14-cos-transport.js`）**：`getCredentials` 支持双协议——本机录入令牌时走 `GET + x-tcg-token`（响应 `sessionToken` 映射为 `securityToken`，服务端时间校准 `timeOffset`）；否则保留 linkKey 协议。端点/令牌经 `setStsOverride` **内存注入**（15-cos-sync 从本机持久层读出后注入），**"门面不触碰持久化存储"红线不破**（test_v10291 40/0 继续全绿）
+- **STS 配置卡片（`js/15-cos-sync.js` + demo.html 同步设置区）**：仅组长可见，URL/令牌只存本机 localStorage，"测试连接"一键验证（`TCG_COS.testConnection`）
+- **资源库接线（`js/13-media-library.js`）**：上传 COS-first（失败自动回退飞书通道，登记失败回滚删对象）；硬删即时删 COS 对象（尽力而为，队列兜底）；回收站彻底删除走 COS 分支（不再要求飞书文件句柄）；新增原地替换 `replaceFlow`/`onReplaceFile`（旧对象备份到 `media-library/history/`，覆盖失败自动还原），预览面板对 COS 托管资产出现"替换文件"按钮
+- **展示链直链（`js/03-vehicles.js` + `js/06-media.js`）**：`mediaPhotoSrc` 助手——登记表里 COS 托管的资产主源直接走公有读直链（列表缩略图/详情格/照片查看器/视频播放源⓪），失败仍落原回退链（候选同名 → COS → 飞书 → 诚实空态）；非托管资产行为不变
+
+#### ✅ 验证:
+- 版本一致性：`test:version` 通过（10.29.2 / 102902）
+- 新增回归 `tests/test_v10292_media_cos_wiring.js`（30 断言，vm 归因加载完整 js/13）：助手分支 / 硬删 / 回收站 / 替换备份还原与守卫 / 上传 COS-first / 失败回退 / 登记失败回滚 / 未配置 STS 等价性
+- `test:cos-runtime` 40/0（红线：门面非注释代码零 localStorage 引用）
+- 云侧已全链路验证：函数 URL 四项冒烟（401/200/401/204）+ 端到端探针（STS → 白名单内 PUT/HEAD/DELETE → 白名单外 403）7/0
+- `test:all` 与基线一致（84/5，5 个失败均为 V10.29.1 既有，与本版无关；`test:runtime` 经 vendor 内联修复由红转绿）
+
+#### 🐛 修复:
+- **`tests/e2e_harness.js` 内联 vendor UMD 崩溃**：`inlineDeferScripts` 会把 `vendor/cos-js-sdk-v5.min.js` 内联进 vm 沙箱，SDK 顶层执行依赖浏览器全局（navigator/location）必然崩溃 → 跳过 `vendor/` 路径保留原标签，修复 `test:runtime`
+
 ## [10.28.6] - 2026-12-11
 
 ### 登录/注册按钮可见性修复：Tailwind 产物注释提前闭合

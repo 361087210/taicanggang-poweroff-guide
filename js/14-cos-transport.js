@@ -56,6 +56,80 @@
   }
 
   // ---------- 凭证 ----------
+  /** STS 端点/令牌覆盖值(内存驻留)。由 15-cos-sync 从本机持久层读出后经
+   *  setStsOverride 注入 —— 本模块自身绝不触碰持久化存储(凭证与身份凭据
+   *  的安全红线: 内存驻留、不落盘、不进日志)。
+   *  存在令牌时走 tcg 协议(GET + x-tcg-token, 已部署的 cos-sts 云函数);
+   *  否则走 linkKey 协议(sts-service, 按用户角色最小授权, 部署后自动启用)。 */
+  var _stsOverride = { url: '', token: '' };
+
+  function setStsOverride(o) {
+    o = o || {};
+    _stsOverride.url = (typeof o.url === 'string') ? o.url : '';
+    _stsOverride.token = (typeof o.token === 'string') ? o.token : '';
+    _cachedCred = null;
+  }
+  function getStsConfig() {
+    return {
+      url: _stsOverride.url || (CFG.COS_STS_ENDPOINT || ''),
+      hasToken: !!_stsOverride.token,
+      mode: _stsOverride.token ? 'tcg' : 'linkkey'
+    };
+  }
+
+  /** tcg 协议: GET + x-tcg-token → {code:0,tmpSecretId,tmpSecretKey,sessionToken,startTime,expiredTime,bucket,region,ttl}。
+   *  用 XHR 而非 fetch: 兼容 Android 7 WebView 与 Cordova file:// 场景（同项目既有约定）。 */
+  function fetchTcgSts(endpoint, token) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET', endpoint, true);
+      xhr.setRequestHeader('x-tcg-token', token);
+      xhr.timeout = 10000;
+      xhr.onreadystatechange = function () {
+        if (xhr.readyState !== 4) return;
+        if (xhr.status < 200 || xhr.status >= 300) {
+          reject(new Error('[TCG_COS] STS(tcg) HTTP ' + xhr.status)); return;
+        }
+        var data;
+        try { data = JSON.parse(xhr.responseText); } catch (e) {
+          reject(new Error('[TCG_COS] STS(tcg) 响应非 JSON')); return;
+        }
+        if (!data || data.code !== 0 || !data.tmpSecretId || !data.sessionToken) {
+          reject(new Error('[TCG_COS] STS(tcg) 签发失败 code=' + (data && data.code))); return;
+        }
+        resolve({
+          credentials: {
+            tmpSecretId: data.tmpSecretId,
+            tmpSecretKey: data.tmpSecretKey,
+            securityToken: data.sessionToken,
+            startTime: data.startTime,
+            expiredTime: data.expiredTime
+          },
+          bucket: data.bucket || CFG.COS_BUCKET,
+          region: data.region || CFG.COS_REGION,
+          serverTime: data.startTime
+        });
+      };
+      xhr.onerror = function () { reject(new Error('[TCG_COS] STS(tcg) 网络错误')); };
+      xhr.ontimeout = function () { reject(new Error('[TCG_COS] STS(tcg) 超时')); };
+      try { xhr.send(); } catch (e) { reject(e); }
+    });
+  }
+
+  function storeCred(intent, data) {
+    var c = data.credentials;
+    _cachedCred = {
+      intent: intent,
+      credentials: c,
+      bucket: data.bucket || CFG.COS_BUCKET,
+      region: data.region || CFG.COS_REGION,
+      expiredAt: c.expiredTime,
+      // 关键：用服务端时间做签名基准，规避手机时钟漂移
+      timeOffset: data.serverTime ? (data.serverTime - Math.floor(Date.now() / 1000)) : 0,
+    };
+    return _cachedCred;
+  }
+
   /** 从 STS 服务换取临时密钥；TTL 内复用，过期前 60s 刷新 */
   function getCredentials(intent, scopeHint) {
     intent = intent === 'ro' ? 'ro' : 'rw';
@@ -64,12 +138,19 @@
         _cachedCred.expiredAt - 60 > now) {
       return Promise.resolve(_cachedCred);
     }
-    // 凭据来源：linkKey（PBKDF2 派生自明文密码，仅登录瞬间存在于内存）。
-    // 项目无飞书 OAuth 登录态；服务端用 linkKey 查镜像用户表校验角色/状态。
-    // 绝不从 localStorage 读 linkKey —— 它不落盘，调用方需在登录后经 setLinkKey 注入。
-    var linkKey = _linkKey || (window.TCG && window.TCG.getLinkKey && window.TCG.getLinkKey()) || '';
-    var endpoint = CFG.COS_STS_ENDPOINT || '';
+    var ovr = _stsOverride;
+    var endpoint = ovr.url || CFG.COS_STS_ENDPOINT || '';
     if (!endpoint) return Promise.reject(new Error('[TCG_COS] 未配置 COS_STS_ENDPOINT'));
+
+    // 路径一: tcg 协议（cos-sts 云函数 + 共享令牌；令牌由 15-cos-sync 注入, 仅编辑者本机）
+    if (ovr.token) {
+      return fetchTcgSts(endpoint, ovr.token).then(function (data) { return storeCred(intent, data); });
+    }
+
+    // 路径二: linkKey 协议（sts-service）。凭据来源：linkKey（PBKDF2 派生自明文密码，
+    // 仅登录瞬间存在于内存）。绝不从 localStorage 读 linkKey —— 它不落盘，
+    // 调用方需在登录后经 setLinkKey 注入。
+    var linkKey = _linkKey || (window.TCG && window.TCG.getLinkKey && window.TCG.getLinkKey()) || '';
     if (!linkKey) return Promise.reject(new Error('[TCG_COS] 缺 linkKey：请在登录成功后调用 TCG_COS.setLinkKey(lk)'));
 
     return fetch(endpoint, {
@@ -81,16 +162,7 @@
       return r.json();
     }).then(function (data) {
       if (!data || !data.credentials) throw new Error('[TCG_COS] STS 响应无 credentials');
-      _cachedCred = {
-        intent: intent,
-        credentials: data.credentials,
-        bucket: data.bucket || CFG.COS_BUCKET,
-        region: data.region || CFG.COS_REGION,
-        expiredAt: data.credentials.expiredTime,
-        // 关键：用服务端时间做签名基准，规避手机时钟漂移
-        timeOffset: data.serverTime ? (data.serverTime - Math.floor(Date.now() / 1000)) : 0,
-      };
-      return _cachedCred;
+      return storeCred(intent, data);
     });
   }
 
@@ -335,11 +407,22 @@
     return base.replace(/\/+$/, '') + '/' + String(key).split('/').map(encodeURIComponent).join('/');
   }
 
+  /** 连通性测试（数据同步页「测试连接」）：清缓存后强制取一次凭证 */
+  function testConnection() {
+    _cachedCred = null;
+    return getCredentials('rw').then(function (cred) {
+      return { ok: true, bucket: cred.bucket, region: cred.region, expiredAt: cred.expiredAt, mode: getStsConfig().mode };
+    });
+  }
+
   // ---------- 导出 ----------
   window.TCG_COS = {
     getCredentials: getCredentials,
     clearCredentials: clearCredentials,
     setLinkKey: setLinkKey,
+    setStsOverride: setStsOverride,
+    getStsConfig: getStsConfig,
+    testConnection: testConnection,
     sha256Hex: sha256Hex,
     buildKey: buildKey,
     upload: upload,

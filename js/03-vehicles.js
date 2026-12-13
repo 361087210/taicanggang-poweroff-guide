@@ -12,6 +12,18 @@ function _mediaViewPaths(v,kind){
   const k=kind==='video'?'videoPaths':'photoPaths';
   return (v&&Array.isArray(v[k]))?v[k].slice():[];
 }
+/* V10.29.2: COS 托管资产(登记表 source=upload-cos/cos-upload)主源走公有读直链;
+ * 非托管资产(基线/飞书)返回原路径, 行为不变。失败仍由 imgLoadError 回退链兜底。 */
+function mediaPhotoSrc(p){
+  try{
+    if(p && typeof MediaLibrary!=='undefined' && MediaLibrary._cosManaged && MediaLibrary._cosManaged(p) &&
+       typeof mediaCosPhotoUrl==='function'){
+      const u=mediaCosPhotoUrl(p);
+      if(u)return u;
+    }
+  }catch(e){}
+  return p;
+}
 function _mediaViewMeta(v,kind){
   if(typeof mediaViewMeta==='function')return mediaViewMeta(v,kind);
   const paths=_mediaViewPaths(v,kind);
@@ -250,7 +262,7 @@ function renderVehicleCard(v,i,ml){
   const photoPaths=_mediaViewPaths(v,'photo'); // V10.28.2: 基线 + 资源库登记表
   const hasPhoto=photoPaths.length>0;
   // V10.12: 用户可编辑字段全部 esc(); 资源 src= 保持原文
-  const thumbHtml=hasPhoto?`<div class="w-16 h-12 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100"><img src="${photoPaths[0]}" data-src="${photoPaths[0]}" class="w-full h-full object-cover" alt="${esc(v.display)}" onerror="thumbImgError(this)"></div>`:'';
+  const thumbHtml=hasPhoto?`<div class="w-16 h-12 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100"><img src="${mediaPhotoSrc(photoPaths[0])}" data-src="${photoPaths[0]}" class="w-full h-full object-cover" alt="${esc(v.display)}" onerror="thumbImgError(this)"></div>`:'';
   return `<div onclick="openVehicleDetail(${v.id})" class="${ml} bg-white rounded-xl p-3 shadow-sm border border-gray-100 active:scale-98 transition-transform cursor-pointer mb-1.5 anim-up" style="animation-delay:${i*0.03}s">
     <div class="flex items-start gap-2">
       ${thumbHtml}
@@ -295,7 +307,7 @@ function _renderVehicleDetail(id){
   const ptClass='pt-'+v.powerType;
   const photoMeta=_mediaViewMeta(v,'photo');
   const photoPaths=photoMeta.paths;
-  const photosHtml=(photoPaths.length)?photoPaths.map((src,i)=>`<div data-media-path="${esc(src)}" onclick="openPhotoViewer(${i})" class="aspect-square rounded-xl overflow-hidden cursor-pointer relative bg-gray-100"><img src="${src}" class="w-full h-full object-cover" alt="车辆照片${i+1}" onerror="imgLoadError(this)"><span class="absolute bottom-1 left-1 text-xs text-white bg-black/50 px-1.5 rounded">${esc(_photoLabel(v,i))}</span></div>`).join(''):Array.from({length:v.photos},(_,i)=>`<div onclick="openPhotoViewer(${i})" class="aspect-square rounded-xl bg-gradient-to-br from-blue-100 to-indigo-100 flex items-center justify-center cursor-pointer relative"><svg viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="1" class="w-8 h-8"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg><span class="absolute bottom-1 left-1 text-xs text-indigo-600 bg-white/70 px-1.5 rounded">${esc(_photoLabel(v,i))}</span></div>`).join('');
+  const photosHtml=(photoPaths.length)?photoPaths.map((src,i)=>`<div data-media-path="${esc(src)}" onclick="openPhotoViewer(${i})" class="aspect-square rounded-xl overflow-hidden cursor-pointer relative bg-gray-100"><img src="${mediaPhotoSrc(src)}" class="w-full h-full object-cover" alt="车辆照片${i+1}" onerror="imgLoadError(this)"><span class="absolute bottom-1 left-1 text-xs text-white bg-black/50 px-1.5 rounded">${esc(_photoLabel(v,i))}</span></div>`).join(''):Array.from({length:v.photos},(_,i)=>`<div onclick="openPhotoViewer(${i})" class="aspect-square rounded-xl bg-gradient-to-br from-blue-100 to-indigo-100 flex items-center justify-center cursor-pointer relative"><svg viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="1" class="w-8 h-8"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg><span class="absolute bottom-1 left-1 text-xs text-indigo-600 bg-white/70 px-1.5 rounded">${esc(_photoLabel(v,i))}</span></div>`).join('');
   // V10.14.2: 多视频支持——详情页视频区域从单视频改为多视频列表展示
   // V10.17.0 视频封面修复(反馈问题3): 旧版首帧无图且本地/CDN源失效时卡片全黑,
   // 仅剩播放键+纯色背景,用户误以为“视频坏了”。现双层封面策略:

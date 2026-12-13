@@ -373,6 +373,10 @@ function inlineDeferScripts(html) {
   const inlined = [];
   let replaced = html;
   for (const m of matches) {
+    // V10.29.2: 跳过 vendor/ 下的第三方 UMD(如 cos-js-sdk-v5.min.js) —— SDK 顶层执行依赖
+    // 浏览器全局(navigator/location 等), 在 vm 沙箱顶层注入必然崩溃; 业务代码只在
+    // 真正调用 upload/head 时才触碰 window.COS, 单测沙箱保留原 <script src> 标签即可。
+    if (/^vendor\//.test(m[1])) continue;
     replaced = replaced.replace(m[0], '');
     const srcFile = path.join(__dirname, '..', m[1]);
     if (!fs.existsSync(srcFile)) {

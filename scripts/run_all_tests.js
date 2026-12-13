@@ -123,6 +123,7 @@ const TEST_SUITES = [
   'test:v10286-rollback',
   'test:cos',
   'test:cos-runtime',
+  'test:v10292-media-cos-wiring',
   'test:media-source-bench',
   'test:cross'
 ];

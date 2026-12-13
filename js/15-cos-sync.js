@@ -123,14 +123,88 @@
     });
   }
 
-  /** 入口可见性与 kill-switch 严格同步: 关着就不显示, 不给用户一个点了只会报错的按钮 */
+  /** ---------- V10.29.2 STS 配置卡片（仅组长） ----------
+   *  URL/令牌录入 → 本机持久层(tcg_cos_sts_url/tcg_cos_sts_token), 再经
+   *  TCG_COS.setStsOverride 注入门面(内存驻留)。持久化只发生在本模块 ——
+   *  14-cos-transport 有"不触碰持久化存储"的安全红线(凭证/身份凭据内存驻留)。 */
+  var STS_URL_KEY='tcg_cos_sts_url';
+  var STS_TOKEN_KEY='tcg_cos_sts_token';
+  function _readStsPersisted(){
+    try{
+      return { url: localStorage.getItem(STS_URL_KEY)||'', token: localStorage.getItem(STS_TOKEN_KEY)||'' };
+    }catch(e){ return { url:'', token:'' }; }
+  }
+  function _applyStsOverride(){
+    if(!window.TCG_COS || typeof window.TCG_COS.setStsOverride!=='function') return;
+    var o=_readStsPersisted();
+    window.TCG_COS.setStsOverride({ url:o.url, token:o.token });
+  }
+  function _stsEls(){
+    return {
+      card: document.getElementById('cos-sts-card'),
+      url: document.getElementById('cos-sts-url'),
+      token: document.getElementById('cos-sts-token'),
+      status: document.getElementById('cos-sts-status')
+    };
+  }
+  function _stsStatus(){
+    var el=_stsEls().status; if(!el) return;
+    var cfg=window.TCG_COS && window.TCG_COS.getStsConfig ? window.TCG_COS.getStsConfig() : {url:'',hasToken:false,mode:'linkkey'};
+    if(!cfg.url){ el.textContent='未配置'; el.style.color=''; return; }
+    el.textContent='已配置 ('+(cfg.hasToken?'tcg 令牌模式':'linkKey 模式')+') · '+cfg.url.replace(/^https?:\/\//,'').slice(0,42);
+    el.style.color='#16a34a';
+  }
+  function saveSts(){
+    if(!_canEdit()){ _toast('仅组长可配置'); return; }
+    var els=_stsEls();
+    var url=(els.url&&els.url.value||'').trim();
+    var token=(els.token&&els.token.value||'').trim();
+    if(!/^https:\/\//.test(url)){ _toast('URL 需为 https:// 开头'); return; }
+    if(token && token.length<32){ _toast('令牌长度不足（应≥32位）'); return; }
+    try{
+      localStorage.setItem(STS_URL_KEY,url);
+      if(token) localStorage.setItem(STS_TOKEN_KEY,token);
+    }catch(e){ /* 隐私模式等写失败不阻断 */ }
+    _applyStsOverride();
+    _stsStatus();
+    _toast('已保存（仅本机）');
+  }
+  function testSts(){
+    _applyStsOverride();
+    if(!window.TCG_COS || typeof window.TCG_COS.testConnection!=='function'){ _toast('COS 门面未加载'); return; }
+    _toast('正在测试连接…');
+    window.TCG_COS.testConnection().then(function(r){
+      _toast('连接成功 ✓ '+r.bucket+' @ '+r.region);
+      _stsStatus();
+    }).catch(function(err){
+      _toast('连接失败: '+((err&&err.message)||err));
+    });
+  }
+  function refreshStsInputs(){
+    _applyStsOverride();
+    var els=_stsEls();
+    if(!els.url) return;
+    try{
+      var persisted=_readStsPersisted();
+      els.url.value=persisted.url;
+      // 令牌不回显明文, 只提示已存
+      els.token.value='';
+      els.token.placeholder=persisted.token?'访问令牌已保存（输入可覆盖）':'访问令牌（TCG_COS_TOKEN）';
+    }catch(e){}
+    _stsStatus();
+  }
+  /** 入口可见性与 kill-switch 严格同步: 关着就不显示, 不给用户一个点了只会报错的按钮。
+   *  STS 配置卡片仅组长可见（与上传入口独立: 配置先行, 上传仍受总开关控制）。 */
   function applyVisibility(){
+    _applyStsOverride();
     var el=document.getElementById('menu-cos-upload');
-    if(!el) return;
-    el.style.display = _enabled() ? '' : 'none';
+    if(el) el.style.display = _enabled() ? '' : 'none';
+    var card=document.getElementById('cos-sts-card');
+    if(card) card.style.display = _canEdit() ? '' : 'none';
+    refreshStsInputs();
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', applyVisibility);
   else applyVisibility();
 
-  window.CosSync = { open: open, uploadFromUI: uploadFromUI, applyVisibility: applyVisibility };
+  window.CosSync = { open: open, uploadFromUI: uploadFromUI, applyVisibility: applyVisibility, saveSts: saveSts, testSts: testSts };
 })();
