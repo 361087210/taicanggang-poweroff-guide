@@ -8,7 +8,7 @@
 
 const VERSION_HISTORY = [
   {
-    version: 'V10.28.6',
+    version: 'V10.29.0',
     date: '2026-12-11',
     highlight: '登录/注册按钮可见性修复: Tailwind 产物注释提前闭合',
     features: [
@@ -888,7 +888,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.28.6'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.29.0'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 
