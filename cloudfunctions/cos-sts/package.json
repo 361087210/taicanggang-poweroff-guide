@@ -1,0 +1,14 @@
+{
+  "name": "cos-sts",
+  "version": "1.0.0",
+  "private": true,
+  "description": "太仓港断电指导 PWA：COS 临时密钥（STS）签发云函数，只放行三个对象前缀",
+  "main": "index.js",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "qcloud-cos-sts": "^3.1.0"
+  }
+}

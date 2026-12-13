@@ -8,6 +8,18 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.29.0',
+    date: '2026-12-13',
+    highlight: 'COS 图片/视频主源: 端上直传 + 分块续传 + 直链播放',
+    features: [
+      '新增(云函数): cloudfunctions/cos-sts 签发 900 秒临时密钥, 仅授权三个媒体前缀, 含口令校验/限流/CORS 白名单',
+      '新增(端上): 14-cos-store 支持 5MB 分片、并发 3、断点续传, 以及删除/覆盖/HEAD/签名 URL',
+      '新增(资源库): 上传优先 COS, 预览走直链, 替换同名覆盖并备份旧版, 彻底删除即时清 COS',
+      '变更(播放): 照片与视频候选链 COS 优先, 失败逐级回退本地 → 飞书 → GitHub',
+      '安全: 永久密钥只在云函数环境变量; 端上仅临时密钥与访问口令, 不写入源码'
+    ]
+  },
+  {
     version: 'V10.28.6',
     date: '2026-12-11',
     highlight: '登录/注册按钮可见性修复: Tailwind 产物注释提前闭合',
@@ -888,7 +900,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.28.6'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.29.0'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 

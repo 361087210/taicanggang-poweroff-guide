@@ -2,6 +2,27 @@
 
 本文件记录太仓港商品车断电操作标准化指导平台的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [10.29.0] - 2026-12-13
+
+### COS 图片/视频主源：端上直传 + 分块续传 + 直链播放
+
+资源库此前只能上传到飞书，COS 仅由 CI 脚本单向补传；现场大视频弱网失败后无断点，且播放要等 CI。本版把 COS 升级为图片/视频主源，并给出可部署的 STS 临时密钥方案。
+
+#### ✨ 新增:
+- **STS 云函数**：`cloudfunctions/cos-sts`（SCF + API 网关），900 秒临时密钥，仅授权 `vehicle_images/`、`vehicle_videos/`、`media-library/`；`x-tcg-token` 口令 + 按 IP 限流 + CORS 白名单，永久密钥只存云函数环境变量
+- **端上 COS 模块**：`js/14-cos-store.js`，5MB 分片、并发 3、`uploadId` 与已传分片落本机实现断点续传；支持 `remove` / `head` / `copy` / `signedUrl`
+- **资源库直传**：上传优先 COS，逐文件进度；替换文件同名覆盖并先把旧版本备份到 `media-library/history/`；彻底删除立即清 COS（队列仍保留给 GitHub/飞书兜底）
+- **播放主源**：`MEDIA_COS_PRIMARY` 默认开启，照片详情/缩略图/查看器与视频候选链 COS 优先，失败逐级回退本地 → 飞书 → GitHub
+
+#### 🔧 变更:
+- 同步中心新增「COS 直传」配置卡片（仅组长可见）；未配置 STS 时行为与 10.28.6 完全一致
+- PWA 预缓存加入 `js/14-cos-store.js` 与 `vendor/cos-js-sdk-v5.min.js`
+
+#### ✅ 验证:
+- `node scripts/check_version_consistency.js` 七源对齐（10.29.0 / 102900）
+- `node tests/test_v10287_cos_write.js`：键契约、分块续传、STS 鉴权边界、播放源顺序
+- 未配置 STS 的回归：资源库仍走飞书上传，播放仍可回退
+
 ## [10.28.6] - 2026-12-11
 
 ### 登录/注册按钮可见性修复：Tailwind 产物注释提前闭合

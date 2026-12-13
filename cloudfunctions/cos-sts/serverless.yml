@@ -1,0 +1,59 @@
+# 腾讯云 SCF：COS 临时密钥（STS）签发服务（serverless-tencent-scf 组件写法）
+#
+# 一键部署：
+#   cd cloudfunctions/cos-sts
+#   npm install --omit=dev
+#   npx serverless deploy --force    # 变量从当前 shell 环境读取，敏感值不要写进本文件
+# 依赖腾讯云凭证 TENCENT_SECRET_ID / TENCENT_SECRET_KEY（部署用的主账号或具备 SCF+APIGW 权限的子账号），
+# 与下面业务用的 TCG_COS_* 是两套不同的凭证，不要混用。
+#
+# 部署前必须设置的业务环境变量（缺任一项函数会拒绝签发，返回 STS_NOT_CONFIGURED）：
+#   TCG_COS_SECRET_ID     腾讯云永久 SecretId（建议子账号，仅授权本桶三个前缀）
+#   TCG_COS_SECRET_KEY    腾讯云永久 SecretKey
+#   TCG_COS_STS_TOKEN     调用方令牌，随机长串，端上/构建注入的值必须与它一致
+#   STS_ALLOWED_ORIGINS   CORS 白名单，逗号分隔，如 https://361087210.github.io,capacitor://localhost
+# 可选：
+#   TCG_COS_APPID         桶所属 APPID，留空则从桶名最后一段（-1539213542）解析
+#   STS_RATE_LIMIT        单 IP 每分钟签发次数上限，默认 30
+#
+# 为什么用变量引用而不是把值写进本文件：本文件会入库，
+# 永久密钥一旦进仓库就等于泄露；组件在部署时从环境读取并注入函数配置。
+component: scf
+name: cos-sts
+app: tcg-poweroff-guide
+stage: dev
+
+inputs:
+  name: cos-sts
+  region: ap-shanghai
+  runtime: Nodejs18.15
+  handler: index.main
+  # 128MB / 5s 足够：这里只做一次 STS 调用，不处理文件流
+  memorySize: 128
+  timeout: 5
+  src: ./
+  # 让组件在打包前自动 npm install，避免把空的 node_modules 发上去
+  installDependency: true
+  environment:
+    variables:
+      TCG_COS_SECRET_ID: ${env:TCG_COS_SECRET_ID}
+      TCG_COS_SECRET_KEY: ${env:TCG_COS_SECRET_KEY}
+      TCG_COS_STS_TOKEN: ${env:TCG_COS_STS_TOKEN}
+      STS_ALLOWED_ORIGINS: ${env:STS_ALLOWED_ORIGINS}
+      TCG_COS_APPID: ${env:TCG_COS_APPID, ''}
+  events:
+    - apigw:
+        parameters:
+          serviceName: cos-sts-api
+          description: COS STS 签发（仅 POST /cos-sts）
+          protocols:
+            - http
+            - https
+          environment: release
+          endpoints:
+            # 网关侧 CORS 兜底；函数内部仍自行计算 CORS 头，
+            # 因为白名单要按 STS_ALLOWED_ORIGINS 精确回显，通配会放大密钥泄露面
+            - path: /cos-sts
+              method: POST
+              enableCORS: true
+              isBase64Encoded: false

@@ -67,8 +67,11 @@ check('S1c showPhotoMissing 存在(详情格诚实空态)',
 check('S1d showThumbMissing 存在(列表缩略图诚实空态)',
   /function\s+showThumbMissing\s*\(/.test(mediaSrc));
 
+/* V10.29.0: COS 升为主源后, imgLoadError 多了一条"主源失败 → 本地候选"的支路
+ * (离线时仍要能看到打包图), 函数自然变长; 不变式(全失败 → showPhotoMissing)没变。
+ * 放宽窗口而不是删断言, 避免"改实现就删测试"。 */
 check('S1e imgLoadError 未命中云端时走 showPhotoMissing(而非换灰图)',
-  /function\s+imgLoadError[\s\S]{0,320}showPhotoMissing\(img\)/.test(mediaSrc));
+  /function\s+imgLoadError[\s\S]{0,1200}showPhotoMissing\(img\)/.test(mediaSrc));
 /* V10.25.4: 窗口从 320 放宽到 800 —— thumbImgError 内新增了"候选路径回退"
  * (原路径 → _共享/同名 → 顶层/同名)，函数自然变长；不变式(未命中云端 → showThumbMissing)
  * 本身没变，只是距离变远。锁死字符窗口属于易碎断言。 */

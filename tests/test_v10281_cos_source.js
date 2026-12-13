@@ -206,7 +206,13 @@ check('E1 imgFromCosCloud 存在', !!F_COS_IMG);
   const viewer = extractFn(MEDIA, 'openPhotoViewer') || '';
   const a = viewer.indexOf('imgFromCosCloud');
   const b = viewer.indexOf('imgFromFeishuCloud');
-  check('E4 查看器大图也先试 COS 再飞书', a > 0 && b > a, 'cos@' + a + ' feishu@' + b);
+  /* V10.29.0: COS 升级为主源后, 查看器改为 COS 优先, 未命中再回本地候选(离线可用),
+   * 最后才飞书。这里断言"回退链真的接上了", 而不是比较两个函数名的文本先后 ——
+   * tryFeishu 是闭包, 文本顺序会早于 COS 调用, 按文本比较会误报。 */
+  check('E4 查看器大图 COS 优先，未命中回本地再飞书',
+    /imgFromCosCloud\(img,photoPath\)\.then\(ok=>\{ if\(!ok\)tryLocal\(\)/.test(viewer) &&
+    /loadPhotoWithFallback\(img,photoPath,tryFeishu\)/.test(viewer),
+    'cos@' + a + ' feishu@' + b);
   check('E5 查看器缺图仍区分 missing/never',
     /_photoViewerMissingSvg\(v,label,'missing'\)/.test(viewer) &&
     /_photoViewerMissingSvg\(v,label,'never'\)/.test(viewer));

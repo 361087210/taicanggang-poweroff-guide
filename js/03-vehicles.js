@@ -12,6 +12,11 @@ function _mediaViewPaths(v,kind){
   const k=kind==='video'?'videoPaths':'photoPaths';
   return (v&&Array.isArray(v[k]))?v[k].slice():[];
 }
+/* V10.29.0 COS 主源: 正常页面由 00-bootstrap 的 mediaPhotoSrc 决定; 单测/极简页退化为原路径 */
+function _mediaPhotoSrc(p){
+  if(typeof mediaPhotoSrc==='function')return mediaPhotoSrc(p);
+  return p;
+}
 function _mediaViewMeta(v,kind){
   if(typeof mediaViewMeta==='function')return mediaViewMeta(v,kind);
   const paths=_mediaViewPaths(v,kind);
@@ -250,7 +255,7 @@ function renderVehicleCard(v,i,ml){
   const photoPaths=_mediaViewPaths(v,'photo'); // V10.28.2: 基线 + 资源库登记表
   const hasPhoto=photoPaths.length>0;
   // V10.12: 用户可编辑字段全部 esc(); 资源 src= 保持原文
-  const thumbHtml=hasPhoto?`<div class="w-16 h-12 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100"><img src="${photoPaths[0]}" data-src="${photoPaths[0]}" class="w-full h-full object-cover" alt="${esc(v.display)}" onerror="thumbImgError(this)"></div>`:'';
+  const thumbHtml=hasPhoto?`<div class="w-16 h-12 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100"><img src="${_mediaPhotoSrc(photoPaths[0])}" data-src="${photoPaths[0]}" data-local="${esc(photoPaths[0])}" class="w-full h-full object-cover" alt="${esc(v.display)}" onerror="thumbImgError(this)"></div>`:'';
   return `<div onclick="openVehicleDetail(${v.id})" class="${ml} bg-white rounded-xl p-3 shadow-sm border border-gray-100 active:scale-98 transition-transform cursor-pointer mb-1.5 anim-up" style="animation-delay:${i*0.03}s">
     <div class="flex items-start gap-2">
       ${thumbHtml}
@@ -295,7 +300,7 @@ function _renderVehicleDetail(id){
   const ptClass='pt-'+v.powerType;
   const photoMeta=_mediaViewMeta(v,'photo');
   const photoPaths=photoMeta.paths;
-  const photosHtml=(photoPaths.length)?photoPaths.map((src,i)=>`<div data-media-path="${esc(src)}" onclick="openPhotoViewer(${i})" class="aspect-square rounded-xl overflow-hidden cursor-pointer relative bg-gray-100"><img src="${src}" class="w-full h-full object-cover" alt="车辆照片${i+1}" onerror="imgLoadError(this)"><span class="absolute bottom-1 left-1 text-xs text-white bg-black/50 px-1.5 rounded">${esc(_photoLabel(v,i))}</span></div>`).join(''):Array.from({length:v.photos},(_,i)=>`<div onclick="openPhotoViewer(${i})" class="aspect-square rounded-xl bg-gradient-to-br from-blue-100 to-indigo-100 flex items-center justify-center cursor-pointer relative"><svg viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="1" class="w-8 h-8"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg><span class="absolute bottom-1 left-1 text-xs text-indigo-600 bg-white/70 px-1.5 rounded">${esc(_photoLabel(v,i))}</span></div>`).join('');
+  const photosHtml=(photoPaths.length)?photoPaths.map((src,i)=>`<div data-media-path="${esc(src)}" onclick="openPhotoViewer(${i})" class="aspect-square rounded-xl overflow-hidden cursor-pointer relative bg-gray-100"><img src="${_mediaPhotoSrc(src)}" data-local="${esc(src)}" class="w-full h-full object-cover" alt="车辆照片${i+1}" onerror="imgLoadError(this)"><span class="absolute bottom-1 left-1 text-xs text-white bg-black/50 px-1.5 rounded">${esc(_photoLabel(v,i))}</span></div>`).join(''):Array.from({length:v.photos},(_,i)=>`<div onclick="openPhotoViewer(${i})" class="aspect-square rounded-xl bg-gradient-to-br from-blue-100 to-indigo-100 flex items-center justify-center cursor-pointer relative"><svg viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="1" class="w-8 h-8"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg><span class="absolute bottom-1 left-1 text-xs text-indigo-600 bg-white/70 px-1.5 rounded">${esc(_photoLabel(v,i))}</span></div>`).join('');
   // V10.14.2: 多视频支持——详情页视频区域从单视频改为多视频列表展示
   // V10.17.0 视频封面修复(反馈问题3): 旧版首帧无图且本地/CDN源失效时卡片全黑,
   // 仅剩播放键+纯色背景,用户误以为“视频坏了”。现双层封面策略:
@@ -312,6 +317,9 @@ function _renderVehicleDetail(id){
         // V10.17.1: 封面首帧层src走Release直链——有真实资产的车显示真实首帧,
         // 无直链的车仍走相对路径(404→onerror静默,保留SVG兜底封面)
         const direct=typeof mediaDirectUrl==='function'?mediaDirectUrl(fileName):null;
+        /* V10.29.0: 未进发版映射的视频(端上直传)用 COS 相对路径取首帧;
+         * 对象不存在时 onerror 静默摘除, 仍保留 SVG 封面, 不影响点击播放。 */
+        const cosCover=(!direct&&typeof mediaCosVideoUrl==='function')?mediaCosVideoUrl(vp):'';
         // V10.19.0: 封面生成收敛到 videoCoverDataUri(与播放器 poster 同一真源,
         // 杜绝两处内联SVG文案/样式漂移);未加载时退化为简易车型名封面,绝不黑屏
         const fallbackSvg=(typeof videoCoverDataUri==='function')
@@ -319,7 +327,7 @@ function _renderVehicleDetail(id){
           :('data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="#1e293b"/><circle cx="320" cy="160" r="46" fill="rgba(255,255,255,0.12)"/><polygon points="310,142 310,178 342,160" fill="#ffffff"/><text x="320" y="248" text-anchor="middle" fill="#94a3b8" font-size="18" font-family="sans-serif">'+String(v.display||'').replace(/[<>&'"]/g,'')+'</text><text x="320" y="276" text-anchor="middle" fill="#64748b" font-size="13" font-family="sans-serif">'+esc(label)+' · 点按播放</text></svg>'));
         return `<div data-media-path="${esc(vp)}" onclick="openVideoPlayer(${i})" class="aspect-video rounded-xl bg-gradient-to-br from-gray-800 to-gray-900 flex items-center justify-center cursor-pointer relative overflow-hidden">
           <img src="${fallbackSvg}" class="absolute inset-0 w-full h-full object-cover" alt="${esc(label)}封面" onerror="this.style.display='none'">
-          <video src="${esc(direct||vp)}" preload="metadata" muted playsinline controlslist="nodownload" class="absolute inset-0 w-full h-full object-cover" style="opacity:0;transition:opacity .3s;" onloadeddata="this.style.opacity=1;this.previousElementSibling&&(this.previousElementSibling.style.display='none')" onerror="this.style.display='none'"></video>
+          <video src="${esc(direct||cosCover||vp)}" preload="metadata" muted playsinline controlslist="nodownload" class="absolute inset-0 w-full h-full object-cover" style="opacity:0;transition:opacity .3s;" onloadeddata="this.style.opacity=1;this.previousElementSibling&&(this.previousElementSibling.style.display='none')" onerror="this.style.display='none'"></video>
           <svg viewBox="0 0 24 24" fill="white" class="w-10 h-10 absolute drop-shadow"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
           <span class="absolute bottom-2 left-2 text-xs text-white drop-shadow">${esc(label)}</span>
           ${videoPaths.length>1?`<span class="absolute top-2 right-2 text-xs text-white bg-black/50 px-1.5 rounded">${i+1}/${videoPaths.length}</span>`:''}

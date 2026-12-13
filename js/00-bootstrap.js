@@ -1517,7 +1517,7 @@ function invalidateDataFolderCache(){
 }
 
 // ===================== APP VERSION & UPDATE =====================
-const APP_VERSION='10.28.6';
+const APP_VERSION='10.29.0';
 // V10.16.4 安全加固: 空闲超时(30分钟无操作自动登出)
 const IDLE_TIMEOUT=30*60*1000;
 let _lastActivity=Date.now();
@@ -1662,6 +1662,34 @@ function mediaCosPhotoUrl(relPath){
   let cos='';
   try{ cos=(window.TCG_CONFIG&&window.TCG_CONFIG.MEDIA_COS_BASE)||''; }catch(e){ cos=''; }
   return mediaJoinUrl(cos,relPath);
+}
+
+/** COS 视频直链(V10.29.0): 端上直传的视频键 = 三段式相对路径, 与照片同一拼接规则 */
+function mediaCosVideoUrl(relPath){
+  let cos='';
+  try{ cos=(window.TCG_CONFIG&&window.TCG_CONFIG.MEDIA_COS_BASE)||''; }catch(e){ cos=''; }
+  return mediaJoinUrl(cos,relPath);
+}
+
+/** 是否把 COS 当首选播放源(默认 true; 显式 false 时恢复"本地/Release 优先") */
+function mediaCosPrimary(){
+  try{ return !(window.TCG_CONFIG&&window.TCG_CONFIG.MEDIA_COS_PRIMARY===false); }catch(e){ return true; }
+}
+
+/**
+ * 照片首选地址(V10.29.0)。
+ * 为什么抽出来: 详情格、列表缩略图、查看器此前各写一份"本地路径",
+ *   接 COS 主源后必须三处同序, 否则同一张图在不同界面来自不同源,
+ *   排查时无法判断"到底哪份坏了"。
+ * 绝对 URL 直通; 相对路径在 COS 可用且允许主源时换成 COS 直链, 否则保持原样。
+ * @param {string} relPath
+ * @returns {string} 可直接赋给 img.src
+ */
+function mediaPhotoSrc(relPath){
+  const p=String(relPath||'');
+  if(!p||mediaIsAbsoluteUrl(p)||!mediaCosPrimary())return p;
+  const u=mediaCosPhotoUrl(p);
+  return u||p;
 }
 
 /**

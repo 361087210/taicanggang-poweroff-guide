@@ -78,6 +78,10 @@ function _activateScreen(id){
     // 触碰AppID/Secret等敏感配置,旧版对全员展示既泄露配置入口又造成界面噪音)
     const fc=document.getElementById('feishu-account-config');
     if(fc)fc.style.display=canEdit()?'block':'none';
+    /* V10.29.0: COS 直传配置同理仅组长可见; 进入页面时回填本机已保存的地址/口令状态 */
+    const cc=document.getElementById('cos-account-config');
+    if(cc)cc.style.display=canEdit()?'block':'none';
+    if(canEdit()&&window.CosStore&&typeof window.CosStore.loadConfigToUI==='function')window.CosStore.loadConfigToUI();
     // V10.3 问题5.2: 进入同步中心即静默核查云端新数据(节流5分钟)
     checkCloudDataUpdate();
   }

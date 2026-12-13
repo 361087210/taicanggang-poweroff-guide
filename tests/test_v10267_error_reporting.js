@@ -20,6 +20,9 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+/* 本套件用 vm 载入真实源码; 不挂归属补丁时 c8 会把它记成 0%,
+ * 导致行覆盖率门禁低估(模块本身其实已被完整执行)。 */
+require('./coverage-attribution');
 
 const ROOT = path.resolve(__dirname, '..');
 const src = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');

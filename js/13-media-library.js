@@ -735,22 +735,63 @@ function _uploadInput(){
   return input;
 }
 
+/* ===== V10.29.0 COS 直传 =====
+ * 为什么优先 COS: 视频动辄几十 MB, 走飞书要"先上传再等 CI 同步", 弱网必失败;
+ *   COS 支持分块 + 断点续传 + 直链播放, 上传完即可在本机看到。
+ * 未配置 STS 时保持旧行为(飞书), 不改变任何既有路径。 */
+function _cos(){
+  try{ return window.CosStore || null; }catch(e){ return null; }
+}
+function _cosReady(){
+  const C = _cos();
+  try{ return !!(C && typeof C.isConfigured === 'function' && C.isConfigured()); }catch(e){ return false; }
+}
+/** 该路径是否由 COS 上传产生(登记表 source 标记), 决定预览是否优先 COS 直链 */
+function _cosManaged(path){
+  const r = registryRow(path);
+  return !!(r && String(r.source || '').indexOf('cos') >= 0);
+}
+/** 资源库预览地址: COS 优先, 相对路径兜底(离线/未配置时行为不变) */
+function _assetUrl(path){
+  const C = _cos();
+  if(!C || typeof C.buildUrl !== 'function' || typeof C.pathToKey !== 'function') return path;
+  const key = C.pathToKey(path);
+  if(!key) return path;
+  let prefer = _cosManaged(path);
+  try{ if(!prefer && window.TCG_CONFIG && window.TCG_CONFIG.MEDIA_COS_PRIMARY !== false) prefer = true; }catch(e){}
+  return prefer ? (C.buildUrl(key) || path) : path;
+}
+let _cosToastAt = 0;
+function _cosProgress(fileName){
+  return function(pct){
+    const now = Date.now();
+    if(pct < 100 && now - _cosToastAt < 400) return;   // 弱网下回调很密, 限流避免 toast 排队
+    _cosToastAt = now;
+    _toast('上传 ' + fileName + ' ' + pct + '%');
+  };
+}
+
 async function onUploadFiles(fileList){
   const v = _uploadTarget;
   if(!v){ _toast('请先选择车型'); return; }
   if(!_canEdit()){ _toast('仅组长可上传资源'); return; }
-  if(typeof httpUploadFileSmart !== 'function' || typeof feishuListFiles !== 'function'){
-    _toast('当前环境不支持上传（缺少飞书接口）'); return;
+  const cosMode = _cosReady();
+  if(!cosMode && (typeof httpUploadFileSmart !== 'function' || typeof feishuListFiles !== 'function')){
+    _toast('当前环境不支持上传（缺少飞书接口，且未配置 COS 直传）'); return;
   }
   const files = Array.prototype.slice.call(fileList || []);
   if(!files.length) return;
   if(!_data) _data = { assets: [], orphans: [] };
-  _toast('正在上传 ' + files.length + ' 个文件…');
+  _toast(cosMode ? ('正在直传 COS，共 ' + files.length + ' 个文件…') : ('正在上传 ' + files.length + ' 个文件…'));
   let ok = 0, fail = 0, skip = 0;
   try{
-    const token = await window.FeishuAPI.getTenantToken();
-    const root = await _dataRoot(token);
-    if(!root) throw new Error('数据文件夹不可用');
+    /* COS 模式不需要飞书 token/目录: 少两跳网络, 也避免飞书故障阻断采集 */
+    let token = null, root = null;
+    if(!cosMode){
+      token = await window.FeishuAPI.getTenantToken();
+      root = await _dataRoot(token);
+      if(!root) throw new Error('数据文件夹不可用');
+    }
     const MP = _mp();
     const folderName = (MP && typeof MP.folderNameForVehicle === 'function')
       ? MP.folderNameForVehicle(v) : _safeBase(v.display);
@@ -766,26 +807,42 @@ async function onUploadFiles(fileList){
           skip++;
           continue;
         }
-        const topToken = await _ensureFolder(token, root, topName);
-        const dirToken = await _ensureFolder(token, topToken, folderName);
         const seq = mediaPathsFor(v, isVideo ? 'video' : 'photo').length + 1;
         const ext = (/\.([a-z0-9]+)$/i.exec(file.name || '') || [])[1];
         /* 文件名用内容哈希(不是时间戳): 同一文件重复上传得到同一名字, 云端幂等 */
         const fileName = _safeBase(v.display) + (isVideo ? '_v' : '_p') + seq + '_' +
           hash + '.' + (ext ? ext.toLowerCase() : (isVideo ? 'mp4' : 'jpg'));
-        const res = await httpUploadFileSmart({ token: token, fileName: fileName, folderToken: dirToken, blob: file });
-        if(!res || res.code !== 0) throw new Error((res && res.msg) || '飞书拒绝上传');
         const rel = (MP && typeof MP.photoRelPath === 'function')
           ? (isVideo ? MP.videoRelPath(folderName, fileName) : MP.photoRelPath(folderName, fileName))
           : topName + '/' + folderName + '/' + fileName;
+        let res = null;
+        if(cosMode){
+          /* COS 键 = 三段式相对路径, 与播放/校验脚本同一契约; 不另起命名规则 */
+          const C = _cos();
+          if(!C || typeof C.upload !== 'function') throw new Error('COS 模块未就绪');
+          await C.upload(rel, file, {
+            contentType: file.type || undefined,
+            onProgress: _cosProgress(file.name || fileName)
+          });
+        }else{
+          const topToken = await _ensureFolder(token, root, topName);
+          const dirToken = await _ensureFolder(token, topToken, folderName);
+          res = await httpUploadFileSmart({ token: token, fileName: fileName, folderToken: dirToken, blob: file });
+          if(!res || res.code !== 0) throw new Error((res && res.msg) || '飞书拒绝上传');
+        }
         /* 单一真源: 只登记到媒体登记表, 不写回车型 photoPaths/videoPaths。
          * 序号按合并视图计算, 保证文件名不重复; 车型 payload 全程不动。 */
-        if(!registryAdd({ path: rel, kind: isVideo ? 'video' : 'photo', vehicleId: v.id, display: v.display, source: 'upload' })){
+        if(!registryAdd({ path: rel, kind: isVideo ? 'video' : 'photo', vehicleId: v.id, display: v.display, source: cosMode ? 'upload-cos' : 'upload' })){
           /* P1 失败回滚: 本地登记失败 → 删掉刚上传的云端文件, 避免孤儿 */
           try{
-            const ft = res && res.data && res.data.file_token;
-            if(ft && window.FeishuAPI && typeof window.FeishuAPI.driveDeleteFile === 'function'){
-              await window.FeishuAPI.driveDeleteFile(ft);
+            if(cosMode){
+              const C2 = _cos();
+              if(C2 && typeof C2.remove === 'function') await C2.remove(rel);
+            }else{
+              const ft = res && res.data && res.data.file_token;
+              if(ft && window.FeishuAPI && typeof window.FeishuAPI.driveDeleteFile === 'function'){
+                await window.FeishuAPI.driveDeleteFile(ft);
+              }
             }
           }catch(e2){ console.warn('[资源库] 回滚删除失败', e2); }
           throw new Error('媒体登记表写入失败');
@@ -823,6 +880,79 @@ async function onUploadFiles(fileList){
     : (skip ? ('这 ' + skip + ' 个文件之前已上传过，已跳过') : '上传失败'));
   if(ok) _scheduleRegistrySync();
   render();
+}
+
+/* ===== V10.29.0 替换文件（COS 覆盖 + 旧版本留档） =====
+ * 为什么用"同键覆盖"而不是新键: 资源库/车型引用按路径绑定, 换键等于换资源,
+ *   会让所有引用与台账断链。覆盖前把旧对象复制到 media-library/history/,
+ *   即使桶没开版本控制也能人工找回(生命周期规则可定时清理)。
+ */
+let _replacePath = '';
+function _replaceInput(){
+  let input = document.getElementById('ml-replace-input');
+  if(input) return input;
+  input = document.createElement('input');
+  input.type = 'file';
+  input.id = 'ml-replace-input';
+  input.style.display = 'none';
+  input.addEventListener('change', function(){ onReplaceFile(input); });
+  document.body.appendChild(input);
+  return input;
+}
+
+function replaceFlow(path){
+  if(!_canEdit()){ _toast('仅组长可替换资源'); return; }
+  if(!path){ return; }
+  if(!_cosReady()){ _toast('替换文件需要先配置 COS 直传（STS）'); return; }
+  _replacePath = path;
+  const input = _replaceInput();
+  input.accept = _videoLike(path) ? 'video/*' : 'image/*';
+  input.value = '';
+  input.click();
+}
+
+async function onReplaceFile(input){
+  const path = _replacePath;
+  const file = input && input.files && input.files[0];
+  if(!file || !path) return;
+  const wantVideo = _videoLike(path);
+  const isVideo = /^video\//.test(file.type || '') || /\.(mp4|mov|m4v|webm|avi|mkv)$/i.test(file.name || '');
+  if(wantVideo !== isVideo){
+    _toast(wantVideo ? '请选择视频文件' : '请选择图片文件');
+    return;
+  }
+  const name = String(path).split('/').pop();
+  const run = async function(){
+    try{
+      const C = _cos();
+      if(!C || typeof C.upload !== 'function') throw new Error('COS 模块未就绪');
+      await C.upload(path, file, {
+        contentType: file.type || undefined,
+        replaceHistory: true,
+        onProgress: _cosProgress(file.name || name)
+      });
+      const prev = registryRow(path) || {};
+      registryAdd({
+        path: path, kind: wantVideo ? 'video' : 'photo',
+        vehicleId: prev.vehicleId, display: prev.display || '',
+        source: 'upload-cos'
+      });
+      const asset = allAssets().find(function(x){ return x.path === path; });
+      if(asset) asset.sizeText = humanSize(file.size);
+      _toast('已替换：' + name + '（旧版本已备份到 COS history）');
+      closePreview();
+      render();
+      _scheduleRegistrySync();
+      preview(path);
+    }catch(e){
+      _toast('替换失败: ' + ((e && (e.cosCode || e.code || e.message)) || e));
+    }
+  };
+  if(typeof showConfirm === 'function'){
+    showConfirm('替换文件', '将用新文件覆盖「' + name + '」，旧版本会备份到 COS 的 media-library/history/ 下。', run);
+  }else if(!window.confirm || window.confirm('覆盖「' + name + '」？旧版本会备份。')){
+    run();
+  }
 }
 
 /* ============================================================
@@ -954,6 +1084,16 @@ function runHardDelete(path, kind){
   _toast('已彻底删除，云端清理任务已排队');
   _scheduleRegistrySync();
   _scheduleDeleteQueueSync();
+  /* V10.29.0: 配了 STS 就立即删 COS 对象(用户不用等 CI); 队列仍保留,
+   * CI 端对"对象已不存在"是幂等的, 不会因此报错。 */
+  if(_cosReady()){
+    const C = _cos();
+    if(C && typeof C.remove === 'function'){
+      C.remove(path).catch(function(e){
+        console.warn('[资源库] COS 即时删除失败, 已留给后台队列', e && (e.cosCode || e.code));
+      });
+    }
+  }
   if(cf && cf.token && window.FeishuAPI && typeof window.FeishuAPI.driveDeleteFile === 'function'){
     window.FeishuAPI.driveDeleteFile(cf.token).catch(function(e){
       /* 失败没关系: 队列里还有这条请求, 工作流会按路径再删一次 */
@@ -977,11 +1117,17 @@ function purgeFromTrash(path){
   const rec = trashRecord(path);
   if(!rec){ _toast('回收站中没有该文件'); return; }
   const cf = _cloud && _cloud.byPath && _cloud.byPath[path];
-  if(!cf || !cf.token){ _toast('请先点「核对云端」取得文件句柄，再彻底删除'); return; }
-  const name = cf.name || rec.name || path;
+  /* COS 直传的资源在飞书没有 file_token, 只要能直连 COS 就允许彻底删除 */
+  const cosCan = _cosReady() && _cosManaged(path);
+  if((!cf || !cf.token) && !cosCan){ _toast('请先点「核对云端」取得文件句柄，再彻底删除'); return; }
+  const name = (cf && cf.name) || rec.name || path;
   const doPurge = async function(){
     try{
-      await window.FeishuAPI.driveDeleteFile(cf.token);
+      if(cosCan){
+        const C = _cos();
+        if(C && typeof C.remove === 'function') await C.remove(path);
+      }
+      if(cf && cf.token) await window.FeishuAPI.driveDeleteFile(cf.token);
       markPurged(path);
       /* 保留一条"已清理"墓碑, 防止旧设备的快照把它合并回来 */
       registryPurge(path);
@@ -1366,7 +1512,8 @@ function thumbHtml(a){
   if(a.status === 'missing' || a.status === 'orphan'){
     return '<div class="w-14 h-14 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-xs shrink-0">无图</div>';
   }
-  return '<img loading="lazy" decoding="async" src="' + esc(a.path) + '" alt="" ' +
+  /* V10.29.0: 列表缩略图也走 COS 主源 —— 直传资源本地无副本, 再用相对路径会整列"加载失败" */
+  return '<img loading="lazy" decoding="async" src="' + esc(_assetUrl(a.path)) + '" data-local="' + esc(a.path) + '" alt="" ' +
     'class="w-14 h-14 rounded-lg object-cover bg-gray-100 shrink-0" ' +
     'onerror="this.replaceWith(Object.assign(document.createElement(\'div\'),{className:\'w-14 h-14 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-xs shrink-0\',textContent:\'加载失败\'}))">';
 }
@@ -1743,6 +1890,9 @@ function preview(path){
   if(!a) return;
   _current = a;
   const cf = _cloud && _cloud.byPath && _cloud.byPath[a.path];
+  const cosManaged = _cosManaged(a.path);
+  /* 直传资源在本地没有副本, 必须用 COS 直链预览; 基线资源仍走相对路径(离线可用) */
+  const mediaSrc = _assetUrl(a.path);
   const el = ensurePreview();
   document.getElementById('ml-preview-title').textContent = a.kindLabel + ' · ' + (STATUS_META[a.status] || {}).label;
   // 媒体是车型信息的补充: 文件缺失时给出明确占位, 不阻断预览面板的其他操作
@@ -1752,14 +1902,14 @@ function preview(path){
   const media = a.kind === 'video'
     ? (a.status === 'remote'
         ? '<div class="text-center text-sm text-gray-500 py-8">该视频在 Release/CDN（' + esc(a.path) + '），App 内播放走云端直链</div>'
-        : '<video src="' + esc(a.path) + '" controls playsinline class="w-full rounded-lg bg-black" ' +
+        : '<video src="' + esc(mediaSrc) + '" controls playsinline class="w-full rounded-lg bg-black" ' +
           'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'block\'"></video>' +
           _mediaFallback('视频无法加载（本地文件缺失，可在「核对云端」后从云端加载）'))
     : (a.status === 'missing' || a.status === 'orphan'
         ? '<div class="text-center text-sm text-gray-500 py-8">' +
             (a.status === 'missing' ? '台账标记缺失' : '未归类孤儿') +
             (cf ? '，但云端实测存在该文件' : '，本地与云端均无此文件（需补拍/补传）') + '</div>'
-        : '<img src="' + esc(a.path) + '" class="w-full rounded-lg" alt="" ' +
+        : '<img src="' + esc(mediaSrc) + '" class="w-full rounded-lg" alt="" ' +
           'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'block\'">' +
           _mediaFallback('图片无法加载（本地与云端均缺失，车型信息本身不受影响）'));
   document.getElementById('ml-preview-body').innerHTML = media +
@@ -1767,6 +1917,7 @@ function preview(path){
       '<div>车型：' + esc(a.vehicleText || '—') + '</div>' +
       '<div class="break-all">路径：' + esc(a.path) + '</div>' +
       '<div>云端：' + (cf ? ('存在' + (cf.size ? ' · ' + humanSize(cf.size) : '')) : (_cloud ? '不存在' : '未核对')) + '</div>' +
+      (cosManaged ? '<div>COS：已登记为直传资源（' + (mediaSrc === a.path ? '当前未启用直链' : '直链预览') + '）</div>' : '') +
       (a.sizeText ? '<div>大小：' + esc(a.sizeText) + '</div>' : '') +
       '<div>指纹：' + (a.sha256 ? '已记录' : '未记录（无法证明内容一致）') + '</div>' +
     '</div>' +
@@ -1779,9 +1930,16 @@ function preview(path){
         ? '<button onclick="MediaLibrary.openVehicle(' + a.vehicles[0].id + ')" class="flex-1 py-2 rounded-xl bg-blue-50 text-sm text-blue-600">打开车型</button>'
         : '') +
     '</div>' +
-    (cf && _canEdit()
-      ? '<div class="mt-2"><button onclick="MediaLibrary.openDeleteChoice(\'' + esc(a.path) + '\')" ' +
-        'class="w-full py-2 rounded-xl bg-red-50 text-sm text-red-600">移出资源库（软删除 / 硬删除）</button></div>'
+    (_canEdit() && (cosManaged || _cosReady())
+      ? '<div class="mt-2 flex gap-2">' +
+          '<button onclick="MediaLibrary.replaceFlow(\'' + esc(a.path) + '\')" ' +
+            'class="flex-1 py-2 rounded-xl bg-sky-50 text-sm text-sky-700">替换文件</button>' +
+          '<button onclick="MediaLibrary.openDeleteChoice(\'' + esc(a.path) + '\')" ' +
+            'class="flex-1 py-2 rounded-xl bg-red-50 text-sm text-red-600">移出资源库</button>' +
+        '</div>'
+      : '') +
+    ((cf || cosManaged) && _canEdit()
+      ? '<div class="mt-2 text-[11px] text-gray-400">删除默认进回收站，可恢复；彻底删除才清理 COS/飞书/GitHub。</div>'
       : '');
   el.classList.add('show');
 }
@@ -1973,6 +2131,12 @@ window.MediaLibrary = {
   checkCloud: checkCloud,
   uploadFlow: uploadFlow,
   onUploadFiles: onUploadFiles,
+  replaceFlow: replaceFlow,
+  onReplaceFile: onReplaceFile,
+  /* 供回归测试直接验证"预览该用哪个源"的判定, 避免只靠字符串断言 */
+  _cosReady: _cosReady,
+  _cosManaged: _cosManaged,
+  _assetUrl: _assetUrl,
   deleteCloud: deleteCloud,
   /* V10.28.4 移出资源库: 软删除 / 硬删除 + 清理队列 */
   openDeleteChoice: openDeleteChoice,

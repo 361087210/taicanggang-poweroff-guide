@@ -77,6 +77,24 @@
      * 为什么会多一个而不是复用 CDN: CDN 是"任意换成第三方"的通用挂钩,
      *   COS 需要固定路径前缀与照片域, 把两者混在一个常量里, 换任意一方都会
      *   悄悄改变另一方的 URL。 */
-    MEDIA_COS_BASE: 'https://tcg-poweroff-guide-1539213542.cos.ap-shanghai.myqcloud.com'
+    MEDIA_COS_BASE: 'https://tcg-poweroff-guide-1539213542.cos.ap-shanghai.myqcloud.com',
+
+    /* ---------- COS 端上直传(V10.29.0) ----------
+     * 为什么需要 STS 服务: 桶是"公有读私有写", 客户端要上传/删除就必须有写权限;
+     *   永久 SecretKey 一旦进 APK/网页即可被逆向, 与 SECURITY.md 的零明文红线冲突。
+     *   因此写权限只以「900 秒临时密钥」形式下发, 由 cloudfunctions/cos-sts 签发,
+     *   端上口令优先取 window.__BUILD_SECRETS__.cosStsToken, 其次组长在
+     *   「同步中心 → COS 直传」里手填(仅存本机)。
+     * 留空 = 不启用直传: 资源库回落到飞书上传 + CI 队列删除, 行为与旧版一致。
+     * COS_BUCKET/COS_REGION 仅用于 SDK 参数, 不是机密。 */
+    COS_BUCKET: 'tcg-poweroff-guide-1539213542',
+    COS_REGION: 'ap-shanghai',
+    COS_STS_URL: '',
+
+    /* COS 是否作为照片/视频的**首选播放源**(V10.29.0)
+     * 默认 true: 国内节点直出, 不再先等 GitHub Pages/Release。
+     * 失败自动回退本地 → 飞书 → GitHub, 离线场景仍可用(多一次超时)。
+     * 若某地网络访问 COS 反而更慢, 改 false 即可恢复"本地优先"。 */
+    MEDIA_COS_PRIMARY: true
   };
 })();

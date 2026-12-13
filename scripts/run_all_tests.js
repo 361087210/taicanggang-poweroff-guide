@@ -121,6 +121,7 @@ const TEST_SUITES = [
   'test:v10284-media-hard-delete',
   'test:v10285-update-prompt',
   'test:v10286-rollback',
+  'test:v10287-cos-write',
   'test:media-source-bench',
   'test:cross'
 ];

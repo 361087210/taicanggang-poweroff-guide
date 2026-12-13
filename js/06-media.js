@@ -7,11 +7,26 @@
  * =========================================================== */
 function imgLoadError(img){
   img.onerror=null;
-  const src=img.getAttribute('src')||''; // V10.28.1: 本地→COS→飞书→缺失
-  ((typeof imgFromCosCloud==='function')?imgFromCosCloud(img,src):Promise.resolve(false))
-    .then(ok=>{ if(ok)return;
-      imgFromFeishuCloud(img,src.split('/').pop()).then(ok2=>{ if(!ok2)showPhotoMissing(img); });
+  const src=img.getAttribute('src')||'';
+  /* V10.29.0: COS 成为首选源后, 失败顺序要跟着变 ——
+   *   ① src 是 COS 直链(主源)→ 先回本地候选(离线/桶故障仍能看图);
+   *   ② 否则维持旧链: COS → 飞书 → 诚实缺失。
+   * data-local 由详情格/缩略图写入, 是"同一个文件的本地相对路径", 不会跨名猜测。 */
+  const local=img.getAttribute('data-local')||'';
+  const baseline=local||src;
+  const toCloud=()=>{
+    ((typeof imgFromCosCloud==='function')?imgFromCosCloud(img,baseline):Promise.resolve(false))
+      .then(ok=>{ if(ok)return;
+        imgFromFeishuCloud(img,baseline.split('/').pop()).then(ok2=>{ if(!ok2)showPhotoMissing(img); });
+      });
+  };
+  if(local&&baseline!==src&&typeof loadPhotoWithFallback==='function'){
+    loadPhotoWithFallback(img,local,()=>{
+      imgFromFeishuCloud(img,baseline.split('/').pop()).then(ok2=>{ if(!ok2)showPhotoMissing(img); });
     });
+    return;
+  }
+  toCloud();
 }
 
 /**
@@ -140,17 +155,20 @@ function openPhotoViewer(index){
       const fn=(photoPath||'').split('/').pop();
       _tryHdUpgrade(img,fn);
     };
-    /* V10.25.3: 先走候选路径(原路径 → _共享/同名 → 顶层/同名),
-     * 全失败再 COS 国内源(V10.28.1) → 飞书云端, 最后才是"照片缺失"的诚实空态。 */
-    loadPhotoWithFallback(img,photoPath,()=>{
-      imgFromCosCloud(img,photoPath).then(ok=>{
-        if(ok)return;
-        const fn=(photoPath||'').split('/').pop();
-        imgFromFeishuCloud(img,fn).then(ok2=>{
-          if(!ok2)img.src=_photoViewerMissingSvg(v,label,'missing');
-        });
+    /* V10.29.0: 查看器与大图同序 —— COS 主源(可配) → 本地候选 → 飞书 → 诚实缺失。
+     * 顺序与详情格/缩略图保持一致, 避免"格子里有图, 点开却换源重试"的割裂。 */
+    const tryFeishu=()=>{
+      const fn=(photoPath||'').split('/').pop();
+      imgFromFeishuCloud(img,fn).then(ok2=>{
+        if(!ok2)img.src=_photoViewerMissingSvg(v,label,'missing');
       });
-    });
+    };
+    const tryLocal=()=>loadPhotoWithFallback(img,photoPath,tryFeishu);
+    if(typeof mediaCosPrimary==='function'&&mediaCosPrimary()&&typeof imgFromCosCloud==='function'){
+      imgFromCosCloud(img,photoPath).then(ok=>{ if(!ok)tryLocal(); });
+    }else{
+      tryLocal();
+    }
   }else{
     // 该车型根本没登记这一张(与"登记了但文件丢了"是两回事, 文案必须区分)
     img.src=_photoViewerMissingSvg(v,label,'never');
@@ -599,6 +617,22 @@ function _playCandidateChain(video,cands,idx,onAllFailed,session,fileName){
 function _playReleaseOrCloud(video,fileName,cdnBase,videoPath,session,canonicalName){
   // 源②: 直链候选链(V10.27.3: 对象存储 CDN 主 → GitHub Release 备)
   const cands=(typeof mediaDirectUrls==='function')?mediaDirectUrls(fileName):[];
+  /* V10.29.0: 端上直传的视频没有进 MEDIA_DIRECT_ASSETS(该表是发版基线),
+   * 它只存在于 COS 的 vehicle_videos/<车型>/<文件>。这里补一个"按相对路径"的
+   * COS 候选, 放在 Release 之后、飞书之前 —— 命中则秒开, 不命中才走飞书。
+   * 已映射的官方片不加此候选: 它们的 COS 副本在 media-library/baseline/,
+   * 再试一个不存在的 vehicle_videos 键只会白等一次超时。 */
+  /* 单测只抽取本函数到 vm 时没有 MEDIA_DIRECT_ASSETS(它在 bootstrap 顶层);
+   * 用 typeof 守卫把"未映射"当默认值, 不改变浏览器里的判断。 */
+  const mapped=(typeof MEDIA_DIRECT_ASSETS!=='undefined')&&!!MEDIA_DIRECT_ASSETS[fileName];
+  /* 单测只抽取本函数时 mediaIsAbsoluteUrl 也可能不在作用域, 退化为同规则的行内判断 */
+  const isAbs=(typeof mediaIsAbsoluteUrl==='function')?mediaIsAbsoluteUrl(videoPath):/^https?:\/\//i.test(String(videoPath||''));
+  if(!mapped&&videoPath&&!isAbs){
+    const cosUrl=(typeof mediaCosVideoUrl==='function')?mediaCosVideoUrl(videoPath):'';
+    if(cosUrl&&!cands.some(function(c){return c.url===cosUrl;})){
+      cands.push({sourceId:'cos-object',label:'COS 直传',url:cosUrl});
+    }
+  }
   if(cands.length){
     // V10.2: 流式播放成功后异步抓取落盘,下次秒开(在 _playCandidateChain 内)
     _playCandidateChain(video,cands,0,function(){
