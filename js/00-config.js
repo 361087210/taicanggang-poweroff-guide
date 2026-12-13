@@ -77,6 +77,16 @@
      * 为什么会多一个而不是复用 CDN: CDN 是"任意换成第三方"的通用挂钩,
      *   COS 需要固定路径前缀与照片域, 把两者混在一个常量里, 换任意一方都会
      *   悄悄改变另一方的 URL。 */
-    MEDIA_COS_BASE: 'https://tcg-poweroff-guide-1539213542.cos.ap-shanghai.myqcloud.com'
+    MEDIA_COS_BASE: 'https://tcg-poweroff-guide-1539213542.cos.ap-shanghai.myqcloud.com',
+
+    /* V10.29.0 COS 主源写入: 桶/区域用于端上直传; STS 地址与访问令牌在
+     * App「数据同步」设置页由编辑者填写并存 localStorage, 不写进仓库。
+     * MEDIA_COS_PRIMARY=true 时, 详情照片/视频封面优先从 COS 加载,
+     * 失败再回退本地 → 飞书(与 V10.28.6 行为兼容)。未配置 STS 时,
+     * 所有写操作自动回退到既有飞书通道, 行为与 V10.28.6 完全一致。 */
+    COS_BUCKET: 'tcg-poweroff-guide-1539213542',
+    COS_REGION: 'ap-shanghai',
+    COS_STS_URL: '',
+    MEDIA_COS_PRIMARY: true
   };
 })();

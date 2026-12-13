@@ -7,11 +7,11 @@
  * =========================================================== */
 function imgLoadError(img){
   img.onerror=null;
-  const src=img.getAttribute('src')||''; // V10.28.1: 本地→COS→飞书→缺失
-  ((typeof imgFromCosCloud==='function')?imgFromCosCloud(img,src):Promise.resolve(false))
-    .then(ok=>{ if(ok)return;
-      imgFromFeishuCloud(img,src.split('/').pop()).then(ok2=>{ if(!ok2)showPhotoMissing(img); });
-    });
+  var s=img.getAttribute('src')||'',L=img.getAttribute('data-local')||''; // V10.29.0: COS主源→本地→飞书→缺失
+  if(L&&s!==L){img.onerror=function(){imgLoadError(img);};img.src=L;return;} // COS失败先回退本地(data-local); 本地再失败重入走下链
+  var r=img.getAttribute('data-rel')||L||s,k=!!(L&&s===L); // k=已从COS回退过本地, 不再重试探COS
+  (k||typeof imgFromCosCloud!=='function'?Promise.resolve(false):imgFromCosCloud(img,r))
+  .then(function(o){if(o)return;imgFromFeishuCloud(img,(r||s).split('/').pop()).then(function(x){if(!x)showPhotoMissing(img);});});
 }
 
 /**
@@ -605,8 +605,23 @@ function _playReleaseOrCloud(video,fileName,cdnBase,videoPath,session,canonicalN
       tryFeishuVideoSource(video,fileName,cdnBase,videoPath,session,canonicalName);
     },session,fileName);
   }else{
-    // 未映射的视频(组长新上传)直接走飞书云端
-    tryFeishuVideoSource(video,fileName,cdnBase,videoPath,session,canonicalName);
+    // V10.29.0: 未登记视频先试 COS 对象直链(组长端上直传后尚未入 baseline),
+    //   命中则播放; 全失败才回退飞书云端。仅 COS 主源开启时启用, 否则保持旧行为。
+    var cosCand=null;
+    try{
+      if(typeof mediaCosPrimary==='function'&&mediaCosPrimary()&&typeof mediaCosObjectUrl==='function'){
+        var u=mediaCosObjectUrl(videoPath);
+        if(u)cosCand={sourceId:'cos-object',label:'COS 对象',url:u};
+      }
+    }catch(e){cosCand=null;}
+    if(cosCand){
+      _playCandidateChain(video,[cosCand],0,function(){
+        tryFeishuVideoSource(video,fileName,cdnBase,videoPath,session,canonicalName);
+      },session,fileName);
+    }else{
+      // 未映射的视频(组长新上传)直接走飞书云端
+      tryFeishuVideoSource(video,fileName,cdnBase,videoPath,session,canonicalName);
+    }
   }
 }
 
@@ -746,8 +761,9 @@ function imgFromCosCloud(img,relPath){
   return new Promise(function(resolve){
     let url='';
     try{ url=(typeof mediaCosPhotoUrl==='function')?mediaCosPhotoUrl(relPath):''; }catch(e){ url=''; }
-    /* 绝对 URL 说明这张图本来就是远端直链且刚失败, 重试同一条没有意义 */
-    if(!url||mediaIsAbsoluteUrl(relPath)){ resolve(false); return; }
+    /* 绝对 URL 说明这张图本来就是远端直链且刚失败, 重试同一条没有意义。
+     * V10.29.0: typeof 守卫 —— 单测沙箱可能未注入 mediaIsAbsoluteUrl, 缺失时不抛错。 */
+    if(!url||(typeof mediaIsAbsoluteUrl==='function'?mediaIsAbsoluteUrl(relPath):false)){ resolve(false); return; }
     const prevOnload=img.onload;
     img.onerror=function(){ img.onerror=null; resolve(false); };
     img.onload=function(ev){

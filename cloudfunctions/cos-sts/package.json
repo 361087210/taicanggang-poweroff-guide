@@ -1,0 +1,11 @@
+{
+  "name": "tcg-cos-sts",
+  "version": "1.0.0",
+  "private": true,
+  "description": "COS 写入临时密钥签发云函数 (V10.29.0)",
+  "main": "index.js",
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "qcloud-cos-sts": "^3.1.0"
+  }
+}

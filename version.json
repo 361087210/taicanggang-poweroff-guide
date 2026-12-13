@@ -1,9 +1,14 @@
 {
-  "version": "10.28.6",
-  "versionCode": 102806,
-  "apkSize": "16.7MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.28.6/tcg_poweroff_v10.28.6.apk",
+  "version": "10.29.0",
+  "versionCode": 102900,
+  "apkSize": "16.9MB",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.29.0/tcg_poweroff_v10.29.0.apk",
   "releaseNotes": [
+    "V10.29.0 COS 端上直传与主源接入版。一句话总结: 新增腾讯云 COS 作为媒体主源, 支持照片/视频在 App 端直传、删除、替换与播放; 永久密钥零下发, 未配置时自动回退到 V10.28.6 行为。",
+    "新增(写入): COS 主源接入 —— 资源库上传/替换/删除直接写 COS, 详情照片与视频封面优先从 COS 加载, 失败回退本地 → 飞书",
+    "安全: 由 SCF 云函数 cos-sts 签发最小权限 + 900s STS 临时密钥, 配合 x-tcg-token 鉴权、单 IP 限流、CORS 白名单; 客户端不持有也不持久化任何永久密钥",
+    "新增: js/14-cos-store.js(分块/断点续传/签名 URL/设置页) + vendor/cos-js-sdk-v5.min.js + cloudfunctions/cos-sts; 详见 docs/dev/22-COS端上直传与主源接入.md",
+    "注意: 云函数与桶 CORS 需用腾讯云凭据部署后才生效(见 docs/dev/22 §22.3); 未部署前上传自动走既有飞书通道, 不影响现有功能",
     "V10.28.6 登录/注册按钮可见性修复版。一句话总结: 修复 Tailwind 预编译产物头部注释提前闭合, 导致登录、注册等渐变主按钮白底白字“隐形”的问题。",
     "修复(UI): 登录页「登 录」、注册页「提交注册」、重置密码「确认重置」等主按钮恢复显示与点击; 根因是注释中的 js 通配路径构成注释结束符, 使 Tailwind 的 --tw-gradient-* 变量规则被浏览器整条丢弃, bg-gradient-to-r 计算为 background-image:none",
     "修复(构建): scripts/build_tailwind_css.js 头部注释改为不含通配路径的表述, 并同步修正已生成的 css/tailwind.build.css, 避免下次构建复发",

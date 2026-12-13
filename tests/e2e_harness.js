@@ -374,6 +374,10 @@ function inlineDeferScripts(html) {
   let replaced = html;
   for (const m of matches) {
     replaced = replaced.replace(m[0], '');
+    // 跳过第三方 vendor UMD 产物: 它们不是应用逻辑, 在最小 vm 沙箱里会因缺少
+    // 完整浏览器 API 顶层执行就抛错(如 cos-js-sdk-v5 的 webpack 启动代码)。
+    // 应用代码(14-cos-store.js 等)对 window.COS 均有 typeof 守卫, 不依赖此处内联。
+    if (/^vendor\//.test(m[1])) continue;
     const srcFile = path.join(__dirname, '..', m[1]);
     if (!fs.existsSync(srcFile)) {
       console.error('[inlineDeferScripts] 缺少 ' + srcFile + ' → 测试可能加载失败');

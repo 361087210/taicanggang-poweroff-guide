@@ -2,6 +2,40 @@
 
 本文件记录太仓港商品车断电操作标准化指导平台的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [10.29.0] - 2026-12-13
+
+### COS 端上直传与主源接入：上传 / 删除 / 替换 / 播放，永久密钥零下发
+
+把 COS 从「只读播放源」升级为「可写主源」：编辑者在 App 内即可完成媒体资产的上传、删除、替换与播放，不再依赖仓库发版或飞书文件夹中转。永久 SecretKey 绝不下发客户端（仓库 `scan:secrets` 门禁 + `SECURITY.md` 零密钥策略），写入一律走 SCF 云函数换发最小权限 + 短 TTL 的 STS 临时凭证。
+
+#### ✨ 新增:
+- **SCF 云函数 `cloudfunctions/cos-sts/`**：STS 签发（900s）、CORS 白名单、单 IP 滑动窗口限流、最小权限 policy（仅放行 `vehicle_images/`、`vehicle_videos/`、`media-library/` 三个前缀的写/删/分片动作）；纯函数挂 `exports.__test` 可脱离腾讯云环境单测
+- **客户端 `js/14-cos-store.js`**（强制 ES5，兼容 Android 7 WebView）：≤5MB `putObject` 直传、>5MB 分片（5MB 片 / 并发 3 / 断点续传落 `localStorage`）、删除、查头、复制（版本备份到 `media-library/history/`）、签名 URL、设置页加载与连通性测试
+- **官方 SDK `vendor/cos-js-sdk-v5.min.js`**（v1.10.1 UMD）：`window.COS`
+- **资源库接入 `js/13-media-library.js`**：上传优先走 COS、失败/未配置自动回退飞书；硬删立即删 COS 对象（尽力而为）；新增资源原地替换 `replaceFlow` / `onReplaceFile`（旧版本备份后覆盖，覆盖失败从备份还原）；预览/缩略图对 COS 托管资产走 COS 公有读直链；导出 `_cosReady` / `_cosManaged` / `_assetUrl`
+- **展示链路接入**：`js/03-vehicles.js` 详情照片 / 列表缩略图 / 视频封面优先 COS（`mediaPhotoSrc` + `data-local` 回退）；`js/06-media.js` 未登记视频新增 `cos-object` 候选源；`js/00-bootstrap.js` 新增 `mediaCosObjectUrl` / `mediaCosPrimary`
+- **配置与设置页**：`js/00-config.js` 新增 `COS_BUCKET` / `COS_REGION` / `COS_STS_URL` / `MEDIA_COS_PRIMARY`（默认开）；`demo.html` 数据同步页新增 STS 地址 / 令牌输入与「测试连接」，仅编辑者可见
+- **回归测试 `tests/test_v10287_cos_write.js`**（73 断言）：对象键契约、最小权限 policy 动作、STS 鉴权/限流/CORS、分片计划、断点续传门控、未配置降级、替换流守卫
+- **覆盖补强 `tests/test_v10288_cos_store_coverage.js`**（61 断言，vm 归因加载完整 `js/14`）：COS 写链路全分支实跑；其并发分片断言揪出 `_multipartUpload` 竞态（见下方修复）
+- **覆盖补强 `tests/test_v10289_media_library_cos_branches.js`**（34 断言，vm 归因加载完整 `js/13`）：上传 COS-first / 失败回退飞书 / 登记失败回滚、硬删、回收站清空、替换备份还原的 cos 分支
+
+#### 🐛 修复:
+- `tests/e2e_harness.js` `inlineDeferScripts` 内联 `vendor/` 下的 UMD 会在 vm 沙箱顶层崩溃 → 跳过 `vendor/` 路径（带注释），修复 `test:runtime` 回归
+- `tests/test_v1037_honest_empty_state.js` S1e 字符窗口过紧：`imgLoadError` 增加本地回退分支后函数体增长 → 窗口 `{0,320}` 放宽到 `{0,700}`（沿用 V10.25.4 先例，带注释）
+- **`js/14-cos-store.js` `_multipartUpload` 并发竞态（V10.29.0 内测发现，未发布到线上）**：`CONCURRENCY=3` 下，队列派发后第一个完成的分片触发 `next()`，在其余分片仍在传时检查 `allDone` → 误判为假 → reject，导致所有 >5MB 文件在第一片完成时必然失败。改为用 `remaining` 计数器，仅当每个分片真正 settle 后递减，`remaining===0` 才校验全部完成；失败路径直接 `reject(err)` 不再走 `next()`。由 `test_v10288` 的 3 片并发断言复现并守住
+
+#### ✅ 验证:
+- 版本一致性：`check_version_consistency.js` 通过（10.29.0 / 102900）
+- `npm run test:all`：全绿 90/0（含新增 `test:v10287-cos-write` 73/0、`test:v10288-cos-store-coverage` 61/0、`test:v10289-media-library-cos-branches` 34/0）
+- `npm run test:coverage-gate`：96.11% 通过（≥95%，余量 1.11pp；js/14 98.62%、js/13 86.37%）
+- `npm run scan:secrets` / `check:media-library` / `test:v10272-ci-pr-secrets`：全过，无密钥泄露
+- 端到端上传 / 删除 / 替换 / 播放：待 SCF 云函数部署后真机联调（见 `docs/dev/22-COS端上直传与主源接入.md`）
+
+#### ⚠️ 上线前置（阻塞项，需用户凭据）:
+- 部署 SCF 云函数并配置 `COS_SECRET_ID` / `COS_SECRET_KEY` / `TCG_COS_TOKEN` 环境变量
+- COS 桶控制台配置 CORS；App 同步页填写 STS URL 与令牌
+- APK 构建后回写 `version.json` 的 `apkSize`（当前为占位 `16.9MB`）
+
 ## [10.28.6] - 2026-12-11
 
 ### 登录/注册按钮可见性修复：Tailwind 产物注释提前闭合

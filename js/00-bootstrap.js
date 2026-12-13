@@ -1517,7 +1517,7 @@ function invalidateDataFolderCache(){
 }
 
 // ===================== APP VERSION & UPDATE =====================
-const APP_VERSION='10.28.6';
+const APP_VERSION='10.29.0';
 // V10.16.4 安全加固: 空闲超时(30分钟无操作自动登出)
 const IDLE_TIMEOUT=30*60*1000;
 let _lastActivity=Date.now();
@@ -1662,6 +1662,36 @@ function mediaCosPhotoUrl(relPath){
   let cos='';
   try{ cos=(window.TCG_CONFIG&&window.TCG_CONFIG.MEDIA_COS_BASE)||''; }catch(e){ cos=''; }
   return mediaJoinUrl(cos,relPath);
+}
+
+/**
+ * V10.29.0: 任意 COS 对象键的公有读直链(用于端上直传后尚未登记到 baseline 的
+ * 视频/照片, 如媒体库上传的新对象)。键必须是相对路径, 绝对 URL 直通。
+ */
+function mediaCosObjectUrl(objectKey){
+  let cos='';
+  try{ cos=(window.TCG_CONFIG&&window.TCG_CONFIG.MEDIA_COS_BASE)||''; }catch(e){ cos=''; }
+  return mediaJoinUrl(cos,objectKey);
+}
+
+/** V10.29.0: 是否把 COS 作为照片/视频封面的优先主源 */
+function mediaCosPrimary(){
+  try{ return !!(window.TCG_CONFIG&&window.TCG_CONFIG.MEDIA_COS_PRIMARY); }catch(e){ return false; }
+}
+
+/**
+ * V10.29.0: 渲染照片 <img> 时取 src。
+ * 主源开启且 COS 可用 → 优先返回 COS URL(加载失败由 imgLoadError 回退本地→飞书);
+ * 否则返回 localSrc, 行为与 V10.28.6 一致。
+ * @param {string} relPath  - 三段式相对路径(vehicle_images/.../xxx.jpeg)
+ * @param {string} localSrc - 本地/基线兜底地址
+ */
+function mediaPhotoSrc(relPath,localSrc){
+  if(mediaCosPrimary()){
+    const u=mediaCosPhotoUrl(relPath);
+    if(u)return u;
+  }
+  return localSrc||'';
 }
 
 /**

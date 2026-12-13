@@ -1,0 +1,238 @@
+/* ===========================================================
+ * 模块: cloudfunctions/cos-sts/index.js  —  COS 写入临时密钥签发 (V10.29.0)
+ * -----------------------------------------------------------
+ * 角色: 腾讯云 SCF (Node.js 18) HTTP 函数。App 端要向公有读桶写对象时,
+ *   先调用本函数换取 900 秒有效的 STS 临时密钥, 再用 cos-js-sdk-v5 直传 COS。
+ *
+ * 为什么必须有服务端: 本 App 是静态 Pages + Cordova, 没有常驻后端; 桶是
+ *   public-read / private-write。永久 SecretKey 绝不能下发到客户端(仓库有
+ *   scan:secrets 门禁 + SECURITY.md 零密钥策略)。写入只能靠服务端用永久密钥
+ *   换发**最小权限 + 短 TTL** 的临时凭证。
+ *
+ * 安全设计:
+ *   · 鉴权: 请求头 x-tcg-token 与服务端环境变量 TCG_COS_TOKEN 比对(不是
+ *     Authorization, 避免与云函数网关 Allow-Headers 配置冲突)。
+ *   · 最小权限: STS policy 只放行 3 个前缀(vehicle_images / vehicle_videos /
+ *     media-library)的写/删/分片动作; GetObject 不需要(桶公有读)。
+ *   · 短 TTL: 凭证 900 秒过期; 即使 token 泄露, 窗口期也很短且只能写限定前缀。
+ *   · 限流: 单 IP 滑动窗口(默认 30 次 / 60 秒), 防刷签发。
+ *   · CORS: 仅放行配置的 App 来源(TCG_CORS_ORIGINS), 不放行 *。
+ *
+ * 可测性: 纯函数挂在 exports.__test, 单测不依赖真实 COS 密钥与网络。
+ *   STS SDK (qcloud-cos-sts) 在 main() 内惰性 require, 仓库根未安装该包时
+ *   require 本文件不会报错, 只影响真实签发。
+ * =========================================================== */
+'use strict';
+
+/* ---------- 常量(可被环境变量覆盖) ---------- */
+var DEFAULT_BUCKET = 'tcg-poweroff-guide-1539213542';
+var DEFAULT_REGION = 'ap-shanghai';
+var ALLOWED_PREFIXES = ['vehicle_images/', 'vehicle_videos/', 'media-library/'];
+var TTL_SECONDS = 900;
+var RATE_LIMIT_WINDOW_MS = 60 * 1000;
+var RATE_LIMIT_MAX = 30;
+
+/* ---------- 纯函数(可单测) ---------- */
+
+/**
+ * 校验对象键是否落在允许的前缀内, 且不含路径穿越 / 协议头。
+ * 为什么要在校验: 端上自报的 key 不可信; 若放行 ".." 或绝对 URL, 签发的
+ * policy 资源范围会被偷偷扩大到桶根或其它前缀。
+ * @param {string} key - 端上请求的目标对象键
+ * @returns {boolean} 是否允许
+ */
+function allowKey(key) {
+  if (!key || typeof key !== 'string') return false;
+  if (/^[a-z]+:\/\//i.test(key)) return false; // 绝对 URL 不是对象键
+  if (/(^|\/)\.\.(\/|$)/.test(key)) return false; // 拒绝 .. 穿越
+  if (key.indexOf('\0') >= 0) return false;
+  var k = key.replace(/^\/+/, '');
+  for (var i = 0; i < ALLOWED_PREFIXES.length; i++) {
+    if (k.indexOf(ALLOWED_PREFIXES[i]) === 0) return true;
+  }
+  return false;
+}
+
+/**
+ * 构造 STS policy (最小权限)。
+ * 注意: UploadPart / CompleteMultipartUpload / AbortMultipartUpload 必须单独列出,
+ * COS 不会从 PutObject 推断分片动作; 漏掉会导致大文件分片上传 403。
+ * @param {string} bucket
+ * @param {string} region
+ * @returns {Array<Object>} policy 语句
+ */
+function buildPolicy(bucket, region) {
+  var resourcePrefix = 'qcs::cos:' + region + ':uid/' + bucket.split('-').pop() + ':' + bucket + '/';
+  var actions = [
+    'name/cos:PutObject',
+    'name/cos:PostObject',
+    'name/cos:UploadPart',
+    'name/cos:CompleteMultipartUpload',
+    'name/cos:AbortMultipartUpload',
+    'name/cos:DeleteObject',
+    'name/cos:HeadObject',
+    'name/cos:InitiateMultipartUpload'
+  ];
+  var resources = ALLOWED_PREFIXES.map(function (p) {
+    return resourcePrefix + p + '*';
+  });
+  return [{
+    action: actions,
+    effect: 'allow',
+    principal: { qcs: ['*'] },
+    resource: resources
+  }];
+}
+
+/** 比对 x-tcg-token(大小写不敏感 header 查找) */
+function checkToken(headers, expected) {
+  if (!expected) return false; // 未配置服务端 token 时一律拒绝(不签发)
+  if (!headers) return false;
+  var keys = Object.keys(headers);
+  for (var i = 0; i < keys.length; i++) {
+    if (String(keys[i]).toLowerCase() === 'x-tcg-token') {
+      return String(headers[keys[i]]) === String(expected);
+    }
+  }
+  return false;
+}
+
+/**
+ * 单 IP 滑动窗口限流。store 为 {ip: [ts,...]} 的可变对象(调用方持有)。
+ * @returns {boolean} true=允许, false=已超限
+ */
+function rateLimit(ip, store, now, windowMs, max) {
+  if (!ip) return true; // 取不到 IP 时不阻断(网关层另有防护)
+  var w = windowMs || RATE_LIMIT_WINDOW_MS;
+  var m = max || RATE_LIMIT_MAX;
+  var t = now || Date.now();
+  if (!store[ip]) store[ip] = [];
+  var arr = store[ip];
+  var cutoff = t - w;
+  while (arr.length && arr[0] < cutoff) arr.shift();
+  if (arr.length >= m) return false;
+  arr.push(t);
+  return true;
+}
+
+/** 判断 origin 是否在允许列表(支持逗号分隔; 缺省时只放行本地预览源) */
+function corsAllowed(origin, allowList) {
+  if (!origin) return false;
+  var list = (allowList || 'https://taicanggang.github.io,http://localhost,https://localhost,file://')
+    .split(',').map(function (s) { return String(s).trim(); }).filter(Boolean);
+  for (var i = 0; i < list.length; i++) {
+    if (list[i] === '*') return true;
+    if (origin === list[i]) return true;
+    if (list[i].indexOf('*') === 0 && origin.indexOf(list[i].slice(1)) === origin.length - list[i].slice(1).length) return true;
+  }
+  return false;
+}
+
+function corsHeaders(origin, allowList) {
+  var ok = corsAllowed(origin, allowList);
+  if (!ok) return {};
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+    'Access-Control-Allow-Headers': 'content-type,x-tcg-token',
+    'Access-Control-Max-Age': '600',
+    'Vary': 'Origin'
+  };
+}
+
+/* ---------- 云函数入口 ---------- */
+
+function scfJson(status, body, extraHeaders) {
+  var headers = { 'Content-Type': 'application/json; charset=utf-8' };
+  var keys = extraHeaders ? Object.keys(extraHeaders) : [];
+  for (var i = 0; i < keys.length; i++) headers[keys[i]] = extraHeaders[keys[i]];
+  return { statusCode: status, headers: headers, body: typeof body === 'string' ? body : JSON.stringify(body) };
+}
+
+/* 内存限流表(同一实例内有效; 多实例各自限流, 对防刷够用) */
+var _rateStore = {};
+
+exports.main = function main(event, context) {
+  event = event || {};
+  var headers = event.headers || {};
+  var method = String(event.httpMethod || event.requestContext && event.requestContext.httpMethod || 'GET').toUpperCase();
+  var origin = headers.origin || headers.Origin || '';
+  var cors = corsHeaders(origin, process.env.TCG_CORS_ORIGINS);
+
+  // 预检: 直接回 CORS 头, 不签发
+  if (method === 'OPTIONS') {
+    return scfJson(204, '', cors);
+  }
+  if (!cors['Access-Control-Allow-Origin']) {
+    return scfJson(403, { code: 'CORS_DENIED', msg: '来源未在白名单' }, {});
+  }
+
+  // 鉴权
+  if (!checkToken(headers, process.env.TCG_COS_TOKEN)) {
+    return scfJson(401, { code: 'UNAUTHORIZED', msg: '缺少或无效的访问令牌' }, cors);
+  }
+
+  // 限流
+  var ip = (event.requestContext && (event.requestContext.sourceIp || (event.requestContext.identity && event.requestContext.identity.sourceIp))) || headers['x-forwarded-for'] || '';
+  if (typeof ip === 'string' && ip.indexOf(',') >= 0) ip = ip.split(',')[0].trim();
+  if (!rateLimit(ip, _rateStore)) {
+    return scfJson(429, { code: 'RATE_LIMITED', msg: '请求过于频繁, 请稍后再试' }, cors);
+  }
+
+  var bucket = process.env.COS_BUCKET || DEFAULT_BUCKET;
+  var region = process.env.COS_REGION || DEFAULT_REGION;
+
+  // 惰性加载 STS SDK; 未安装时给出明确错误(便于部署排障)
+  var sts;
+  try { sts = require('qcloud-cos-sts'); } catch (e) {
+    return scfJson(500, { code: 'STS_SDK_MISSING', msg: '云函数缺少依赖 qcloud-cos-sts, 请先 npm install' }, cors);
+  }
+  var secretId = process.env.COS_SECRET_ID;
+  var secretKey = process.env.COS_SECRET_KEY;
+  if (!secretId || !secretKey) {
+    return scfJson(500, { code: 'CREDS_MISSING', msg: '服务端未配置 COS_SECRET_ID / COS_SECRET_KEY' }, cors);
+  }
+
+  var policy = buildPolicy(bucket, region);
+  return new Promise(function (resolve, reject) {
+    sts.getCredential({
+      secretId: secretId,
+      secretKey: secretKey,
+      durationSeconds: TTL_SECONDS,
+      policy: { statement: policy, version: '2.0' },
+      proxy: process.env.HTTPS_PROXY || ''
+    }, function (err, credential) {
+      if (err) {
+        console.error('[cos-sts] 签发失败:', err && err.message || err);
+        resolve(scfJson(500, { code: 'STS_ERROR', msg: '临时密钥签发失败' }, cors));
+        return;
+      }
+      var c = credential && credential.credentials ? credential.credentials : credential;
+      resolve(scfJson(200, {
+        code: 0,
+        tmpSecretId: c.tmpSecretId,
+        tmpSecretKey: c.tmpSecretKey,
+        sessionToken: c.sessionToken,
+        startTime: credential.startTime || Math.floor(Date.now() / 1000),
+        expiredTime: credential.expiredTime || Math.floor(Date.now() / 1000) + TTL_SECONDS,
+        bucket: bucket,
+        region: region,
+        ttl: TTL_SECONDS
+      }, cors));
+    });
+  });
+};
+
+/* 单测可引用的纯函数 */
+exports.__test = {
+  allowKey: allowKey,
+  buildPolicy: buildPolicy,
+  checkToken: checkToken,
+  rateLimit: rateLimit,
+  corsAllowed: corsAllowed,
+  corsHeaders: corsHeaders,
+  ALLOWED_PREFIXES: ALLOWED_PREFIXES,
+  DEFAULT_BUCKET: DEFAULT_BUCKET,
+  DEFAULT_REGION: DEFAULT_REGION,
+  TTL_SECONDS: TTL_SECONDS
+};

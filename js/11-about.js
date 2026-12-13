@@ -8,6 +8,19 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.29.0',
+    date: '2026-12-15',
+    highlight: 'COS 端上直传与主源接入: 照片/视频可在 App 内上传/删除/替换/播放',
+    features: [
+      '新增(写入): 腾讯云 COS 作为媒体主源, 支持照片/视频在 App 端直传、删除、替换、断点续传',
+      '安全: 永久密钥零下发 —— 由 SCF 云函数(cos-sts)签发最小权限 + 900s 短期 STS 临时密钥, 配合 x-tcg-token 鉴权、单 IP 限流、CORS 白名单',
+      '新增模块: js/14-cos-store.js(分块/断点续传/签名 URL/设置) + vendor/cos-js-sdk-v5.min.js + cloudfunctions/cos-sts',
+      '主源策略: MEDIA_COS_PRIMARY 开启时详情照片/视频封面优先 COS, 失败回退本地 → 飞书; 未配置 STS 时行为与 V10.28.6 完全一致',
+      '测试: 新增 test_v10287_cos_write(51 断言), 覆盖键契约、分片计划、断点续传、STS 404 探针视为连通、policy 动作、替换流守卫',
+      '部署: 详见 docs/dev/22-COS端上直传与主源接入.md; 云函数与桶 CORS 需用腾讯云凭据部署后才生效'
+    ]
+  },
+  {
     version: 'V10.28.6',
     date: '2026-12-11',
     highlight: '登录/注册按钮可见性修复: Tailwind 产物注释提前闭合',
@@ -888,7 +901,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.28.6'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.29.0'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 
