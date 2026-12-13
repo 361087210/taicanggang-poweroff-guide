@@ -209,6 +209,9 @@ async function doLogin(){
       console.warn('[linkKey]本设备加密能力不可用, deriveLinkKey 返回空'); _showCryptoUnavailableHint();
     }
   }
+  /* V10.29.1 COS 主源: 把 linkKey 注入门面供 STS 换临时密钥(仅内存; 登出清除)。
+   * 用 user.linkKey(=deriveLinkKey 产物)而非重复派生, 老/新用户两条路径都覆盖。 */
+  if(window.TCG_COS&&user.linkKey){ try{ window.TCG_COS.setLinkKey(user.linkKey); }catch(e){ console.warn('[COS] linkKey 注入失败',e); } }
   // V5.3.1跨设备审批闭环修复: 待审核用户登录时先从飞书拉取最新审批结果,
   // 组长在另一台设备/另一网络已通过时,组员本机立即放行,不再被本地旧状态永久拦截
   if(user.status==='pending'){
@@ -317,6 +320,8 @@ async function restoreSession(){
     }else{
       _guideLinkKeyUpgrade(user);
     }
+    // V10.29.1 COS 主源: 会话恢复路径同样注入 linkKey(App 重启后不重新登录也能拿到写凭证)
+    if(window.TCG_COS&&user.linkKey){ try{ window.TCG_COS.setLinkKey(user.linkKey); }catch(e){ console.warn('[COS] linkKey 注入失败',e); } }
     // V10.16.4: 会话恢复后启动空闲超时监控
     if(typeof _startIdleWatch==='function')_startIdleWatch();
     return true;
@@ -431,6 +436,8 @@ function doLogout(){
   if(typeof _idleCheckTimer!=='undefined'&&_idleCheckTimer){clearInterval(_idleCheckTimer);_idleCheckTimer=null;}
   window.__tcgKicked=false; // 重置踢出标记,允许后续正常登录流程
   localStorage.removeItem('tcg_session');
+  // V10.29.1 COS 主源: 清除内存中的 linkKey 与临时密钥(登出即失效)
+  if(window.TCG_COS){ try{ window.TCG_COS.setLinkKey(''); }catch(e){} }
   // V10.23 安全加固: 登出应清理全部"会话/账号作用域"缓存, 避免残留。
   // 原实现仅清 tcg_session 一键, 遗留会话期键会在换账号登录后被复用,
   // 造成跨账号信息残留(共享设备场景)。保留设备级配置键(feishu_config/tcg_data_folder等)不动。

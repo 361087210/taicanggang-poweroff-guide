@@ -77,6 +77,22 @@
      * 为什么会多一个而不是复用 CDN: CDN 是"任意换成第三方"的通用挂钩,
      *   COS 需要固定路径前缀与照片域, 把两者混在一个常量里, 换任意一方都会
      *   悄悄改变另一方的 URL。 */
-    MEDIA_COS_BASE: 'https://tcg-poweroff-guide-1539213542.cos.ap-shanghai.myqcloud.com'
+    MEDIA_COS_BASE: 'https://tcg-poweroff-guide-1539213542.cos.ap-shanghai.myqcloud.com',
+
+    /* ---------- COS 主源 (V10.29.1, D3=公有读 + STS 只写) ----------
+     * 读: 继续走 MEDIA_COS_BASE 公有读直链(永不过期、Range 原生、离线缓存友好), 本版不改读链。
+     * 写: 经 COS_STS_ENDPOINT 用 X-Link-Key 换 900s 临时密钥(服务端按角色最小授权)。
+     * 红线: 这里只放非机密配置; 永久密钥只在 SCF 环境变量与 CI Secrets。
+     * COS_PRIMARY_ENABLED 为总开关(默认关): 关着时上传入口不显示、行为与 V10.29.0 一致;
+     *   验证台 + STS 实测通过后再翻 true, 小范围灰度后全量。 */
+    COS_BUCKET: 'tcg-poweroff-guide-1539213542',
+    COS_REGION: 'ap-shanghai',
+    COS_PUBLIC_READ: true,
+    /* TODO(部署): SCF/API 网关 HTTPS 端点; 未填真实地址前 CosSync.open() 直接拒绝 */
+    COS_STS_ENDPOINT: '',
+    COS_PRIMARY_ENABLED: false,
+    COS_MULTIPART_THRESHOLD: 5 * 1024 * 1024,
+    COS_PRESIGN_EXPIRES: 7200,
+    COS_CRED_REFRESH_AHEAD: 60
   };
 })();

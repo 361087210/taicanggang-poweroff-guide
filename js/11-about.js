@@ -8,7 +8,30 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.29.1',
+    date: '2026-12-13',
+    highlight: 'COS 主源第一步: 配置 + 传输门面 + linkKey 身份通道 + 上传入口(默认关闭)',
+    features: [
+      '新增(配置): TCG_CONFIG 追加 COS_BUCKET/COS_REGION/COS_STS_ENDPOINT/COS_PRIMARY_ENABLED 等非机密字段, 总开关默认关',
+      '新增(传输): js/14-cos-transport.js 统一门面 TCG_COS, 三端 Promise 化 getCredentials/upload/head/remove, 临时密钥仅内存驻留',
+      '新增(入口): js/15-cos-sync.js 数据同步中心「上传到 COS 主源」入口, 仅组长、key 走 buildKey 单一真源、只登记 registry',
+      '新增(身份): 02-auth 登录与会话恢复两处注入 linkKey, 登出清除; 服务端 STS 用 X-Link-Key 反查脱敏镜像, 未知一律拒绝',
+      '新增(服务端): sts-service/ 最小权限策略 + 身份校验, scripts/ 迁移脚本默认 dry-run, tests/test_cos_contract.js 76 项契约',
+      '修复(版本历史): 还原被误改名的 V10.28.6 条目; version.json.releaseNotes 补 V10.29.0/V10.29.1; package.json 版本同步',
+      '说明: COS_PRIMARY_ENABLED=false 时入口不显示、不发起任何 STS 请求, 读链/飞书上传/删除链均未改动'
+    ]
+  },
+  {
     version: 'V10.29.0',
+    date: '2026-12-13',
+    highlight: '版本基线升级: 七处版本源统一到 10.29.0',
+    features: [
+      '版本: config.xml / version.json / 00-bootstrap / sw.js / demo.html / 11-about 统一升级, versionCode 102900',
+      '说明: 仅版本元信息变更, 业务行为与 V10.28.6 一致; 为 COS 主源升级建立干净基线'
+    ]
+  },
+  {
+    version: 'V10.28.6',
     date: '2026-12-11',
     highlight: '登录/注册按钮可见性修复: Tailwind 产物注释提前闭合',
     features: [
@@ -888,7 +911,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.29.0'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.29.1'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 

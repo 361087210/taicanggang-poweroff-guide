@@ -1,9 +1,14 @@
 {
-  "version": "10.29.0",
-  "versionCode": 102900,
+  "version": "10.29.1",
+  "versionCode": 102901,
   "apkSize": "16.7MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.29.0/tcg_poweroff_v10.29.0.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.29.1/tcg_poweroff_v10.29.1.apk",
   "releaseNotes": [
+    "V10.29.1 COS 主源第一步版。一句话总结: 合入 COS 配置、传输门面、linkKey 身份通道与数据同步中心上传入口, 总开关默认关闭, 读链/飞书上传/删除链零改动",
+    "新增(COS): TCG_CONFIG 增加 COS_* 非机密配置(COS_PRIMARY_ENABLED=false); js/14-cos-transport.js 门面 + js/15-cos-sync.js 入口, 仅组长可用",
+    "新增(身份): 登录/会话恢复注入 linkKey 供 STS 换临时密钥(仅内存), 登出清除; sts-service/ 最小权限策略 + 契约测试 76 项",
+    "修复(版本): 还原 V10.28.6 版本历史条目; releaseNotes 补 V10.29.0 条目; package.json 版本同步到 10.29.1",
+    "V10.29.0 版本基线升级版。一句话总结: 七处版本源统一升级到 10.29.0(versionCode 102900), 不含业务功能变更, 为 COS 主源升级建立基线",
     "V10.28.6 登录/注册按钮可见性修复版。一句话总结: 修复 Tailwind 预编译产物头部注释提前闭合, 导致登录、注册等渐变主按钮白底白字“隐形”的问题。",
     "修复(UI): 登录页「登 录」、注册页「提交注册」、重置密码「确认重置」等主按钮恢复显示与点击; 根因是注释中的 js 通配路径构成注释结束符, 使 Tailwind 的 --tw-gradient-* 变量规则被浏览器整条丢弃, bg-gradient-to-r 计算为 background-image:none",
     "修复(构建): scripts/build_tailwind_css.js 头部注释改为不含通配路径的表述, 并同步修正已生成的 css/tailwind.build.css, 避免下次构建复发",

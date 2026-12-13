@@ -1,0 +1,43 @@
+<?xml version='1.0' encoding='utf-8'?>
+<plugin id="cordova-plugin-tcg-cos" version="1.0.0"
+        xmlns="http://apache.org/cordova/ns/plugins/1.0"
+        xmlns:android="http://schemas.android.com/apk/res/android">
+  <name>TcgCos</name>
+  <description>太仓港断电指导APP - COS 原生 SDK 桥接（上传/分块/断点续传/删除/预签名）</description>
+  <license>Apache-2.0</license>
+
+  <js-module src="www/cos.js" name="TcgCos">
+    <clobbers target="cordova.plugins.TcgCos" />
+  </js-module>
+
+  <platform name="android">
+    <config-file target="res/xml/config.xml" parent="/*">
+      <feature name="TcgCos">
+        <param name="android-package" value="com.taicanggang.cordova.TcgCosPlugin" />
+      </feature>
+    </config-file>
+    <config-file target="AndroidManifest.xml" parent="/*">
+      <uses-permission android:name="android.permission.INTERNET" />
+      <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    </config-file>
+    <source-file src="src/android/TcgCosPlugin.java" target-dir="app/src/main/java/com/taicanggang/cordova" />
+    <framework src="com.qcloud.cos:cos-android:5.9.+" />
+  </platform>
+
+  <platform name="ios">
+    <config-file target="config.xml" parent="/*">
+      <feature name="TcgCos">
+        <param name="ios-package" value="TcgCosPlugin" />
+      </feature>
+    </config-file>
+    <header-file src="src/ios/TcgCosPlugin.h" />
+    <source-file src="src/ios/TcgCosPlugin.m" />
+    <podspec>
+      <config>
+        <pods use-frameworks="true">
+          <pod name="QCloudCOSXML" spec="latest" />
+        </pods>
+      </config>
+    </podspec>
+  </platform>
+</plugin>

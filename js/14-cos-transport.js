@@ -1,0 +1,362 @@
+/* ===========================================================
+ * 模块: 14-cos-transport.js — COS 统一传输门面 (新增, P1)
+ * -----------------------------------------------------------
+ * 设计目标: 三端(Android/iOS/PWA)统一 Promise 化 COS 能力:
+ *   getCredentials / upload / delete / head / signGetUrl / abort
+ *
+ * 加载顺序: 在 demo.html 中于 00-config.js 之后、06-media.js 之前引入。
+ *   依赖 window.TCG_CONFIG 与 window.TCG_MEDIA_PATHS（若可用）。
+ *   非 ESM: 挂 window.TCG_COS 全局单例，与项目现有约定一致。
+ *
+ * 适配器:
+ *   - Cordova(Android/iOS) → cordova.plugins.TcgCos（原生 SDK 桥接，分块/断点续传在原生侧）
+ *   - PWA/浏览器           → window.COS (cos-js-sdk-v5, vendor 本地化)
+ *
+ * 安全红线:
+ *   - 临时密钥仅内存驻留，不写 localStorage、不打印、不进日志
+ *   - 客户端永不接触永久密钥；删除权由服务端策略控制
+ *   - 凭证过期前 60s 自动刷新；签名时间用服务端下发的 serverTime 校准
+ * =========================================================== */
+(function () {
+  'use strict';
+
+  var CFG = window.TCG_CONFIG || {};
+  var _cachedCred = null;     // { credentials, bucket, region, expiredAt, serverTime }
+  var _linkKey = '';          // 登录瞬间注入的 linkKey（内存驻留，绝不落盘）
+  var _adapter = null;
+
+  // ---------- 环境判定 ----------
+  function isCordova() {
+    return !!(window.cordova && window.cordova.platformId &&
+      (window.cordova.platformId === 'android' || window.cordova.platformId === 'ios'));
+  }
+
+  function getAdapter() {
+    if (_adapter) return _adapter;
+    if (isCordova()) {
+      if (!window.cordova.plugins || !window.cordova.plugins.TcgCos) {
+        throw new Error('[TCG_COS] Cordova 环境缺少 cordova-plugin-tcg-cos 插件');
+      }
+      _adapter = 'native';
+    } else {
+      if (!window.COS) {
+        throw new Error('[TCG_COS] 浏览器环境缺少 cos-js-sdk-v5，请检查 vendor 引入');
+      }
+      _adapter = 'js';
+    }
+    return _adapter;
+  }
+
+  /** 适配器获取纳入 Promise 链: SDK/插件缺失时统一返回 rejected Promise,
+   *  而不是同步抛出——否则调用方 .then().catch() 会漏掉该异常。 */
+  function getAdapterAsync() {
+    return new Promise(function (resolve, reject) {
+      try { resolve(getAdapter()); } catch (e) { reject(e); }
+    });
+  }
+
+  // ---------- 凭证 ----------
+  /** 从 STS 服务换取临时密钥；TTL 内复用，过期前 60s 刷新 */
+  function getCredentials(intent, scopeHint) {
+    intent = intent === 'ro' ? 'ro' : 'rw';
+    var now = Math.floor(Date.now() / 1000);
+    if (_cachedCred && _cachedCred.intent === intent &&
+        _cachedCred.expiredAt - 60 > now) {
+      return Promise.resolve(_cachedCred);
+    }
+    // 凭据来源：linkKey（PBKDF2 派生自明文密码，仅登录瞬间存在于内存）。
+    // 项目无飞书 OAuth 登录态；服务端用 linkKey 查镜像用户表校验角色/状态。
+    // 绝不从 localStorage 读 linkKey —— 它不落盘，调用方需在登录后经 setLinkKey 注入。
+    var linkKey = _linkKey || (window.TCG && window.TCG.getLinkKey && window.TCG.getLinkKey()) || '';
+    var endpoint = CFG.COS_STS_ENDPOINT || '';
+    if (!endpoint) return Promise.reject(new Error('[TCG_COS] 未配置 COS_STS_ENDPOINT'));
+    if (!linkKey) return Promise.reject(new Error('[TCG_COS] 缺 linkKey：请在登录成功后调用 TCG_COS.setLinkKey(lk)'));
+
+    return fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Link-Key': linkKey },
+      body: JSON.stringify({ intent: intent, scope: scopeHint || null }),
+    }).then(function (r) {
+      if (!r.ok) throw new Error('[TCG_COS] STS HTTP ' + r.status);
+      return r.json();
+    }).then(function (data) {
+      if (!data || !data.credentials) throw new Error('[TCG_COS] STS 响应无 credentials');
+      _cachedCred = {
+        intent: intent,
+        credentials: data.credentials,
+        bucket: data.bucket || CFG.COS_BUCKET,
+        region: data.region || CFG.COS_REGION,
+        expiredAt: data.credentials.expiredTime,
+        // 关键：用服务端时间做签名基准，规避手机时钟漂移
+        timeOffset: data.serverTime ? (data.serverTime - Math.floor(Date.now() / 1000)) : 0,
+      };
+      return _cachedCred;
+    });
+  }
+
+  function clearCredentials() { _cachedCred = null; }
+  /** 登录成功后由业务层注入 linkKey（deriveLinkKey 的产物，仅内存）。登出时传空串清除。 */
+  function setLinkKey(lk) { _linkKey = (typeof lk === 'string') ? lk : ''; _cachedCred = null; }
+
+  // ---------- 幂等 Key ----------
+  /** SHA-256(bytes) → hex。优先 SubtleCrypto，Cordova WebView 也支持 */
+  function sha256Hex(blob) {
+    if (!window.crypto || !window.crypto.subtle) {
+      return Promise.reject(new Error('[TCG_COS] 当前环境无 SubtleCrypto，需在原生侧计算哈希'));
+    }
+    return blob.arrayBuffer().then(function (buf) {
+      return window.crypto.subtle.digest('SHA-256', buf);
+    }).then(function (hash) {
+      return Array.prototype.map.call(new Uint8Array(hash), function (b) {
+        return ('0' + b.toString(16)).slice(-2);
+      }).join('');
+    });
+  }
+
+  /**
+   * 生成对象键 —— 严格沿用项目【现有 COS key 契约】，保证与
+   * cos_upload_*.py / process_media_delete_queue.py / MEDIA_DIRECT_ASSETS 完全一致：
+   *   照片: vehicle_images/<车型目录>/<文件名>        （与仓库/飞书同路径同名）
+   *   视频: media-library/baseline/<tcgv_<hash>.mp4>  （与 GitHub Release 资产同名同字节）
+   *
+   * ⚠️ 绝不引入 hash 前缀或 vehicle_videos/ 目录——那会让删除脚本与播放映射失配，
+   *    导致「删不掉 / 张冠李戴」。内容哈希只作为 x-cos-meta-sha256 元数据承载（见 upload）。
+   *
+   * 目录名优先复用单一命名真源 TCG_MEDIA_PATHS.photoRelPath / folderNameForVehicle，
+   * 否则回退显式传入的 relPath / modelSlug，杜绝别名歧义。
+   */
+  function buildKey(opts) {
+    var safe = String(opts.name || 'file').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80);
+
+    // 视频：与 Release 资产同名同字节，放 media-library/baseline/
+    if (opts.category === 'video') {
+      var asset = opts.assetName || opts.name;
+      if (!asset) throw new Error('[TCG_COS] 视频缺少 assetName（应为 tcgv_<hash>.mp4），拒绝生成 key');
+      asset = String(asset).replace(/[^A-Za-z0-9._-]/g, '_');
+      return 'media-library/baseline/' + asset;
+    }
+
+    // 照片：优先用现成相对路径（单一真源产出），格式为 vehicle_images/<车型目录>/<文件>
+    if (opts.relPath) {
+      /* 按段过滤: 丢弃 ..、. 与空段, 既防穿越也避免 vehicle_images///x 这类畸形 key */
+      var segs = String(opts.relPath).split('/').map(function (x) { return x.trim(); })
+        .filter(function (x) { return x && x !== '.' && x !== '..'; });
+      var rel = segs.join('/');
+      if (!rel) throw new Error('[TCG_COS] relPath 清洗后为空，拒绝生成 key');
+      return rel.indexOf('vehicle_images/') === 0 ? rel : ('vehicle_images/' + rel);
+    }
+    var slug = opts.modelSlug;
+    if (!slug && window.TCG_MEDIA_PATHS && window.TCG_MEDIA_PATHS.folderNameForVehicle) {
+      slug = window.TCG_MEDIA_PATHS.folderNameForVehicle(opts.vehicle);
+    }
+    if (!slug) throw new Error('[TCG_COS] 缺少 modelSlug/relPath，拒绝生成 key（防别名歧义）');
+    /* 目录名来自单一真源(TCG_MEDIA_PATHS.folderNameForVehicle)，形态如「上汽名爵(赛博斯特)」「_共享」。
+     * 绝不能按 ASCII 字符集清洗——项目 71 个车型目录无一纯 ASCII，清洗会把目录名清空/篡改，
+     * 照片落到错误目录即「张冠李戴」。这里只做路径安全处理：去首尾空白、禁路径分隔符与 .. 穿越。 */
+    slug = String(slug).trim().replace(/^[\\/]+|[\\/]+$/g, '').replace(/[\\/]/g, '_').replace(/\.\./g, '_');
+    if (!slug || slug === '.' ) throw new Error('[TCG_COS] 车型目录名清洗后为空，拒绝生成 key');
+    return 'vehicle_images/' + slug + '/' + safe;
+  }
+
+  // ---------- 适配器：上传 ----------
+  function upload(opts) {
+    // opts: { key, blob|filePath, sha256, mime, onProgress, multipartThreshold }
+    return Promise.all([getAdapterAsync(), getCredentials('rw')]).then(function (_r) {
+      var adapter = _r[0], cred = _r[1];
+      var payload = {
+        bucket: cred.bucket,
+        region: cred.region,
+        key: opts.key,
+        credentials: cred.credentials,
+        timeOffset: cred.timeOffset,
+        sha256: opts.sha256,
+        mime: opts.mime || 'application/octet-stream',
+        multipartThreshold: opts.multipartThreshold || 5 * 1024 * 1024,
+      };
+      if (adapter === 'native') {
+        payload.filePath = opts.filePath || opts.blob;
+        return new Promise(function (resolve, reject) {
+          window.cordova.plugins.TcgCos.upload(payload,
+            function (res) { resolve(res); },
+            function (err) { reject(new Error('[TCG_COS] native upload: ' + (err && err.message || err))); },
+            opts.onProgress);
+        });
+      }
+      // JS SDK：小文件 putObject，大文件 sliceUploadFile（SDK 自动分块+断点）
+      var cos = new window.COS({
+        getAuthorization: function (options, cb) {
+          var c = cred.credentials;
+          cb({
+            TmpSecretId: c.tmpSecretId,
+            TmpSecretKey: c.tmpSecretKey,
+            SecurityToken: c.securityToken || c.token,
+            StartTime: cred.timeOffset + Math.floor(Date.now() / 1000),
+            ExpiredTime: c.expiredTime,
+          });
+        },
+      });
+      var isBig = opts.blob && opts.blob.size > payload.multipartThreshold;
+      var params = {
+        Bucket: cred.bucket, Region: cred.region, Key: opts.key,
+        ContentType: payload.mime,
+        Headers: {
+          'x-cos-meta-sha256': opts.sha256 || '',
+          'x-cos-meta-uploader': 'tcg-app',
+        },
+        onProgress: opts.onProgress || function () {},
+      };
+      var method = isBig ? 'sliceUploadFile' : 'putObject';
+      params.Body = opts.blob; // cos-js-sdk: putObject 与 sliceUploadFile 均用 Body
+      return new Promise(function (resolve, reject) {
+        cos[method](params, function (err, data) {
+          if (err) return reject(new Error('[TCG_COS] ' + method + ': ' + (err.message || err)));
+          resolve({
+            key: opts.key,
+            etag: data.ETag || (data.headers && data.headers.etag) || '',
+            location: data.Location || '',
+            versionId: data.VersionId || '',
+          });
+        });
+      });
+    });
+  }
+
+  // ---------- 适配器：Head（幂等判重 / 一致性校验）----------
+  function head(key) {
+    return Promise.all([getAdapterAsync(), getCredentials('ro')]).then(function (_r) {
+      var adapter = _r[0], cred = _r[1];
+      if (adapter === 'native') {
+        return new Promise(function (resolve, reject) {
+          window.cordova.plugins.TcgCos.head({ bucket: cred.bucket, region: cred.region, key: key, credentials: cred.credentials },
+            function (r) { resolve(r); }, function (e) { reject(e); });
+        });
+      }
+      var cos = new window.COS({
+        getAuthorization: function (options, cb) {
+          var c = cred.credentials;
+          cb({ TmpSecretId: c.tmpSecretId, TmpSecretKey: c.tmpSecretKey,
+            SecurityToken: c.securityToken || c.token, StartTime: cred.timeOffset + Math.floor(Date.now()/1000),
+            ExpiredTime: c.expiredTime });
+        },
+      });
+      return new Promise(function (resolve) {
+        cos.headObject({ Bucket: cred.bucket, Region: cred.region, Key: key }, function (err, data) {
+          if (err) return resolve({ exists: false, status: err.statusCode || 404 });
+          resolve({
+            exists: true,
+            etag: data.ETag || '',
+            sha256: data.headers && (data.headers['x-cos-meta-sha256'] || data.headers['x-cos-meta-sha256'.toLowerCase()]) || '',
+            size: Number(data.headers && data.headers['content-length'] || 0),
+            versionId: data.headers && data.headers['x-cos-version-id'] || '',
+          });
+        });
+      });
+    });
+  }
+
+  // ---------- 适配器：删除（默认服务端不下发权限；失败即入队由 CI 兜底）----------
+  function remove(key, versionId) {
+    return Promise.all([getAdapterAsync(), getCredentials('rw')]).then(function (_r) {
+      var adapter = _r[0], cred = _r[1];
+      if (adapter === 'native') {
+        return new Promise(function (resolve, reject) {
+          window.cordova.plugins.TcgCos.remove({ bucket: cred.bucket, region: cred.region, key: key, credentials: cred.credentials, versionId: versionId },
+            function (r) { resolve(r); }, function (e) { reject(e); });
+        });
+      }
+      var cos = new window.COS({
+        getAuthorization: function (options, cb) {
+          var c = cred.credentials;
+          cb({ TmpSecretId: c.tmpSecretId, TmpSecretKey: c.tmpSecretKey,
+            SecurityToken: c.securityToken || c.token, StartTime: cred.timeOffset + Math.floor(Date.now()/1000),
+            ExpiredTime: c.expiredTime });
+        },
+      });
+      return new Promise(function (resolve, reject) {
+        cos.deleteObject({ Bucket: cred.bucket, Region: cred.region, Key: key, VersionId: versionId || undefined },
+          function (err) {
+            // 404/NoSuchKey 视为成功（幂等）：照片对象本就缺失
+            if (!err || err.statusCode === 404) return resolve({ ok: true, alreadyAbsent: !!err });
+            reject(new Error('[TCG_COS] deleteObject: ' + (err.message || err)));
+          });
+      });
+    });
+  }
+
+  // ---------- 播放 / 查看：读 URL ----------
+  /**
+   * D3=公有读写：读走公有读直链，无需 STS、无需预签名。
+   * 这是最简、最稳的路径——URL 永不过期、原生播放器自动 Range、离线缓存友好。
+   * readUrl() 同步返回直链；播放器/图片直接 src= 即可。
+   */
+  function readUrl(key) { return publicUrl(key); }
+
+  /**
+   * signGetUrl：私有桶场景的预签名备用。D3 公有读模式下直接返回直链，不请求 STS。
+   * 保留此方法仅为将来合规转私有桶时平滑切换（读链路调用方无需改动）。
+   * 不签入 Range —— 让播放器自行发 Range，同一个 URL 服务任意分段。
+   */
+  function signGetUrl(key, expires) {
+    if (CFG.COS_PUBLIC_READ !== false) {
+      return Promise.resolve(publicUrl(key));   // D3: 公有读，直链即可
+    }
+    return Promise.all([getAdapterAsync(), getCredentials('ro')]).then(function (_r) {
+      var adapter = _r[0], cred = _r[1];
+      if (adapter === 'native') {
+        return new Promise(function (resolve, reject) {
+          window.cordova.plugins.TcgCos.signGetUrl({ bucket: cred.bucket, region: cred.region, key: key,
+            credentials: cred.credentials, expires: expires || 7200, method: 'GET' },
+            function (r) { resolve(r.url); }, function (e) { reject(e); });
+        });
+      }
+      var cos = new window.COS({
+        getAuthorization: function (options, cb) {
+          var c = cred.credentials;
+          cb({ TmpSecretId: c.tmpSecretId, TmpSecretKey: c.tmpSecretKey,
+            SecurityToken: c.securityToken || c.token, StartTime: cred.timeOffset + Math.floor(Date.now()/1000),
+            ExpiredTime: c.expiredTime });
+        },
+      });
+      return new Promise(function (resolve, reject) {
+        cos.getObjectUrl({ Bucket: cred.bucket, Region: cred.region, Key: key,
+          Sign: true, Method: 'GET', Expires: expires || 7200 },
+          function (err, data) {
+            if (err) return reject(new Error('[TCG_COS] getObjectUrl: ' + (err.message || err)));
+            resolve(data.Url);
+          });
+      });
+    });
+  }
+
+  /** 公有读桶直链（旧兼容路径，仅当 bucket 为公有读时使用） */
+  function publicUrl(key) {
+    var base = CFG.MEDIA_COS_BASE || '';
+    if (!base) return '';
+    return base.replace(/\/+$/, '') + '/' + String(key).split('/').map(encodeURIComponent).join('/');
+  }
+
+  // ---------- 导出 ----------
+  window.TCG_COS = {
+    getCredentials: getCredentials,
+    clearCredentials: clearCredentials,
+    setLinkKey: setLinkKey,
+    sha256Hex: sha256Hex,
+    buildKey: buildKey,
+    upload: upload,
+    head: head,
+    remove: remove,
+    signGetUrl: signGetUrl,
+    readUrl: readUrl,
+    publicUrl: publicUrl,
+    abort: function (uploadId) {
+      return getAdapterAsync().then(function (adapter) {
+        if (adapter === 'native' && window.cordova.plugins.TcgCos.abort) {
+          return new Promise(function (resolve, reject) {
+            window.cordova.plugins.TcgCos.abort({ uploadId: uploadId }, resolve, reject);
+          });
+        }
+        return undefined; // JS SDK 由 sliceUploadFile 内部管理, 无需显式中止
+      });
+    },
+  };
+})();

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  COS 存储桶 CORS 配置（供控制台 / PUT Bucket cors 使用）
+  用途：PWA/浏览器端 cos-js-sdk-v5 直传与预签名读取
+  注意：
+   - 生产环境把 AllowedOrigin 从 * 收紧为实际域名（Pages 域名 + 自定义域名）
+   - Cordova WebView 的 Origin 常为 file:// 或 null，需实测；原生插件通道不受 CORS 限制
+   - ExposeHeaders 必须含 ETag 与 x-cos-* 元数据、Range 相关头，否则播放器/校验读不到
+-->
+<CORSConfiguration>
+  <CORSRule>
+    <ID>tcg-app-primary</ID>
+    <AllowedOrigin>*</AllowedOrigin>
+    <AllowedMethod>GET</AllowedMethod>
+    <AllowedMethod>PUT</AllowedMethod>
+    <AllowedMethod>HEAD</AllowedMethod>
+    <AllowedMethod>POST</AllowedMethod>
+    <AllowedMethod>DELETE</AllowedMethod>
+    <!-- 临时密钥签名头 + 上传元数据头 -->
+    <AllowedHeader>authorization</AllowedHeader>
+    <AllowedHeader>x-cos-security-token</AllowedHeader>
+    <AllowedHeader>x-cos-meta-*</AllowedHeader>
+    <AllowedHeader>content-type</AllowedHeader>
+    <AllowedHeader>content-md5</AllowedHeader>
+    <AllowedHeader>range</AllowedHeader>
+    <AllowedHeader>if-match</AllowedHeader>
+    <!-- 播放器读 Range 响应、校验读 ETag/元数据 必需 -->
+    <ExposeHeader>ETag</ExposeHeader>
+    <ExposeHeader>Content-Length</ExposeHeader>
+    <ExposeHeader>Content-Range</ExposeHeader>
+    <ExposeHeader>Accept-Ranges</ExposeHeader>
+    <ExposeHeader>x-cos-request-id</ExposeHeader>
+    <ExposeHeader>x-cos-version-id</ExposeHeader>
+    <ExposeHeader>x-cos-meta-sha256</ExposeHeader>
+    <MaxAgeSeconds>600</MaxAgeSeconds>
+  </CORSRule>
+</CORSConfiguration>
