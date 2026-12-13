@@ -199,8 +199,10 @@ exports.main = function main(event, context) {
       secretId: secretId,
       secretKey: secretKey,
       durationSeconds: TTL_SECONDS,
-      policy: { statement: policy, version: '2.0' },
-      proxy: process.env.HTTPS_PROXY || ''
+      policy: { statement: policy, version: '2.0' }
+      /* 注意: 不传 proxy。qcloud-cos-sts 的 proxy 处理在本版本下有缺陷,
+       * 传空串或任何值都会导致 getaddrinfo ENOTFOUND undefined;
+       * SCF 运行时在腾讯云内网, 直连 sts API 无需代理。 */
     }, function (err, credential) {
       if (err) {
         console.error('[cos-sts] 签发失败:', err && err.message || err);

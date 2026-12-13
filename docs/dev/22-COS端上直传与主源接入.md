@@ -31,14 +31,16 @@ App 端 cos-js-sdk-v5 用临时凭证直传 COS
 
 ## 22.3 部署 SCF 云函数 cos-sts
 
+> **部署状态（2026-12-13）**：桶侧 CORS 已配置并经预检验证（见 §22.4）；STS 签发链路已用真实凭据本地验证通过。**函数创建被阻塞**：用子账号 API 密钥调 `CreateFunction` 一律返回 `ResourceNotFound.Role`（ZipFile/Cos 代码源、default/TCB 命名空间、`SCF_ExecuteRole`/`TCB_QcsRole`/空 Role 均尝试过；`CopyFunction` 可过角色检查但源函数是 TCB 托管元数据，复制报 `Stamp取值与规范不符`）。判定为 SCF 后端对子账号密钥的怪癖，与权限无关（该子账号持 AdministratorAccess）。**改为控制台部署**，包已备好在桶内：`cos://tcg-poweroff-guide-1539213542/_deploy/cos-sts.zip`，走 §22.3.3「COS 来源」一步即可。
+
 ### 22.3.1 本地校验（无需凭据）
 
 ```bash
 cd cloudfunctions/cos-sts
 npm install --omit=dev   # 装 qcloud-cos-sts 依赖
-npm test                 # 跑 __test 纯函数单测(键契约/policy/限流/CORS), 全绿再部署
 cd /workspace
-npm run -s test:v10287-cos-write   # 客户端契约 73 断言
+npm run -s test:v10287-cos-write       # 服务端纯函数+客户端契约 73 断言
+npm run -s test:v10288-cos-store-coverage  # js/14 写链路全分支 61 断言
 ```
 
 ### 22.3.2 打包
@@ -52,22 +54,21 @@ zip -r ../cos-sts.zip index.js package.json node_modules serverless.yml .gitigno
 
 ### 22.3.3 在 SCF 控制台创建并配置
 
-1. **新建函数**：名称 `cos-sts`，运行环境 **Node.js 18**，部署方式「本地上传 zip 包」，上传 `cos-sts.zip`。
-2. **执行方法**：默认 `index.main_handler`（`serverless.yml` 已声明）。
+1. **新建函数**：名称 `cos-sts`，运行环境 **Node.js 18**，部署方式「**对象存储 COS 来源**」（桶 `tcg-poweroff-guide-1539213542`，路径 `_deploy/cos-sts.zip`；或「本地上传 zip 包」上传 `cos-sts.zip`）。
+2. **执行方法**：`index.main`（与 `serverless.yml` 声明一致；⚠️ 早期文档误写为 `index.main_handler`）。
 3. **超时**：建议 10 秒（STS 调用通常 <1s，留足余量；不要用 900s，那是凭证 TTL，不是函数超时）。
-4. **环境变量**（函数配置 → 环境变量）：
+4. **环境变量**（函数配置 → 环境变量；⚠️ 变量名以 `index.js` 实际读取为准）：
 
    | 变量名 | 示例 | 说明 |
    | --- | --- | --- |
    | `COS_SECRET_ID` | `AKIDxxxxxxxxxxxxxxxx` | 子账号 SecretId |
    | `COS_SECRET_KEY` | `xxxxxxxxxxxxxxxxxxxxxxxx` | 子账号 SecretKey |
    | `TCG_COS_TOKEN` | `自定的≥32位随机串` | 与 App 端填写的令牌一致 |
+   | `TCG_CORS_ORIGINS` | `https://361087210.github.io,http://localhost,https://localhost,file://,null` | App 来源白名单，逗号分隔（⚠️ 早期文档误写为 `COS_ALLOWED_ORIGINS`，代码不读那个名字） |
    | `COS_BUCKET` | `tcg-poweroff-guide-1539213542` | 可省略，代码有默认值 |
    | `COS_REGION` | `ap-shanghai` | 可省略，代码有默认值 |
-   | `COS_ALLOWED_ORIGINS` | `https://taicanggang.github.io,http://localhost,https://localhost,file://` | App 来源白名单，逗号分隔 |
-   | `COS_APPID` | `1539213542` | 桶 APPID（默认从桶名解析，显式配置更稳） |
-   | `RATE_LIMIT_MAX` | `30` | 单 IP 窗口内最大请求数 |
-   | `RATE_LIMIT_WINDOW_MS` | `60000` | 限流窗口（毫秒） |
+
+   > 限流参数（30 次/60s 单 IP 滑动窗口）是 `index.js` 内部常量，暂无环境变量覆盖；桶 APPID 由代码从桶名解析，无需配置。
 
 5. **触发器**：创建「API 网关触发器」，开启**公网访问**，记录生成的访问 URL（形如 `https://xxxxxxxxx.ap-shanghai.apigw.tencentcs.com/release/cos-sts`）。这就是 App 端要填的 `COS_STS_URL`。
 6. **网关 CORS**：在 API 网关的「CORS 配置」里允许 `OPTIONS` 方法（预检），允许头 `x-tcg-token`。
@@ -89,11 +90,13 @@ curl -s -H "x-tcg-token: $TCG_COS_TOKEN" "$COS_STS_URL" | head -c 400
 
 | 项 | 值 |
 | --- | --- |
-| 来源 Origin | `https://taicanggang.github.io`（及测试用 `http://localhost` / `https://localhost` / `file://`） |
+| 来源 Origin | `https://361087210.github.io`（⚠️ 真实 Pages 来源，早期文档误写为 `taicanggang.github.io`；及测试用 `http://localhost` / `https://localhost` / `file://`） |
 | 允许方法 | `GET`, `PUT`, `POST`, `DELETE`, `HEAD` |
 | 允许 Headers | `*`（或显式 `x-cos-*, authorization, content-type`） |
 | 暴露 Headers | `ETag`（分片完成需要） |
 | 超时 Max-Age | `600` |
+
+> **状态（2026-12-13）：已通过 API（`PUT /?cors`）配置并验证生效** —— 模拟浏览器预检 `OPTIONS` 返回 200 且带 `Access-Control-Allow-Origin: https://361087210.github.io` / `Access-Control-Expose-Headers: ETag`，匿名公有读 200。无需再到控制台重复配置。
 
 > 云函数侧的 CORS 白名单（22.3.3 `COS_ALLOWED_ORIGINS`）是对 STS 签发接口的来源限制；桶侧 CORS 是对直传 COS 的来源限制。**两处都要配**，缺一不可。
 

@@ -23,6 +23,7 @@
 - `tests/e2e_harness.js` `inlineDeferScripts` 内联 `vendor/` 下的 UMD 会在 vm 沙箱顶层崩溃 → 跳过 `vendor/` 路径（带注释），修复 `test:runtime` 回归
 - `tests/test_v1037_honest_empty_state.js` S1e 字符窗口过紧：`imgLoadError` 增加本地回退分支后函数体增长 → 窗口 `{0,320}` 放宽到 `{0,700}`（沿用 V10.25.4 先例，带注释）
 - **`js/14-cos-store.js` `_multipartUpload` 并发竞态（V10.29.0 内测发现，未发布到线上）**：`CONCURRENCY=3` 下，队列派发后第一个完成的分片触发 `next()`，在其余分片仍在传时检查 `allDone` → 误判为假 → reject，导致所有 >5MB 文件在第一片完成时必然失败。改为用 `remaining` 计数器，仅当每个分片真正 settle 后递减，`remaining===0` 才校验全部完成；失败路径直接 `reject(err)` 不再走 `next()`。由 `test_v10288` 的 3 片并发断言复现并守住
+- **`cloudfunctions/cos-sts/index.js` STS 调用透传 `proxy` 导致签发必挂（真实部署探测中发现）**：原代码传 `proxy: process.env.HTTPS_PROXY || ''`，但 qcloud-cos-sts 的 proxy 处理在本版本下有缺陷，传空串或任意值都会 `getaddrinfo ENOTFOUND undefined`——SCF 运行时 `HTTPS_PROXY` 未设置时函数一上线就坏。已移除 proxy 透传（SCF 在腾讯云内网直连 STS，无需代理），并用真实凭据本地验证签发成功
 
 #### ✅ 验证:
 - 版本一致性：`check_version_consistency.js` 通过（10.29.0 / 102900）
@@ -32,8 +33,9 @@
 - 端到端上传 / 删除 / 替换 / 播放：待 SCF 云函数部署后真机联调（见 `docs/dev/22-COS端上直传与主源接入.md`）
 
 #### ⚠️ 上线前置（阻塞项，需用户凭据）:
-- 部署 SCF 云函数并配置 `COS_SECRET_ID` / `COS_SECRET_KEY` / `TCG_COS_TOKEN` 环境变量
-- COS 桶控制台配置 CORS；App 同步页填写 STS URL 与令牌
+- ~~COS 桶配置 CORS~~ **已完成并验证**（2026-12-13 经 API 配置：预检 OPTIONS 200、ExposeHeader ETag、来源白名单含真实 Pages 域名）
+- **部署 SCF 云函数（唯一剩余阻塞）**：子账号 API 密钥调 `CreateFunction` 被后端以 `ResourceNotFound.Role` 拒绝（详见 `docs/dev/22` §22.3 状态说明），改走控制台「COS 来源」部署——包已备好在 `cos://tcg-poweroff-guide-1539213542/_deploy/cos-sts.zip`，5 分钟控制台步骤见 `docs/dev/22` §22.3.3；`TCG_COS_TOKEN` 已生成待注入函数环境变量
+- App 同步页填写 STS URL 与令牌（函数部署后）
 - APK 构建后回写 `version.json` 的 `apkSize`（当前为占位 `16.9MB`）
 
 ## [10.28.6] - 2026-12-11

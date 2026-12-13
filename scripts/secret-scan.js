@@ -22,7 +22,9 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = process.argv[2] || process.cwd();
-const SKIP = new Set(['.git', 'node_modules', 'web-data', 'dist', 'build', '.workbuddy']);
+const SKIP = new Set(['.git', 'node_modules', 'web-data', 'dist', 'build', '.workbuddy', '.uploads']);
+// .uploads 是 IDE 的用户上传暂存区(已被 .gitignore 覆盖, 永不入库), 其内容可能含用户自带的
+// 各类凭据文件; 扫描器的职责是保护仓库内容, 不应拦截该目录。
 // 已知泄露的飞书 App Secret(必须轮换, 此处仅用于"不允许再出现")
 const KNOWN_LEAK = '***ROTATED-SECRET-REMOVED***';
 

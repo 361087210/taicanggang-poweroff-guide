@@ -58,8 +58,8 @@ App 端 ──x-tcg-token──> SCF cos-sts ──(永久密钥)──> 腾讯�
 
 详见 `docs/dev/22-COS端上直传与主源接入.md` §22.3，核心三步：
 
-1. 在腾讯云 SCF 部署 `cloudfunctions/cos-sts`，配置环境变量 `COS_SECRET_ID` / `COS_SECRET_KEY` / `TCG_COS_TOKEN`。
-2. 在 COS 桶控制台配置 CORS：允许 `PUT/POST/DELETE/HEAD`，允许头 `x-cos-*`，来源为 App 域名。
+1. ~~在腾讯云 SCF 部署 `cloudfunctions/cos-sts`~~ **进行中**：桶 CORS 已配置并验证；SCF 函数创建因子账号 API 密钥被后端 `ResourceNotFound.Role` 拒绝，改走控制台「COS 来源」部署（包已备好在 `cos://tcg-poweroff-guide-1539213542/_deploy/cos-sts.zip`）。
+2. ~~在 COS 桶控制台配置 CORS~~ **已完成**（2026-12-13 经 API 配置并经预检验证）。
 3. App「数据同步」页填写云函数 URL 与 `TCG_COS_TOKEN`，点「测试连接」通过后即可上传。
 
 > 凭据不在仓库、不下发客户端；`TCG_COS_TOKEN` 仅存在编辑者本机 localStorage。
@@ -72,4 +72,4 @@ App 端 ──x-tcg-token──> SCF cos-sts ──(永久密钥)──> 腾讯�
 | `npm run test:coverage-gate` | 96.11% 通过（≥95%；js/14 98.62%、js/13 86.37%） |
 | `npm run test:version` | 版本一致性通过 |
 | `npm run scan:secrets` | 无密钥泄露 |
-| 端到端上传 / 播放 | 待云函数部署后真机联调（见 docs/dev/22 §22.4） |
+| 端到端上传 / 播放 | 桶侧就绪；待 SCF 函数控制台部署后真机联调（见 docs/dev/22 §22.6） |
