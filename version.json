@@ -1,7 +1,7 @@
 {
   "version": "10.29.2",
   "versionCode": 102902,
-  "apkSize": "16.7MB",
+  "apkSize": "16.8MB",
   "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.29.2/tcg_poweroff_v10.29.2.apk",
   "releaseNotes": [
     "V10.29.2 COS 主源接线版。一句话总结: 已部署 cos-sts 云函数接入 TCG_COS 门面(tcg 协议适配器, 内存 override), 资源库上传/删除/替换接线 COS-first(失败回退飞书), 展示链 COS 公有读直链优先, 总开关仍默认关闭",
