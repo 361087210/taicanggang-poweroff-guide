@@ -87,6 +87,14 @@ function _photoViewerMissingSvg(vehicle,label,reason){
  * 安全边界: 只试"同名不同目录", 绝不跨名猜测(断电教学照片看错车型有现场风险)。
  *           命中即停, 全失败才交给上层(飞书云端 → 诚实缺失)。
  */
+/* V10.29.2: 该路径是否为 COS 托管资产(登记表 source=upload-cos/cos-upload)。
+ * MediaLibrary 未加载(单测/极简页)时恒 false, 行为退化为原链, 保证可测性。 */
+function _isCosManagedPath(p){
+  try{
+    return !!(p && typeof MediaLibrary!=='undefined' && MediaLibrary._cosManaged && MediaLibrary._cosManaged(p));
+  }catch(e){ return false; }
+}
+
 function mediaCandidateSrcs(path){
   const out=[];
   if(!path)return out;
@@ -141,8 +149,10 @@ function openPhotoViewer(index){
       _tryHdUpgrade(img,fn);
     };
     /* V10.25.3: 先走候选路径(原路径 → _共享/同名 → 顶层/同名),
-     * 全失败再 COS 国内源(V10.28.1) → 飞书云端, 最后才是"照片缺失"的诚实空态。 */
-    loadPhotoWithFallback(img,photoPath,()=>{
+     * 全失败再 COS 国内源(V10.28.1) → 飞书云端, 最后才是"照片缺失"的诚实空态。
+     * V10.29.2: COS 托管资产主源直接走公有读直链; 失败仍进原回退链。 */
+    const _pvPrimary=(_isCosManagedPath(photoPath)&&typeof mediaCosPhotoUrl==='function')?mediaCosPhotoUrl(photoPath):'';
+    loadPhotoWithFallback(img,_pvPrimary||photoPath,()=>{
       imgFromCosCloud(img,photoPath).then(ok=>{
         if(ok)return;
         const fn=(photoPath||'').split('/').pop();
@@ -469,6 +479,22 @@ async function openVideoPlayer(videoIndex){
     _playReleaseOrCloud(video,fileName,cdnBase,videoPaths[videoIndex],session,canonicalName);
   };
 
+  // V10.29.2: 源⓪ — COS 托管视频(资源库直传, 非 Release 资产)优先公有读直链;
+  // 失败回原源链 playFromNetwork。COS 直传视频在本地/Release/jsDelivr 均无对应文件。
+  const playSourceChain=()=>{
+    if(_isCosManagedPath(videoPaths[videoIndex]) && typeof mediaCosPhotoUrl==='function'){
+      const cosUrl=mediaCosPhotoUrl(videoPaths[videoIndex]);
+      if(cosUrl){
+        tryPlaySource(video,cosUrl,()=>{
+          if(session!==_videoSession)return;
+          playFromNetwork();
+        },session);
+        return;
+      }
+    }
+    playFromNetwork();
+  };
+
   // 源⓪: V10.2 问题1修复——本地磁盘持久缓存命中,file://直读秒开
   // 根因: 旧版仅内存objectURL缓存,App重启即失效,每次播放重新走网络加载
   const cachedUrl=await cacheFileUrl(CACHE_DIR_VIDEOS,fileName).catch(()=>null);
@@ -480,11 +506,11 @@ async function openVideoPlayer(videoIndex){
       if(session!==_videoSession)return;
       console.warn('[视频]磁盘缓存损坏,回退网络源链');
       cacheDeleteFiles(CACHE_DIR_VIDEOS,[fileName]).catch(()=>{});
-      playFromNetwork();
+      playSourceChain();
     },session);
     return;
   }
-  playFromNetwork();
+  playSourceChain();
 }
 
 /**

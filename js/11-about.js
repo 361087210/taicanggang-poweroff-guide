@@ -8,6 +8,19 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.29.2',
+    date: '2026-12-13',
+    highlight: 'COS 主源接线: 已部署云函数接入门面 + 资源库上传/删除/替换 + 展示链直链(开关仍默认关)',
+    features: [
+      '新增(传输): 14-cos-transport 支持 tcg 协议(GET + x-tcg-token → sessionToken), 端点/令牌经 setStsOverride 内存注入, 红线"门面不触碰持久化存储"不破',
+      '新增(入口): 15-cos-sync 数据同步页新增 STS 配置卡片(仅组长), URL/令牌只存本机, 测试连接一键验证',
+      '新增(资源库): 13-media-library 上传 COS-first(失败自动回退飞书)、硬删即时删 COS 对象、回收站清空走 COS 分支、原地替换(旧版本备份到 media-library/history/, 失败自动还原)',
+      '新增(展示): 03-vehicles 照片/缩略图与 06-media 照片查看器/视频播放源⓪ 优先 COS 公有读直链, 失败回原回退链; 非托管资产行为不变',
+      '修复(测试): e2e_harness 内联跳过 vendor/ UMD(SDK 顶层执行依赖浏览器全局, vm 沙箱必崩), 修复 test:runtime',
+      '说明: 未配置 STS 时所有写链与展示链行为与 V10.29.1 逐字节等价'
+    ]
+  },
+  {
     version: 'V10.29.1',
     date: '2026-12-13',
     highlight: 'COS 主源第一步: 配置 + 传输门面 + linkKey 身份通道 + 上传入口(默认关闭)',
@@ -911,7 +924,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.29.1'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.29.2'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 

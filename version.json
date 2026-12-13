@@ -1,9 +1,13 @@
 {
-  "version": "10.29.1",
-  "versionCode": 102901,
+  "version": "10.29.2",
+  "versionCode": 102902,
   "apkSize": "16.7MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.29.1/tcg_poweroff_v10.29.1.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.29.2/tcg_poweroff_v10.29.2.apk",
   "releaseNotes": [
+    "V10.29.2 COS 主源接线版。一句话总结: 已部署 cos-sts 云函数接入 TCG_COS 门面(tcg 协议适配器, 内存 override), 资源库上传/删除/替换接线 COS-first(失败回退飞书), 展示链 COS 公有读直链优先, 总开关仍默认关闭",
+    "新增(COS): 14-cos-transport 支持 tcg 协议(GET + x-tcg-token → sessionToken); 15-cos-sync 数据同步页 STS 配置卡片(仅组长, 令牌只存本机); 13-media-library 上传 COS-first/硬删即时删/回收站清空/原地替换(备份到 media-library/history/)",
+    "新增(展示): 03-vehicles 照片与 06-media 照片查看器/视频播放源⓪ 优先 COS 公有读直链, 失败回原回退链; 非托管资产行为不变",
+    "修复(测试): e2e_harness 内联跳过 vendor/ UMD(SDK 顶层执行依赖浏览器全局, vm 沙箱必崩), 修复 test:runtime; 新增 test_v10292_media_cos_wiring 30 断言",
     "V10.29.1 COS 主源第一步版。一句话总结: 合入 COS 配置、传输门面、linkKey 身份通道与数据同步中心上传入口, 总开关默认关闭, 读链/飞书上传/删除链零改动",
     "新增(COS): TCG_CONFIG 增加 COS_* 非机密配置(COS_PRIMARY_ENABLED=false); js/14-cos-transport.js 门面 + js/15-cos-sync.js 入口, 仅组长可用",
     "新增(身份): 登录/会话恢复注入 linkKey 供 STS 换临时密钥(仅内存), 登出清除; sts-service/ 最小权限策略 + 契约测试 76 项",

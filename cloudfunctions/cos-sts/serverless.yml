@@ -1,0 +1,35 @@
+# COS 临时密钥签发云函数部署配置 (V10.29.0)
+# 部署: cd cloudfunctions/cos-sts && npm install
+#       export COS_SECRET_ID=... COS_SECRET_KEY=... TCG_COS_TOKEN=...
+#       npx serverless deploy --force
+# 依赖: serverless + tencent-scf 组件 (npm i -g serverless / 或 npx)
+component: scf
+name: tcg-cos-sts
+org: tcg
+app: poweroff-guide
+stage: prod
+
+inputs:
+  name: tcg-cos-sts
+  region: ap-shanghai
+  runtime: Nodejs18.15
+  handler: index.main
+  description: COS 写入临时密钥签发 (最小权限 + 短 TTL + 限流)
+  memorySize: 128
+  timeout: 15
+  environment:
+    COS_BUCKET: tcg-poweroff-guide-1539213542
+    COS_REGION: ap-shanghai
+    TCG_CORS_ORIGINS: https://taicanggang.github.io,http://localhost,https://localhost,file://
+    # COS_SECRET_ID / COS_SECRET_KEY / TCG_COS_TOKEN 不在此写明文,
+    # 部署时由环境变量注入或在 SCF 控制台手动配置(见 docs/dev/22 §22.3)。
+  events:
+    - apigw:
+        name: tcg-cos-sts-api
+        parameters:
+          protocols:
+            - https
+          environment: release
+          endpoints:
+            - path: /
+              method: ANY
