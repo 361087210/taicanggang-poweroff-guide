@@ -1,4 +1,4 @@
-// 飞书云端同步于 2026-11-28T13:25:00.066Z
+// 飞书云端同步于 2026-12-13T17:28:36.170Z
 window.VEHICLES = [
   {
     "id": 1,
@@ -135,10 +135,9 @@ window.VEHICLES = [
       "",
       ""
     ],
-    "videos": 1,
-    "videoPaths": [
-      "vehicle_videos/比亚迪海鸥(低配)/通用断电视频.mp4"
-    ]
+    "keyPhotoRemark": "",
+    "videos": 0,
+    "videoPaths": []
   },
   {
     "id": 4,
@@ -276,10 +275,9 @@ window.VEHICLES = [
       "",
       ""
     ],
-    "videos": 1,
-    "videoPaths": [
-      "vehicle_videos/比亚迪海豹(海豹EV)/通用断电视频.mp4"
-    ]
+    "keyPhotoRemark": "",
+    "videos": 0,
+    "videoPaths": []
   },
   {
     "id": 7,
@@ -312,10 +310,8 @@ window.VEHICLES = [
     "photoSections": [],
     "photoLabels": [],
     "keyPhotoRemark": "",
-    "videos": 1,
-    "videoPaths": [
-      "vehicle_videos/比亚迪海狮/通用断电视频.mp4"
-    ]
+    "videos": 0,
+    "videoPaths": []
   },
   {
     "id": 8,
@@ -503,10 +499,9 @@ window.VEHICLES = [
       "",
       ""
     ],
-    "videos": 1,
-    "videoPaths": [
-      "vehicle_videos/比亚迪唐(唐L-EV（天神之眼）)/通用断电视频.mp4"
-    ]
+    "keyPhotoRemark": "",
+    "videos": 0,
+    "videoPaths": []
   },
   {
     "id": 13,
@@ -544,10 +539,9 @@ window.VEHICLES = [
     "photoLabels": [
       ""
     ],
-    "videos": 1,
-    "videoPaths": [
-      "vehicle_videos/比亚迪唐(唐EV（欧标）)/通用断电视频.mp4"
-    ]
+    "keyPhotoRemark": "",
+    "videos": 0,
+    "videoPaths": []
   },
   {
     "id": 14,
@@ -1985,10 +1979,9 @@ window.VEHICLES = [
       "",
       ""
     ],
-    "videos": 1,
-    "videoPaths": [
-      "vehicle_videos/江淮江淮皮卡(T8PRO)/通用断电视频.mp4"
-    ]
+    "keyPhotoRemark": "",
+    "videos": 0,
+    "videoPaths": []
   },
   {
     "id": 46,
@@ -2032,10 +2025,9 @@ window.VEHICLES = [
       "",
       ""
     ],
-    "videos": 1,
-    "videoPaths": [
-      "vehicle_videos/江淮江淮皮卡(T6)/通用断电视频.mp4"
-    ]
+    "keyPhotoRemark": "",
+    "videos": 0,
+    "videoPaths": []
   },
   {
     "id": 47,
@@ -2166,10 +2158,9 @@ window.VEHICLES = [
       "",
       ""
     ],
-    "videos": 1,
-    "videoPaths": [
-      "vehicle_videos/吉利雷达（RIODARA）皮卡(雷达6)/通用断电视频.mp4"
-    ]
+    "keyPhotoRemark": "",
+    "videos": 0,
+    "videoPaths": []
   },
   {
     "id": 50,
@@ -2254,10 +2245,9 @@ window.VEHICLES = [
       "",
       ""
     ],
-    "videos": 1,
-    "videoPaths": [
-      "vehicle_videos/吉利银河(EX2（银河E2）)/通用断电视频.mp4"
-    ]
+    "keyPhotoRemark": "",
+    "videos": 0,
+    "videoPaths": []
   },
   {
     "id": 52,
@@ -2611,10 +2601,9 @@ window.VEHICLES = [
       "",
       ""
     ],
-    "videos": 1,
-    "videoPaths": [
-      "vehicle_videos/奇瑞皮卡(RELY（瑞麟）R8)/通用断电视频.mp4"
-    ]
+    "keyPhotoRemark": "",
+    "videos": 0,
+    "videoPaths": []
   },
   {
     "id": 60,
@@ -2988,10 +2977,9 @@ window.VEHICLES = [
       "",
       ""
     ],
-    "videos": 1,
-    "videoPaths": [
-      "vehicle_videos/奇瑞东南SOUEAST(S06DM)/通用断电视频.mp4"
-    ]
+    "keyPhotoRemark": "",
+    "videos": 0,
+    "videoPaths": []
   },
   {
     "id": 68,
@@ -3129,10 +3117,9 @@ window.VEHICLES = [
       "",
       ""
     ],
-    "videos": 1,
-    "videoPaths": [
-      "vehicle_videos/奇瑞东南SOUEAST(S09-AWD)/通用断电视频.mp4"
-    ]
+    "keyPhotoRemark": "",
+    "videos": 0,
+    "videoPaths": []
   },
   {
     "id": 71,
@@ -3217,10 +3204,9 @@ window.VEHICLES = [
       "",
       ""
     ],
-    "videos": 1,
-    "videoPaths": [
-      "vehicle_videos/零跑Leapmotor-C10/通用断电视频.mp4"
-    ]
+    "keyPhotoRemark": "",
+    "videos": 0,
+    "videoPaths": []
   },
   {
     "id": 73,
@@ -4220,21 +4206,39 @@ window.VEHICLES = [
       "2.车辆进箱无需收钥匙，确认断电无误后放置于车内中控台。"
     ],
     "remarks": "放干燥剂",
-    "photos": 3,
+    "photos": 9,
     "photoPaths": [
       "vehicle_images/比亚迪海狮SEALION-7-4.5s-AWD/比亚迪海狮SEALLION7-4_p1_87686476.jpeg",
       "vehicle_images/比亚迪海狮SEALION-7-4.5s-AWD/比亚迪海狮SEALLION7-4_p2_9a2a8485.jpeg",
-      "vehicle_images/比亚迪海狮SEALION-7-4.5s-AWD/比亚迪海狮SEALLION7-4_p3_129f032f.jpeg"
+      "vehicle_images/比亚迪海狮SEALION-7-4.5s-AWD/比亚迪海狮SEALLION7-4_p3_129f032f.jpeg",
+      "vehicle_images/比亚迪海狮SEALION-7-4.5s-AWD/比亚迪海狮SEALION-7-4_p4_5d99e523.jpeg",
+      "vehicle_images/比亚迪海狮SEALION-7-4.5s-AWD/比亚迪海狮SEALION-7-4_p5_f192ea7a.jpeg",
+      "vehicle_images/比亚迪海狮SEALION-7-4.5s-AWD/比亚迪海狮SEALION-7-4_p6_e29c3c74.jpeg",
+      "vehicle_images/比亚迪海狮SEALION-7-4.5s-AWD/比亚迪海狮SEALION-7-4_p7_7cc229cb.jpeg",
+      "vehicle_images/比亚迪海狮SEALION-7-4.5s-AWD/比亚迪海狮SEALION-7-4_p8_8b51b2f2.jpeg",
+      "vehicle_images/比亚迪海狮SEALION-7-4.5s-AWD/比亚迪海狮SEALION-7-4_p9_d684721b.jpeg"
     ],
     "photoSections": [
       "exterior",
       "exterior",
-      "exterior"
+      "exterior",
+      "exterior",
+      "exterior",
+      "exterior",
+      "exterior",
+      "exterior",
+      "position"
     ],
     "photoLabels": [
       "车尾",
       "尾标",
-      "尾标"
+      "尾标",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "断电位置"
     ],
     "keyPhotoRemark": "",
     "videos": 0,

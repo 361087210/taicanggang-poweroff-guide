@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-24T12:50:49.193Z",
+  "generatedAt": "2026-12-13T17:41:46.558Z",
   "qiniu": {
     "bucket": "tcg-media",
     "cdnBase": "",
@@ -101,16 +101,7 @@
           "qiniuKey": ""
         }
       ],
-      "videos": [
-        {
-          "fileName": "通用断电视频.mp4",
-          "sha256": "06e99eb976e07d36eb2846c3028def92ee0ef88b94d45e841e2fc3d45ce0137d",
-          "size": 6020510,
-          "mime": "video/mp4",
-          "qiniuKey": "",
-          "releaseAsset": "tcgv_b5fc668c92.mp4"
-        }
-      ]
+      "videos": []
     },
     {
       "id": 4,
@@ -212,31 +203,13 @@
           "qiniuKey": ""
         }
       ],
-      "videos": [
-        {
-          "fileName": "通用断电视频.mp4",
-          "sha256": "06e99eb976e07d36eb2846c3028def92ee0ef88b94d45e841e2fc3d45ce0137d",
-          "size": 6020510,
-          "mime": "video/mp4",
-          "qiniuKey": "",
-          "releaseAsset": "tcgv_b5fc668c92.mp4"
-        }
-      ]
+      "videos": []
     },
     {
       "id": 7,
       "display": "比亚迪海狮",
       "photos": [],
-      "videos": [
-        {
-          "fileName": "通用断电视频.mp4",
-          "sha256": "06e99eb976e07d36eb2846c3028def92ee0ef88b94d45e841e2fc3d45ce0137d",
-          "size": 6020510,
-          "mime": "video/mp4",
-          "qiniuKey": "",
-          "releaseAsset": "tcgv_b5fc668c92.mp4"
-        }
-      ]
+      "videos": []
     },
     {
       "id": 8,
@@ -320,16 +293,7 @@
           "qiniuKey": ""
         }
       ],
-      "videos": [
-        {
-          "fileName": "通用断电视频.mp4",
-          "sha256": "06e99eb976e07d36eb2846c3028def92ee0ef88b94d45e841e2fc3d45ce0137d",
-          "size": 6020510,
-          "mime": "video/mp4",
-          "qiniuKey": "",
-          "releaseAsset": "tcgv_b5fc668c92.mp4"
-        }
-      ]
+      "videos": []
     },
     {
       "id": 13,
@@ -343,16 +307,7 @@
           "qiniuKey": ""
         }
       ],
-      "videos": [
-        {
-          "fileName": "通用断电视频.mp4",
-          "sha256": "06e99eb976e07d36eb2846c3028def92ee0ef88b94d45e841e2fc3d45ce0137d",
-          "size": 6020510,
-          "mime": "video/mp4",
-          "qiniuKey": "",
-          "releaseAsset": "tcgv_b5fc668c92.mp4"
-        }
-      ]
+      "videos": []
     },
     {
       "id": 14,
@@ -1403,16 +1358,7 @@
           "qiniuKey": ""
         }
       ],
-      "videos": [
-        {
-          "fileName": "通用断电视频.mp4",
-          "sha256": "06e99eb976e07d36eb2846c3028def92ee0ef88b94d45e841e2fc3d45ce0137d",
-          "size": 6020510,
-          "mime": "video/mp4",
-          "qiniuKey": "",
-          "releaseAsset": "tcgv_b5fc668c92.mp4"
-        }
-      ]
+      "videos": []
     },
     {
       "id": 46,
@@ -1440,16 +1386,7 @@
           "qiniuKey": ""
         }
       ],
-      "videos": [
-        {
-          "fileName": "通用断电视频.mp4",
-          "sha256": "06e99eb976e07d36eb2846c3028def92ee0ef88b94d45e841e2fc3d45ce0137d",
-          "size": 6020510,
-          "mime": "video/mp4",
-          "qiniuKey": "",
-          "releaseAsset": "tcgv_b5fc668c92.mp4"
-        }
-      ]
+      "videos": []
     },
     {
       "id": 47,
@@ -1544,16 +1481,7 @@
           "qiniuKey": ""
         }
       ],
-      "videos": [
-        {
-          "fileName": "通用断电视频.mp4",
-          "sha256": "06e99eb976e07d36eb2846c3028def92ee0ef88b94d45e841e2fc3d45ce0137d",
-          "size": 6020510,
-          "mime": "video/mp4",
-          "qiniuKey": "",
-          "releaseAsset": "tcgv_b5fc668c92.mp4"
-        }
-      ]
+      "videos": []
     },
     {
       "id": 50,
@@ -1611,16 +1539,7 @@
           "qiniuKey": ""
         }
       ],
-      "videos": [
-        {
-          "fileName": "通用断电视频.mp4",
-          "sha256": "06e99eb976e07d36eb2846c3028def92ee0ef88b94d45e841e2fc3d45ce0137d",
-          "size": 6020510,
-          "mime": "video/mp4",
-          "qiniuKey": "",
-          "releaseAsset": "tcgv_b5fc668c92.mp4"
-        }
-      ]
+      "videos": []
     },
     {
       "id": 52,
@@ -1868,16 +1787,7 @@
           "qiniuKey": ""
         }
       ],
-      "videos": [
-        {
-          "fileName": "通用断电视频.mp4",
-          "sha256": "06e99eb976e07d36eb2846c3028def92ee0ef88b94d45e841e2fc3d45ce0137d",
-          "size": 6020510,
-          "mime": "video/mp4",
-          "qiniuKey": "",
-          "releaseAsset": "tcgv_b5fc668c92.mp4"
-        }
-      ]
+      "videos": []
     },
     {
       "id": 60,
@@ -2164,16 +2074,7 @@
           "qiniuKey": ""
         }
       ],
-      "videos": [
-        {
-          "fileName": "通用断电视频.mp4",
-          "sha256": "06e99eb976e07d36eb2846c3028def92ee0ef88b94d45e841e2fc3d45ce0137d",
-          "size": 6020510,
-          "mime": "video/mp4",
-          "qiniuKey": "",
-          "releaseAsset": "tcgv_b5fc668c92.mp4"
-        }
-      ]
+      "videos": []
     },
     {
       "id": 68,
@@ -2275,16 +2176,7 @@
           "qiniuKey": ""
         }
       ],
-      "videos": [
-        {
-          "fileName": "通用断电视频.mp4",
-          "sha256": "06e99eb976e07d36eb2846c3028def92ee0ef88b94d45e841e2fc3d45ce0137d",
-          "size": 6020510,
-          "mime": "video/mp4",
-          "qiniuKey": "",
-          "releaseAsset": "tcgv_b5fc668c92.mp4"
-        }
-      ]
+      "videos": []
     },
     {
       "id": 71,
@@ -2342,16 +2234,7 @@
           "qiniuKey": ""
         }
       ],
-      "videos": [
-        {
-          "fileName": "通用断电视频.mp4",
-          "sha256": "06e99eb976e07d36eb2846c3028def92ee0ef88b94d45e841e2fc3d45ce0137d",
-          "size": 6020510,
-          "mime": "video/mp4",
-          "qiniuKey": "",
-          "releaseAsset": "tcgv_b5fc668c92.mp4"
-        }
-      ]
+      "videos": []
     },
     {
       "id": 73,
@@ -2975,6 +2858,48 @@
         },
         {
           "fileName": "比亚迪海狮SEALLION7-4_p3_129f032f.jpeg",
+          "sha256": "",
+          "size": 0,
+          "mime": "image/jpeg",
+          "qiniuKey": ""
+        },
+        {
+          "fileName": "比亚迪海狮SEALION-7-4_p4_5d99e523.jpeg",
+          "sha256": "",
+          "size": 0,
+          "mime": "image/jpeg",
+          "qiniuKey": ""
+        },
+        {
+          "fileName": "比亚迪海狮SEALION-7-4_p5_f192ea7a.jpeg",
+          "sha256": "",
+          "size": 0,
+          "mime": "image/jpeg",
+          "qiniuKey": ""
+        },
+        {
+          "fileName": "比亚迪海狮SEALION-7-4_p6_e29c3c74.jpeg",
+          "sha256": "",
+          "size": 0,
+          "mime": "image/jpeg",
+          "qiniuKey": ""
+        },
+        {
+          "fileName": "比亚迪海狮SEALION-7-4_p7_7cc229cb.jpeg",
+          "sha256": "",
+          "size": 0,
+          "mime": "image/jpeg",
+          "qiniuKey": ""
+        },
+        {
+          "fileName": "比亚迪海狮SEALION-7-4_p8_8b51b2f2.jpeg",
+          "sha256": "",
+          "size": 0,
+          "mime": "image/jpeg",
+          "qiniuKey": ""
+        },
+        {
+          "fileName": "比亚迪海狮SEALION-7-4_p9_d684721b.jpeg",
           "sha256": "",
           "size": 0,
           "mime": "image/jpeg",
@@ -4455,8 +4380,8 @@
   },
   "stats": {
     "vehicleCount": 100,
-    "photoCount": 267,
-    "videoCount": 62,
+    "photoCount": 273,
+    "videoCount": 49,
     "totalBytes": 19979489
   }
 }
