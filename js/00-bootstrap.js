@@ -1517,7 +1517,20 @@ function invalidateDataFolderCache(){
 }
 
 // ===================== APP VERSION & UPDATE =====================
-const APP_VERSION='10.29.3';
+const APP_VERSION='10.29.4';
+/* V10.29.4 测试版标识: 只参与"给人看"的版本展示, 由 appVersionLabel() 统一拼接。
+ * 为什么不直接写进 APP_VERSION / config.xml / sw.js / version.json.version:
+ *  - iOS CFBundleShortVersionString 只接受三段整数, 带中文的版本号无法出包;
+ *  - npm 包版本不接受非 ASCII 字符;
+ *  - 发版门禁按三段纯数字推导 versionCode, 并强校验 sw.js 缓存名与展示位。
+ * 正式发版时把本常量置空字符串即可(展示自动回落为纯三段版本号)。 */
+const APP_VERSION_STAGE='测试版';
+/**
+ * 面向用户的完整版本号: 10.29.4 测试版
+ * @param {string} [base] 三段数字版本(缺省取 APP_VERSION; 调用方可传入带兜底的写法)
+ * @returns {string}
+ */
+function appVersionLabel(base){return (base||APP_VERSION)+(APP_VERSION_STAGE?' '+APP_VERSION_STAGE:'');}
 // V10.16.4 安全加固: 空闲超时(30分钟无操作自动登出)
 const IDLE_TIMEOUT=30*60*1000;
 let _lastActivity=Date.now();

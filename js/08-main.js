@@ -176,7 +176,7 @@ renderBackupHistory();
 })();
 (function(){
   const verEl=document.getElementById('update-current-ver');
-  if(verEl)verEl.textContent='当前版本 V'+APP_VERSION;
+  if(verEl)verEl.textContent='当前版本 V'+appVersionLabel();
 })();
 // Silent update check 3s after launch (manual check always available in "我的")
 setTimeout(()=>{checkUpdate(true).catch(()=>{});},3000);
@@ -198,7 +198,7 @@ setTimeout(()=>{checkUpdate(true).catch(()=>{});},3000);
   /* V10.7.0 问题4: 登录页版本号动态渲染(旧版静态写死"V5.1·2026-08-20",
    * 升级后展示陈旧版本号误导用户)。与"检查更新"入口的当前版本号同源APP_VERSION。 */
   const lv=document.getElementById('login-ver');
-  if(lv)lv.textContent='V'+APP_VERSION;
+  if(lv)lv.textContent='V'+appVersionLabel();
   /* V10.7.0 问题4: 设备分级标记——识别屏幕物理带后给根节点打data-devclass,
    * 供CSS钩子(如[data-devclass="small"]进一步压缩)与真机诊断排查用。
    * 分级标准(近10年主流机型):

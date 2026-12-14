@@ -72,7 +72,7 @@ check('A22 问题3: 登出停止守卫轮询', /stopMemberGuardPolling\(\);/.tes
 
 // 问题4: 同步屏显示完整性
 check('A23 问题4: flex滚动容器min-height兜底(老WebView兼容)', /\.flex-1\.scroll-y\{min-height:0;\}/.test(html));
-check('A24 问题4: 本地版本号动态渲染(非静态写死)', /lv\.textContent='v'\+APP_VERSION/.test(html) && !/>v5\.1</.test(html));
+check('A24 问题4: 本地版本号动态渲染(非静态写死)', /lv\.textContent='v'\+appVersionLabel\(\)/.test(html) && !/>v5\.1</.test(html));
 
 // 问题5.2: 组员隐藏飞书配置+红点
 check('A25 问题5.2: 飞书配置卡片带id标记', /id="feishu-account-config"/.test(html));
@@ -228,7 +228,9 @@ setTimeout(async () => {
     window.showScreen('screen-sync');
     await new Promise(r => setTimeout(r, 100));
     const lvEl = document.getElementById('sync-local-ver');
-    check(`B4-1 同步屏本地版本动态显示(当前v${vjson.version})`, lvEl && lvEl.textContent === 'v' + vjson.version, `实际=${lvEl && lvEl.textContent}`);
+    /* V10.29.4: 展示版本 = 三段数字 + 可选测试版后缀(version.json.stage) */
+    const expectLabel = 'v' + vjson.version + (vjson.stage ? ' ' + vjson.stage : '');
+    check(`B4-1 同步屏本地版本动态显示(当前${expectLabel})`, lvEl && lvEl.textContent === expectLabel, `实际=${lvEl && lvEl.textContent}`);
     const fcEl = document.getElementById('feishu-account-config');
     check('B4-2 组长端飞书配置可见', fcEl && fcEl.style.display !== 'none');
 

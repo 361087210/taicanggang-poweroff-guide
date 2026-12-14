@@ -75,7 +75,7 @@ function _activateScreen(id){
     if(d)d.textContent=canEdit()?'组长：将本地车型数据同步到飞书云':'组员：从飞书云端获取最新数据';
     // V10.3 问题4: 本地版本号动态渲染(旧版静态写死v5.1,升级后显示陈旧版本号)
     const lv=document.getElementById('sync-local-ver');
-    if(lv)lv.textContent='v'+APP_VERSION;
+    if(lv)lv.textContent='v'+appVersionLabel();
     // V10.3 问题5.2: 飞书账号接口配置仅组长可见——组员端隐藏(组员不该也不需要
     // 触碰AppID/Secret等敏感配置,旧版对全员展示既泄露配置入口又造成界面噪音)
     const fc=document.getElementById('feishu-account-config');

@@ -65,6 +65,9 @@ function buildSandbox(currentUser){
     renderBrandTags: noop, renderSyncLog: noop, loadFeishuConfig: noop, checkCloudDataUpdate: noop,
     _refreshCacheHint: noop, startPendingPolling: noop, stopPendingPolling: noop,
     APP_VERSION: 'test',
+    /* V10.29.4: 展示版本由 00-bootstrap 的 appVersionLabel() 统一拼接(追加测试版标识),
+     * 本沙箱不装载 bootstrap, 按同源语义桩化, 与 APP_VERSION 桩保持一处真源。 */
+    appVersionLabel: function(){ return 'test'; },
     stopMemberGuardPolling: noop, closePhotoViewer: noop, closeVideoPlayer: noop, closeModal: noop,
     pullPendingFromFeishu: function(){ return Promise.resolve(); }
   });

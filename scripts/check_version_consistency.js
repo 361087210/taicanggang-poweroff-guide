@@ -47,7 +47,25 @@ function getConfigXml() {
 
 function getVersionJson() {
   const json = JSON.parse(readText('version.json'));
-  return { version: String(json.version), versionCode: String(json.versionCode) };
+  return {
+    version: String(json.version),
+    versionCode: String(json.versionCode),
+    /* stage: 可选测试版标识(如"测试版")。它只影响展示, 不参与 versionCode 推导;
+     * 但必须与 00-bootstrap 的 APP_VERSION_STAGE 同值, 否则会出现
+     * "关于页写着测试版、包却按正式版发"的归属错误。 */
+    stage: json.stage ? String(json.stage) : '',
+  };
+}
+
+/**
+ * js/00-bootstrap.js 的 APP_VERSION_STAGE(测试版标识)
+ * 缺失时返回空串(正式版形态), 与 version.json 无条件比对, 两边都空即视为一致。
+ * @returns {string}
+ */
+function getBootstrapStage() {
+  const js = readText('js/00-bootstrap.js');
+  const m = js.match(/const\s+APP_VERSION_STAGE\s*=\s*'([^']*)'/);
+  return m ? m[1] : '';
 }
 
 function getBootstrap() {
@@ -124,9 +142,15 @@ function main() {
   const cfg = getConfigXml();
   const ver = getVersionJson();
   const boot = getBootstrap();
+  const bootStage = getBootstrapStage();
   const sw = getSwCache();
   const demo = getDemoHtml();
   const fallbacks = getVersionFallbacks();
+
+  // 0. 测试版标识一致(只影响展示, 但两处说法必须相同)
+  if ((ver.stage || '') !== bootStage) {
+    errors.push(`测试版标识漂移: version.json.stage=${ver.stage || '(空)'}, 00-bootstrap.APP_VERSION_STAGE=${bootStage || '(空)'}`);
+  }
 
   // 1. 三个来源的 version 一致
   const versions = new Set([cfg.version, ver.version, boot.version]);
@@ -183,7 +207,7 @@ function main() {
   }
 
   // 附注：versionCode 应随版本号递增（防止回退），此处仅提示非强制
-  console.log(`[版本一致性校验] 通过: version=${cfg.version}, versionCode=${ver.versionCode}`);
+  console.log(`[版本一致性校验] 通过: version=${cfg.version}, versionCode=${ver.versionCode}${ver.stage ? `, 标识=${ver.stage}` : ''}`);
   console.log(`  已覆盖: config.xml / version.json / 00-bootstrap / sw.js / demo.html / js兜底字面量(${fallbacks.length}处) / 关于板块版本历史`);
 
   /* 仅提示, 不阻断: web-data/meta.json 的 version 是**数据镜像版本**

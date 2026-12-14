@@ -657,7 +657,7 @@ async function fetchUpdateInfo(){
 
 async function checkUpdate(silent){
   const verEl=document.getElementById('update-current-ver');
-  if(verEl)verEl.textContent='当前版本 V'+APP_VERSION;
+  if(verEl)verEl.textContent='当前版本 V'+appVersionLabel();
   if(!silent)showToast('正在检查更新...');
   const info=await fetchUpdateInfo();
   if(!info){
@@ -666,13 +666,13 @@ async function checkUpdate(silent){
   }
   latestUpdateInfo=info;
   if(!versionNewer(info.version,APP_VERSION)){
-    if(!silent)showToast('已是最新版本 V'+APP_VERSION);
+    if(!silent)showToast('已是最新版本 V'+appVersionLabel());
     return;
   }
   const skipped=localStorage.getItem('update_skipped_ver');
   if(silent&&skipped===String(info.version))return;
   document.getElementById('update-title').textContent='发现新版本 '+(info.versionName||('V'+info.version));
-  document.getElementById('update-meta').textContent='发布日期：'+(info.date||'')+' · 当前版本 V'+APP_VERSION;
+  document.getElementById('update-meta').textContent='发布日期：'+(info.date||'')+' · 当前版本 V'+appVersionLabel();
   const clEl=document.getElementById('update-changelog');
   const items=Array.isArray(info.changelog)?info.changelog:[];
   clEl.innerHTML=items.map(c=>'<div class="flex items-start gap-2"><span class="text-blue-500 mt-0.5">•</span><span>'+esc(c)+'</span></div>').join('')||'<div class="flex items-start gap-2"><span class="text-blue-500 mt-0.5">•</span><span>性能优化与问题修复</span></div>';

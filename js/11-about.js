@@ -8,6 +8,17 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.29.4',
+    date: '2026-12-14',
+    highlight: '测试版: 为 V10.29.3 的 STS 修复、媒体清理与视觉刷新补发可辨识的测试构建',
+    features: [
+      '版本(测试): 应用内版本展示统一追加「测试版」后缀(关于页/我的/数据同步页), 便于测试期辨识构建来源',
+      '版本(机制): 后缀由 APP_VERSION_STAGE 常量承载, 三段数字版本仍独立用于缓存名、versionCode 与发版门禁',
+      '发布(策略): 仅推送 release/v10.29.4-test 分支与 tag, 不合并 main, 由项目负责人决定是否进入主线',
+      '说明: 功能代码与 V10.29.3 逐字节等价, 本版不含业务行为变更'
+    ]
+  },
+  {
     version: 'V10.29.3',
     date: '2026-12-14',
     highlight: 'STS 入口修复 + 通用断电视频引用清理 + 港口作业终端视觉刷新',
@@ -935,7 +946,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.29.3'}</div>
+        <div class="text-xs text-white/60 mt-1">V${appVersionLabel(APP_VERSION || '10.29.4')}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 
