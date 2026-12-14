@@ -630,6 +630,8 @@ async function forceLogoutAsDeleted(reason){
   // 系统级通知(应用在前台时插件会以内嵌横幅弹出,后台时走系统通知栏)
   leaderNotify('账号已删除',reason+',应用已退出,如需使用请联系组长重新开通。');
   state.currentUser=null;
+  // V10.29.2 COS STS 配置卡: 被删/踢出后同设备收回组长入口, 不残留
+  if(typeof CosSync!=='undefined'&&CosSync&&typeof CosSync.applyVisibility==='function')CosSync.applyVisibility();
   navReset();
   // 关闭全部弹层再回登录页,避免残留遮罩
   document.querySelectorAll('.modal-overlay.show').forEach(m=>m.classList.remove('show'));

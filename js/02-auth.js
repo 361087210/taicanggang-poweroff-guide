@@ -248,6 +248,9 @@ async function doLogin(){
   renderBrandTags();
   showToast('登录成功');
   updateMyInfo();
+  // V10.29.2 COS STS 配置卡: 登录后必须刷新可见性 —— applyVisibility 只在 DOMContentLoaded
+  // 跑一次, 那时用户未登录(_canEdit()=false), 不补刷则组长登录后也永远看不到配置卡
+  if(typeof CosSync!=='undefined'&&CosSync&&typeof CosSync.applyVisibility==='function')CosSync.applyVisibility();
   ensureNotifyPermission();
   // V10.16.4: 登录成功后启动空闲超时监控
   if(typeof _startIdleWatch==='function')_startIdleWatch();
@@ -322,6 +325,8 @@ async function restoreSession(){
     }
     // V10.29.1 COS 主源: 会话恢复路径同样注入 linkKey(App 重启后不重新登录也能拿到写凭证)
     if(window.TCG_COS&&user.linkKey){ try{ window.TCG_COS.setLinkKey(user.linkKey); }catch(e){ console.warn('[COS] linkKey 注入失败',e); } }
+    // V10.29.2 COS STS 配置卡: 会话恢复是异步的, 可能晚于 DOMContentLoaded 完成, 此刻同样刷新可见性
+    if(typeof CosSync!=='undefined'&&CosSync&&typeof CosSync.applyVisibility==='function')CosSync.applyVisibility();
     // V10.16.4: 会话恢复后启动空闲超时监控
     if(typeof _startIdleWatch==='function')_startIdleWatch();
     return true;
@@ -445,6 +450,8 @@ function doLogout(){
     try{ localStorage.removeItem(k); }catch(e){}
   });
   state.currentUser=null;
+  // V10.29.2 COS STS 配置卡: 登出后立即收回可见性 —— 共享设备防残留组长入口(令牌仍留本机, 组长重登即恢复)
+  if(typeof CosSync!=='undefined'&&CosSync&&typeof CosSync.applyVisibility==='function')CosSync.applyVisibility();
   showScreen('screen-login');
   // V5.7: 登出后立即清空历史栈,返回键不再退回已登录的主界面(安全隐患修复)
   navReset();
