@@ -71,10 +71,12 @@ const dom = new JSDOM(html, {
     const store = {};
     Object.defineProperty(window, 'localStorage', {
       configurable: true,
-      getItem: k => (k in store ? store[k] : null),
-      setItem: (k,v) => { store[k]=String(v); },
-      removeItem: k => { delete store[k]; },
-      clear: () => { for (const k in store) delete store[k]; },
+      value: {
+        getItem: k => (k in store ? store[k] : null),
+        setItem: (k,v) => { store[k]=String(v); },
+        removeItem: k => { delete store[k]; },
+        clear: () => { for (const k in store) delete store[k]; },
+      },
     });
     // fetch 桩: 飞书API
     window.fetch = async (url, opts) => {
@@ -175,7 +177,7 @@ setTimeout(async () => {
   // 2.4d 启动后真实导航栈必须干净(不再有历史脏条目)
   const initStack = (() => { const d2 = new JSDOM(html, {runScripts:'dangerously', url:'https://app.local/', pretendToBeVisual:true,
     beforeParse(window2){ const {webcrypto}=require('crypto'); try{Object.defineProperty(window2,'crypto',{value:webcrypto,configurable:true,writable:true});}catch(_){}
-      const store={}; Object.defineProperty(window2,'localStorage',{configurable:true,getItem:k=>k in store?store[k]:null,setItem:(k,v)=>{store[k]=String(v);},removeItem:k=>{delete store[k];},clear:()=>{}});
+      const store={}; Object.defineProperty(window2,'localStorage',{configurable:true,value:{getItem:k=>k in store?store[k]:null,setItem:(k,v)=>{store[k]=String(v);},removeItem:k=>{delete store[k];},clear:()=>{}}});
       window2.fetch=async()=>({ok:true,json:async()=>({code:0})}); }});
     return new Promise(res => setTimeout(()=>res(d2.window.eval('navHistory')), 400)); })();
   check('2.4d 启动后navHistory无脏条目(空或全screen-前缀)', await initStack.then(st => !st || st.every(s => String(s).startsWith('screen-'))), JSON.stringify(await initStack));

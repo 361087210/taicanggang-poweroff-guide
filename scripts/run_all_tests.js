@@ -124,6 +124,10 @@ const TEST_SUITES = [
   'test:cos',
   'test:cos-runtime',
   'test:v10292-media-cos-wiring',
+  'test:v10293-sts-identity',
+  'test:v10294-media-cos-only',
+  'test:v10301-sts-refresh',
+  'test:v10302-multipart',
   'test:media-source-bench',
   'test:cross'
 ];

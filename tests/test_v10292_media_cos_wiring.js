@@ -90,7 +90,10 @@ function load13(seed) {
     },
     remove: (key) => { cosCalls.remove.push(key); return seed.removeReject ? Promise.reject(new Error(seed.removeReject)) : Promise.resolve({ ok: true }); },
     publicUrl: (key) => 'https://cos.example/' + encodeURIComponent(key),
-    setStsOverride: () => {}
+    setStsOverride: () => {},
+    /* V10.29.3: _cosReady 通过 hasLinkKey 判断是否持有登录身份(内存态, 不入 localStorage) */
+    hasLinkKey: () => !!seed.linkKey,
+    getStsConfig: () => ({ enabled: true, endpoint: seed.defaultEndpoint || '', token: '', mode: 'tcg', source: 'config' })
   };
   const httpCalls = [];
   const sandbox = {
@@ -112,7 +115,14 @@ function load13(seed) {
   };
   sandbox.window.localStorage = ls;
   sandbox.window.TCG_COS = seed.noCosStore ? null : cos;
-  sandbox.window.TCG_CONFIG = { MEDIA_COS_BASE: 'https://cos.example' };
+  /* V10.29.3: _cosReady 现在同时受产品总开关 COS_PRIMARY_ENABLED 约束
+     (安全阀: 关掉总开关即整体停止 COS 直传, 不受本机残留配置影响) */
+  sandbox.window.TCG_CONFIG = {
+    MEDIA_COS_BASE: 'https://cos.example',
+    COS_PRIMARY_ENABLED: seed.cosPrimary === false ? false : true,
+    /* 默认端点: 真机上由 00-config.js 填 SCF 函数 URL, 测试里按 seed 注入 */
+    COS_STS_ENDPOINT: seed.defaultEndpoint || ''
+  };
   sandbox.window.VEHICLES = [{ id: 1, display: '甲车', photoPaths: [], videoPaths: [] }];
   sandbox.window.FeishuAPI = {
     getTenantToken: async () => 'tenant-token',
@@ -156,6 +166,13 @@ section('A. 助手 _cosReady/_cosManaged/_assetUrl');
   check('A1 _cosReady 已配置 → true', h.ML._cosReady() === true);
   const h0 = load13({ store: seedStore(), stsConfigured: false });
   check('A2 _cosReady 未配置 → false', h0.ML._cosReady() === false);
+  const hOff = load13({ store: seedStore(), cosPrimary: false });
+  check('A2b _cosReady 总开关关闭 → false(安全阀)', hOff.ML._cosReady() === false);
+  /* 组长手机端真实路径: 本机没有共享 URL/token, 只有登录态 linkKey + 默认端点 */
+  const hLk = load13({ store: seedStore(), stsConfigured: false, linkKey: 'lk', defaultEndpoint: 'https://sts.example/' });
+  check('A2c _cosReady 无本机配置但有默认端点+linkKey → true', hLk.ML._cosReady() === true);
+  const hNoLk = load13({ store: seedStore(), stsConfigured: false, defaultEndpoint: 'https://sts.example/' });
+  check('A2d _cosReady 有默认端点但既无 token 也未登录 → false', hNoLk.ML._cosReady() === false);
   check('A3 _cosManaged COS 行 → true', h.ML._cosManaged(COS_PATH) === true);
   check('A4 _cosManaged 飞书行 → false', h.ML._cosManaged(FEI_PATH) === false);
   check('A5 _cosManaged 未知 → false', h.ML._cosManaged('nope/x.jpg') === false);

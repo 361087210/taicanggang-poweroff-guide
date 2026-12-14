@@ -10,8 +10,12 @@
  *   换发**最小权限 + 短 TTL** 的临时凭证。
  *
  * 安全设计:
- *   · 鉴权: 请求头 x-tcg-token 与服务端环境变量 TCG_COS_TOKEN 比对(不是
- *     Authorization, 避免与云函数网关 Allow-Headers 配置冲突)。
+ *   · 鉴权(双通道): ① 请求头 x-tcg-token 与服务端环境变量 TCG_COS_TOKEN 比对
+ *     (不是 Authorization, 避免与云函数网关 Allow-Headers 配置冲突);
+ *     ② 请求头 X-Link-Key —— App 登录后内存里的 linkKey, 服务端只与
+ *     approved_users.hash.json 中的 sha256 摘要比对(该文件不含明文),
+ *     命中且 status=active 才签发。手机端组长没有共享令牌, 只能走通道 ②;
+ *     旧版只认通道 ①, 直接导致真机换不到临时密钥、上传永远退化成飞书。
  *   · 最小权限: STS policy 只放行 3 个前缀(vehicle_images / vehicle_videos /
  *     media-library)的写/删/分片动作; GetObject 不需要(桶公有读)。
  *   · 短 TTL: 凭证 900 秒过期; 即使 token 泄露, 窗口期也很短且只能写限定前缀。
@@ -23,6 +27,61 @@
  *   require 本文件不会报错, 只影响真实签发。
  * =========================================================== */
 'use strict';
+
+var crypto = require('crypto');
+
+/* 授权用户哈希表(由 scripts/gen_approved_hash.js 从 sts-service 镜像生成)。
+ * 惰性读取并容错: 文件缺失时通道 ② 整体 fail-closed, 不影响通道 ①。 */
+var _hashTable = null;
+function approveTable() {
+  if (_hashTable !== null) return _hashTable;
+  try {
+    var doc = require('./approved_users.hash.json');
+    _hashTable = (doc && doc.users) || {};
+  } catch (e) {
+    console.error('[cos-sts] approved_users.hash.json 缺失, linkKey 通道关闭:', e && e.message);
+    _hashTable = {};
+  }
+  return _hashTable;
+}
+
+/** 取 header(大小写不敏感) */
+function getHeader(headers, name) {
+  if (!headers) return '';
+  var keys = Object.keys(headers);
+  for (var i = 0; i < keys.length; i++) {
+    if (String(keys[i]).toLowerCase() === name) return String(headers[keys[i]] || '');
+  }
+  return '';
+}
+
+/** sha256(linkKey) 十六进制 —— 与 scripts/gen_approved_hash.js 保持一致 */
+function hashLinkKey(linkKey) {
+  return crypto.createHash('sha256').update(String(linkKey), 'utf8').digest('hex');
+}
+
+/**
+ * 双通道鉴权。
+ * @param {Object} headers 请求头
+ * @param {string} expectedToken 环境变量 TCG_COS_TOKEN
+ * @param {{token?:string, linkKey?:string}} [alt] V10.29.9 备用凭据来源(查询串/表单体),
+ *   用于规避「自定义头 → 触发 CORS 预检 → 函数 URL 不返回预检响应」的真机死路, 详见 main。
+ * @returns {{ok:boolean, mode:'token'|'linkkey'|'none'}}
+ */
+function checkIdentity(headers, expectedToken, alt) {
+  alt = alt || {};
+  if (checkToken(headers, expectedToken)) return { ok: true, mode: 'token' };
+  if (alt.token && expectedToken && String(alt.token) === String(expectedToken)) {
+    return { ok: true, mode: 'token' };
+  }
+  var lk = getHeader(headers, 'x-link-key') || (alt.linkKey ? String(alt.linkKey) : '');
+  if (!lk || lk.length < 16) return { ok: false, mode: 'none' };
+  var table = approveTable();
+  var hit = table[hashLinkKey(lk)];
+  if (!hit) return { ok: false, mode: 'none' };
+  if (hit.status && hit.status !== 'active') return { ok: false, mode: 'none' };
+  return { ok: true, mode: 'linkkey' };
+}
 
 /* ---------- 常量(可被环境变量覆盖) ---------- */
 var DEFAULT_BUCKET = 'tcg-poweroff-guide-1539213542';
@@ -57,6 +116,9 @@ function allowKey(key) {
  * 构造 STS policy (最小权限)。
  * 注意: UploadPart / CompleteMultipartUpload / AbortMultipartUpload 必须单独列出,
  * COS 不会从 PutObject 推断分片动作; 漏掉会导致大文件分片上传 403。
+ * V10.30.2 追加 ListMultipartUploads / ListParts: cos-js-sdk-v5 的 sliceUploadFile
+ * 上传前会先 GET /?uploads&prefix=<key> 查询未完成分片(断点续传判断),
+ * 该调用是 bucket 级列举, 未授权时直接 AccessDenied, 表现即"大视频完全传不上去"。
  * @param {string} bucket
  * @param {string} region
  * @returns {Array<Object>} policy 语句
@@ -71,7 +133,10 @@ function buildPolicy(bucket, region) {
     'name/cos:AbortMultipartUpload',
     'name/cos:DeleteObject',
     'name/cos:HeadObject',
-    'name/cos:InitiateMultipartUpload'
+    'name/cos:GetObject',
+    'name/cos:InitiateMultipartUpload',
+    'name/cos:ListMultipartUploads',
+    'name/cos:ListParts'
   ];
   var resources = ALLOWED_PREFIXES.map(function (p) {
     return resourcePrefix + p + '*';
@@ -115,10 +180,27 @@ function rateLimit(ip, store, now, windowMs, max) {
   return true;
 }
 
-/** 判断 origin 是否在允许列表(支持逗号分隔; 缺省时只放行本地预览源) */
+/* V10.29.8 原生容器来源判定。
+ * 背景: iOS WKWebView 从 file:// 页面发起 XHR 时, Origin 头可能是 `null`、`file://`
+ * 或干脆缺失; cordova-ios 6+/capacitor 还可能给 app://localhost。原实现
+ * `if (!origin) return false` 会把这些**已装在用户手机上**的原生请求一律 403,
+ * 表现就是「iOS App 取不到临时密钥 → 上传失败, 浏览器端却正常」。
+ * 安全权衡: 本函数的鉴权强度来自 x-tcg-token / X-Link-Key(不可伪造), Origin 只是
+ * 加一道浏览器跨站防线; 而浏览器发出的跨站请求**必然**带真实 Origin, 不存在"省略
+ * Origin 骗过白名单"的路径, 故对无 Origin 的原生容器放行不降低实际安全性。 */
+var NATIVE_ORIGINS = ['file://', 'null', 'app://localhost', 'capacitor://localhost', 'ionic://localhost'];
+
+function isNativeContainer(origin) {
+  if (!origin) return true;
+  var o = String(origin).trim().toLowerCase();
+  if (!o) return true;
+  return NATIVE_ORIGINS.indexOf(o) >= 0;
+}
+
+/** 判断 origin 是否在允许列表(支持逗号分隔; 缺省时只放行本地预览源与原生容器) */
 function corsAllowed(origin, allowList) {
-  if (!origin) return false;
-  var list = (allowList || 'https://taicanggang.github.io,http://localhost,https://localhost,file://')
+  if (isNativeContainer(origin)) return true;
+  var list = (allowList || 'https://taicanggang.github.io,http://localhost,https://localhost,file://,app://localhost,capacitor://localhost')
     .split(',').map(function (s) { return String(s).trim(); }).filter(Boolean);
   for (var i = 0; i < list.length; i++) {
     if (list[i] === '*') return true;
@@ -131,10 +213,14 @@ function corsAllowed(origin, allowList) {
 function corsHeaders(origin, allowList) {
   var ok = corsAllowed(origin, allowList);
   if (!ok) return {};
+  /* 原生容器(Origin 缺失或 file:// / null): 回 `*`。
+   * 不能用具体 origin —— 缺 Origin 时无处回填; 用 `*` 也安全, 因为请求不带 cookie
+   * (未设 withCredentials), 鉴权完全依赖自定义头。 */
+  var allowOrigin = isNativeContainer(origin) ? '*' : origin;
   return {
-    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-    'Access-Control-Allow-Headers': 'content-type,x-tcg-token',
+    'Access-Control-Allow-Headers': 'content-type,x-tcg-token,x-link-key',
     'Access-Control-Max-Age': '600',
     'Vary': 'Origin'
   };
@@ -152,6 +238,51 @@ function scfJson(status, body, extraHeaders) {
 /* 内存限流表(同一实例内有效; 多实例各自限流, 对防刷够用) */
 var _rateStore = {};
 
+/* V10.29.9 凭据备用通道: 查询串 / 表单体。
+ * 为什么需要: 函数 URL 网关对 OPTIONS 预检一律短路(实测四种 Origin 均返回 200 且不带
+ * Access-Control-Allow-*), 因此**只要请求带自定义头**(x-tcg-token / X-Link-Key), 浏览器
+ * 与 Android WebView 都会先发预检、再因预检无 CORS 头而直接判失败, 表现为“取不到临时
+ * 密钥、传不上去”。改成 application/x-www-form-urlencoded 的 POST 属于 CORS 简单请求,
+ * 不触发预检, 且凭据不进 URL(不像 GET ?lk= 会落到访问日志), 故为首选形态。
+ * 兼容三处来源: header(旧) / query(兼容旧端) / form-json(新端)。 */
+function parsePairString(raw) {
+  var out = {};
+  String(raw || '').split('&').forEach(function (p) {
+    if (!p) return;
+    var i = p.indexOf('=');
+    var k = i < 0 ? p : p.slice(0, i);
+    var v = i < 0 ? '' : p.slice(i + 1);
+    try { k = decodeURIComponent(k.replace(/\+/g, ' ')); v = decodeURIComponent(v.replace(/\+/g, ' ')); } catch (e) { return; }
+    if (k) out[k] = v;
+  });
+  return out;
+}
+
+function readBody(event) {
+  var raw = event.body || '';
+  if (event.isBase64Encoded && raw) {
+    try { raw = Buffer.from(String(raw), 'base64').toString('utf8'); } catch (e) { raw = ''; }
+  }
+  return String(raw || '');
+}
+
+function collectAlt(event) {
+  var alt = {};
+  function take(o) {
+    if (!o) return;
+    if (!alt.token && (o.t || o.token)) alt.token = o.t || o.token;
+    if (!alt.linkKey && (o.lk || o.linkKey)) alt.linkKey = o.lk || o.linkKey;
+  }
+  take(event.queryStringParameters);
+  take(event.queryString);
+  take(parsePairString(readBody(event)));
+  /* 表单内容也可能被端上以 JSON 发送({lk} / {token}) */
+  if (!alt.token && !alt.linkKey) {
+    try { take(JSON.parse(readBody(event) || '{}')); } catch (e) { /* 非 JSON, 忽略 */ }
+  }
+  return alt;
+}
+
 exports.main = function main(event, context) {
   event = event || {};
   var headers = event.headers || {};
@@ -167,9 +298,10 @@ exports.main = function main(event, context) {
     return scfJson(403, { code: 'CORS_DENIED', msg: '来源未在白名单' }, {});
   }
 
-  // 鉴权
-  if (!checkToken(headers, process.env.TCG_COS_TOKEN)) {
-    return scfJson(401, { code: 'UNAUTHORIZED', msg: '缺少或无效的访问令牌' }, cors);
+  // 鉴权(双通道 × 三种凭据载体: header / query / form-body)
+  var ident = checkIdentity(headers, process.env.TCG_COS_TOKEN, collectAlt(event));
+  if (!ident.ok) {
+    return scfJson(401, { code: 'UNAUTHORIZED', msg: '缺少或无效的身份凭据' }, cors);
   }
 
   // 限流
@@ -230,9 +362,15 @@ exports.__test = {
   allowKey: allowKey,
   buildPolicy: buildPolicy,
   checkToken: checkToken,
+  checkIdentity: checkIdentity,
+  hashLinkKey: hashLinkKey,
+  approveTable: approveTable,
   rateLimit: rateLimit,
   corsAllowed: corsAllowed,
   corsHeaders: corsHeaders,
+  isNativeContainer: isNativeContainer,
+  collectAlt: collectAlt,
+  parsePairString: parsePairString,
   ALLOWED_PREFIXES: ALLOWED_PREFIXES,
   DEFAULT_BUCKET: DEFAULT_BUCKET,
   DEFAULT_REGION: DEFAULT_REGION,

@@ -59,7 +59,10 @@ if (idx) {
   const vers = idx.releases.map((r) => r.version);
   check('R1i 版本号唯一', new Set(vers).size === vers.length);
   const desc = vers.every((v, i) => i === 0 || (function (a, b) {
-    const pa = String(b).split('.').map(Number), pb = String(a).split('.').map(Number);
+    /* 版本号可能带 semver 预发布后缀(如 10.29.7-test, rollback 演练的生产 tag),
+     * 直接用 Number() 会得到 NaN 导致排序判定失真 → 取各段数字前缀。 */
+    const num = (x) => { const n = parseInt(String(x), 10); return isNaN(n) ? 0 : n; };
+    const pa = String(b).split('.').map(num), pb = String(a).split('.').map(num);
     for (let k = 0; k < Math.max(pa.length, pb.length); k++) {
       const x = pa[k] || 0, y = pb[k] || 0;
       if (x !== y) return x > y;

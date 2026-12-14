@@ -88,9 +88,13 @@
     COS_BUCKET: 'tcg-poweroff-guide-1539213542',
     COS_REGION: 'ap-shanghai',
     COS_PUBLIC_READ: true,
-    /* TODO(部署): SCF/API 网关 HTTPS 端点; 未填真实地址前 CosSync.open() 直接拒绝 */
-    COS_STS_ENDPOINT: '',
-    COS_PRIMARY_ENABLED: false,
+    /* V10.29.3: 已部署的 cos-sts 云函数 HTTP 端点(函数 URL, 公开地址, 非机密)。
+     * 端点本身不含任何密钥: 鉴权靠请求头(X-Link-Key 身份 或 x-tcg-token 共享令牌)。
+     * 填默认值的原因: 早期版本留空 → `_cosReady()` 恒 false → 手机端组长即使已登录
+     * 也永远不会走 COS 直传, 只能退回飞书; 这是"App 传不上 COS"的直接原因之一。 */
+    COS_STS_ENDPOINT: 'https://1539213542-k0d2c9mqdu.ap-shanghai.tencentscf.com',
+    /* 总开关: 手机端/网页端上传默认优先 COS 主源; 失败时回退飞书并明确告知原因。 */
+    COS_PRIMARY_ENABLED: true,
     COS_MULTIPART_THRESHOLD: 5 * 1024 * 1024,
     COS_PRESIGN_EXPIRES: 7200,
     COS_CRED_REFRESH_AHEAD: 60

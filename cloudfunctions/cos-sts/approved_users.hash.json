@@ -1,0 +1,17 @@
+{
+  "algo": "sha256",
+  "users": {
+    "daa4e0f8e84571e3ac630194c30ee349ef24e8340d3a951ac4396d31b707d45c": {
+      "role": "admin",
+      "status": "active"
+    },
+    "b27eb35ef4b3646113a9b704ddff698a9479bb3e1d8e370105e3052f145f8229": {
+      "role": "member",
+      "status": "active"
+    },
+    "9aff5affec8a256087e5af4477c492107485bbb463d41d0e675a1c2492acd3ec": {
+      "role": "member",
+      "status": "active"
+    }
+  }
+}

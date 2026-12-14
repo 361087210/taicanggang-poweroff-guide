@@ -126,7 +126,10 @@ const KNOWN_UNWIRED = [
   '长安深蓝(G318)_v2.mp4', '奇瑞捷途JETOUR(G700-GAIA)_v1_fce9c2a6.mp4', '长安启源(EADO_PLUS)_v2_4ffd5489.mp4',
   /* V10.25.4: 通用教学视频(叉车), 不属于任何车型, 云端在 vehicle_videos/_共享/。
    * 直链已配、车型引用永远不会有 —— 属"正当无引用", 不是脏键。 */
-  '柳工2.5T叉车.mp4'
+  '柳工2.5T叉车.mp4',
+  /* V10.30.2: 「通用断电视频」同属多车型共用教学资产, 云端在 media-videos 的 _共享/,
+   * 只作为播放页通用教学入口/回退使用, 不绑定单一车型, 因此永远不会有车型引用。 */
+  '通用断电视频.mp4'
 ];
 const unusedKey = Object.keys(MAP).filter(k => !refs.some(r => r.file === k) && !KNOWN_UNWIRED.includes(k));
 check('S1d 映射表无未被任何车型引用的孤儿键(除组长新上传待接入)', unusedKey.length === 0, unusedKey.slice(0, 3).join(', '));

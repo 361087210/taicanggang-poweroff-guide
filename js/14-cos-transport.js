@@ -33,18 +33,23 @@
 
   function getAdapter() {
     if (_adapter) return _adapter;
-    if (isCordova()) {
-      if (!window.cordova.plugins || !window.cordova.plugins.TcgCos) {
-        throw new Error('[TCG_COS] Cordova 环境缺少 cordova-plugin-tcg-cos 插件');
-      }
+    /* V10.29.3: Cordova 环境不再硬依赖原生插件。
+     * 旧实现只要 cordova.platformId 是 android/ios 就要求 cordova.plugins.TcgCos，
+     * 而 config.xml 从未声明该插件(config.xml 无 <plugin name="cordova-plugin-tcg-cos">)，
+     * 于是真机上每一次 TCG_COS.upload() 都会在适配器阶段同步抛错 → 上传必然失败。
+     * 现在: 有原生插件用原生(分块/断点续传在原生侧)，没有就退回随包内置的
+     * cos-js-sdk-v5(vendor/cos-js-sdk-v5.min.js, demo.html 已 <script> 引入)。 */
+    if (isCordova() && window.cordova.plugins && window.cordova.plugins.TcgCos) {
       _adapter = 'native';
-    } else {
-      if (!window.COS) {
-        throw new Error('[TCG_COS] 浏览器环境缺少 cos-js-sdk-v5，请检查 vendor 引入');
-      }
-      _adapter = 'js';
+      return _adapter;
     }
-    return _adapter;
+    if (window.COS) {
+      _adapter = 'js';
+      return _adapter;
+    }
+    throw new Error(isCordova()
+      ? '[TCG_COS] Cordova 环境缺少 cordova-plugin-tcg-cos 插件，且 cos-js-sdk-v5 未加载(vendor 未加载)'
+      : '[TCG_COS] 浏览器环境缺少 cos-js-sdk-v5，请检查 vendor 引入');
   }
 
   /** 适配器获取纳入 Promise 链: SDK/插件缺失时统一返回 rejected Promise,
@@ -56,6 +61,87 @@
   }
 
   // ---------- 凭证 ----------
+  /** 统一两种 STS 返回形态: {code:0,tmpSecretId,...} 与 {code:0,credentials:{...}}。
+   *  V10.29.9 从 fetchStsByLinkKey 内部提升到模块级, 供“简单请求(POST 表单)”通道复用。 */
+  function normalizeSts(data) {
+    if (!data) throw new Error('[TCG_COS] STS 空响应');
+    var c = data.credentials || data;
+    var sec = c.sessionToken || c.securityToken || c.token || c.Token;
+    if (data.code !== undefined && data.code !== 0) {
+      throw new Error('[TCG_COS] STS 签发失败 code=' + data.code + (data.msg ? (' ' + data.msg) : ''));
+    }
+    if (!c.tmpSecretId || !c.tmpSecretKey || !sec) throw new Error('[TCG_COS] STS 响应无 credentials');
+    return {
+      credentials: {
+        tmpSecretId: c.tmpSecretId,
+        tmpSecretKey: c.tmpSecretKey,
+        securityToken: sec,
+        startTime: c.startTime || data.startTime,
+        expiredTime: c.expiredTime || data.expiredTime
+      },
+      bucket: data.bucket || CFG.COS_BUCKET,
+      region: data.region || CFG.COS_REGION,
+      serverTime: data.serverTime || data.startTime || c.startTime
+    };
+  }
+
+  function parseStsText(raw, status) {
+    if (status < 200 || status >= 300) throw new Error('[TCG_COS] STS HTTP ' + status);
+    var data;
+    try { data = JSON.parse(raw); } catch (e) { throw new Error('[TCG_COS] STS 响应非 JSON'); }
+    return normalizeSts(data);
+  }
+
+  /* V10.29.9 「简单请求」通道: POST + application/x-www-form-urlencoded。
+   * 为什么必须加这条通道: 实测线上函数 URL 对 OPTIONS 预检一律短路(四种 Origin 都返回
+   * 200 且**不带** Access-Control-Allow-*), 于是任何带自定义头(x-tcg-token / X-Link-Key)
+   * 的跨域请求在 Android WebView / iOS WKWebView 上都会因预检无 CORS 头而中止 ——
+   * 这正是“组长手机端取了密钥却传不上去”的直接死因。表单 POST 属 CORS 简单请求,
+   * 不触发预检; 凭据放 body, 也不会像 GET ?lk= 那样落进函数访问日志。
+   * pairs: { t: token } 或 { lk: linkKey }。 */
+  function postStsForm(endpoint, pairs) {
+    var seg = [];
+    for (var k in pairs) {
+      if (Object.prototype.hasOwnProperty.call(pairs, k) && pairs[k]) {
+        seg.push(encodeURIComponent(k) + '=' + encodeURIComponent(String(pairs[k])));
+      }
+    }
+    var body = seg.join('&');
+    var FORM_CT = 'application/x-www-form-urlencoded;charset=UTF-8';
+
+    function viaFetch() {
+      if (typeof fetch !== 'function') return Promise.reject(new Error('[TCG_COS] 无可用传输层'));
+      return fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': FORM_CT },
+        body: body
+      }).then(function (r) {
+        /* 先判状态码: 非 2xx 时不解析 body(各桩/环境下 body 既可能是空也可能是错误页),
+         * 直接抛带状态码的错误, 便于上层区分“凭据错(401/403)不换通道、其它错误可兜底”。 */
+        if (r.status && (r.status < 200 || r.status >= 300)) {
+          throw new Error('[TCG_COS] STS HTTP ' + r.status);
+        }
+        if (typeof r.text === 'function') return r.text().then(function (t) { return parseStsText(t, r.status || 200); });
+        return r.json().then(normalizeSts);
+      });
+    }
+
+    if (typeof XMLHttpRequest === 'undefined') return viaFetch();
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', endpoint, true);
+      xhr.setRequestHeader('Content-Type', FORM_CT);
+      xhr.timeout = 12000;
+      xhr.onreadystatechange = function () {
+        if (xhr.readyState !== 4) return;
+        try { resolve(parseStsText(xhr.responseText, xhr.status)); } catch (e) { reject(e); }
+      };
+      xhr.onerror = function () { reject(new Error('[TCG_COS] STS(form) 网络错误')); };
+      xhr.ontimeout = function () { reject(new Error('[TCG_COS] STS(form) 超时')); };
+      try { xhr.send(body); } catch (e) { reject(e); }
+    });
+  }
+
   /** STS 端点/令牌覆盖值(内存驻留)。由 15-cos-sync 从本机持久层读出后经
    *  setStsOverride 注入 —— 本模块自身绝不触碰持久化存储(凭证与身份凭据
    *  的安全红线: 内存驻留、不落盘、不进日志)。
@@ -116,6 +202,56 @@
     });
   }
 
+  /** linkKey 协议: 同一 STS 端点, 用登录身份(X-Link-Key)换临时密钥。
+   *  V10.29.3 起云端 cos-sts 云函数同时接受 x-tcg-token 与 X-Link-Key 两种头,
+   *  所以这里优先 GET + X-Link-Key(与 tcg 协议同形), 端点若只实现了 POST 版本
+   *  (sts-service/index.js 的旧形态), 再退回一次 POST, 避免两套服务各改一遍。
+   *  凭据红线不变: linkKey 只在内存, 不进 localStorage、不打日志。 */
+  function fetchStsByLinkKey(endpoint, linkKey, intent, scopeHint) {
+    /* 复用模块级归一化(V10.29.9 提升, 三条通道共用同一套响应解析) */
+    function normalize(data) { return normalizeSts(data); }
+    function parse(raw, status) { return parseStsText(raw, status); }
+
+    function postByFetch(reason) {
+      return fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Link-Key': linkKey },
+        body: JSON.stringify({ intent: intent || 'rw', scope: scopeHint || null }),
+      }).then(function (r) {
+        /* 先判状态: 非 2xx 直接给出 HTTP 码, 不去解析可能不存在的 body */
+        if (r.status < 200 || r.status >= 300) throw new Error('[TCG_COS] STS HTTP ' + r.status);
+        /* 浏览器/Cordova 响应有 text(); 部分桩/运行环境只给 json() → 双形态兼容 */
+        if (typeof r.text === 'function') {
+          return r.text().then(function (t) { return parse(t, r.status); });
+        }
+        return r.json().then(normalize);
+      });
+    }
+
+    /* 无 XHR 的运行环境(单测/服务端)直接走 POST, 保证链路可测 */
+    if (typeof XMLHttpRequest === 'undefined') return postByFetch('no-xhr');
+
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET', endpoint, true);
+      xhr.setRequestHeader('X-Link-Key', linkKey);
+      xhr.timeout = 12000;
+      xhr.onreadystatechange = function () {
+        if (xhr.readyState !== 4) return;
+        try { resolve(parse(xhr.responseText, xhr.status)); } catch (e) { reject(e); }
+      };
+      xhr.onerror = function () { reject(new Error('[TCG_COS] STS(linkKey) 网络错误')); };
+      xhr.ontimeout = function () { reject(new Error('[TCG_COS] STS(linkKey) 超时')); };
+      try { xhr.send(); } catch (e) { reject(e); }
+    }).catch(function (err) {
+      /* 404/405: 端点只暴露了 POST 形态 → 用 POST 再试一次 */
+      if (!/HTTP (404|405)/.test(err && err.message || '')) throw err;
+      return postByFetch('fallback-post');
+    });
+  }
+
+
+  /** 缓存临时凭证；timeOffset 用服务端时间对齐签名基准，规避手机时钟漂移 */
   function storeCred(intent, data) {
     var c = data.credentials;
     _cachedCred = {
@@ -144,26 +280,29 @@
 
     // 路径一: tcg 协议（cos-sts 云函数 + 共享令牌；令牌由 15-cos-sync 注入, 仅编辑者本机）
     if (ovr.token) {
-      return fetchTcgSts(endpoint, ovr.token).then(function (data) { return storeCred(intent, data); });
+      /* V10.29.9 顺序调换: 先用「表单 POST」——CORS 简单请求, 不触发预检, 在函数 URL
+       * 预检被网关短路的环境(真机 WebView)下才走得通; 失败再退回原来的 GET + 自定义头,
+       * 保证已开放预检的部署形态(同源/自建反代)仍可用。 */
+      return postStsForm(endpoint, { t: ovr.token })
+        .catch(function () { return fetchTcgSts(endpoint, ovr.token); })
+        .then(function (data) { return storeCred(intent, data); });
     }
 
-    // 路径二: linkKey 协议（sts-service）。凭据来源：linkKey（PBKDF2 派生自明文密码，
-    // 仅登录瞬间存在于内存）。绝不从 localStorage 读 linkKey —— 它不落盘，
-    // 调用方需在登录后经 setLinkKey 注入。
+    // 路径二: linkKey 协议（同一 cos-sts 端点, 用登录身份换密钥）。凭据来源：
+    // linkKey（PBKDF2 派生自明文密码，仅登录瞬间存在于内存）。绝不从 localStorage
+    // 读 linkKey —— 它不落盘，调用方需在登录后经 setLinkKey 注入。
     var linkKey = _linkKey || (window.TCG && window.TCG.getLinkKey && window.TCG.getLinkKey()) || '';
     if (!linkKey) return Promise.reject(new Error('[TCG_COS] 缺 linkKey：请在登录成功后调用 TCG_COS.setLinkKey(lk)'));
 
-    return fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Link-Key': linkKey },
-      body: JSON.stringify({ intent: intent, scope: scopeHint || null }),
-    }).then(function (r) {
-      if (!r.ok) throw new Error('[TCG_COS] STS HTTP ' + r.status);
-      return r.json();
-    }).then(function (data) {
-      if (!data || !data.credentials) throw new Error('[TCG_COS] STS 响应无 credentials');
-      return storeCred(intent, data);
-    });
+    /* 同上: 表单 POST 优先(无预检), header 形态兜底。401/403 属凭据问题, 不再换通道
+     * 重试, 避免把“身份无效”伪装成“网络异常”。 */
+    return postStsForm(endpoint, { lk: linkKey })
+      .catch(function (err) {
+        var msg = (err && err.message) || '';
+        if (/HTTP 40[13]/.test(msg)) throw err;
+        return fetchStsByLinkKey(endpoint, linkKey, intent, scopeHint);
+      })
+      .then(function (data) { return storeCred(intent, data); });
   }
 
   function clearCredentials() { _cachedCred = null; }
@@ -255,15 +394,45 @@
         });
       }
       // JS SDK：小文件 putObject，大文件 sliceUploadFile（SDK 自动分块+断点）
+      /* V10.30.1 分片上传凭证续期 —— 手机端传大视频(数百 MB / 慢网)总时长会超过 STS 900s,
+       * 旧实现把首次换到的凭证闭包固定住: SDK 中途重新请求授权时仍返回同一份已过期凭证,
+       * 分片 PUT 全部 403, 现场表现就是"视频传到一半失败/根本传不进 COS"。
+       * 现在每次授权都检查剩余有效期, 临期(120s)用同一 linkKey 换新; 续期失败才沿用旧凭证最后一搏。 */
+      var current = cred;
+      var refreshing = null;
+      var refreshFailedAt = 0;
+      function authNow(cb) {
+        var now = Math.floor(Date.now() / 1000);
+        if (current.expiredAt - 120 > now) return cb(current);
+        /* 续期失败后退避 30s: 弱网下 SDK 会密集回调授权, 不加退避会打出 STS 请求风暴 */
+        if (refreshFailedAt && now - refreshFailedAt < 30) return cb(current);
+        if (!refreshing) {
+          refreshing = getCredentials('rw').then(function (c) {
+            refreshing = null;
+            refreshFailedAt = 0;
+            current = c;
+            return c;
+          }, function (e) {
+            refreshing = null;
+            refreshFailedAt = Math.floor(Date.now() / 1000);
+            console.warn('[TCG_COS] 续期临时凭证失败, 沿用旧凭证', (e && e.message) || e);
+            return current;
+          });
+        }
+        refreshing.then(function (c) { cb(c); });
+      }
       var cos = new window.COS({
         getAuthorization: function (options, cb) {
-          var c = cred.credentials;
-          cb({
-            TmpSecretId: c.tmpSecretId,
-            TmpSecretKey: c.tmpSecretKey,
-            SecurityToken: c.securityToken || c.token,
-            StartTime: cred.timeOffset + Math.floor(Date.now() / 1000),
-            ExpiredTime: c.expiredTime,
+          authNow(function (cur) {
+            var data = cur || current;
+            var c = data.credentials;
+            cb({
+              TmpSecretId: c.tmpSecretId,
+              TmpSecretKey: c.tmpSecretKey,
+              SecurityToken: c.securityToken || c.token,
+              StartTime: data.timeOffset + Math.floor(Date.now() / 1000),
+              ExpiredTime: c.expiredTime,
+            });
           });
         },
       });
@@ -277,17 +446,71 @@
         },
         onProgress: opts.onProgress || function () {},
       };
-      var method = isBig ? 'sliceUploadFile' : 'putObject';
       params.Body = opts.blob; // cos-js-sdk: putObject 与 sliceUploadFile 均用 Body
-      return new Promise(function (resolve, reject) {
-        cos[method](params, function (err, data) {
-          if (err) return reject(new Error('[TCG_COS] ' + method + ': ' + (err.message || err)));
-          resolve({
-            key: opts.key,
-            etag: data.ETag || (data.headers && data.headers.etag) || '',
-            location: data.Location || '',
-            versionId: data.VersionId || '',
+      function toResult(data) {
+        return {
+          key: opts.key,
+          etag: (data && data.ETag) || (data && data.headers && data.headers.etag) || '',
+          location: (data && data.Location) || '',
+          versionId: (data && data.VersionId) || '',
+        };
+      }
+      if (!isBig) {
+        return new Promise(function (resolve, reject) {
+          cos.putObject(params, function (err, data) {
+            if (err) return reject(new Error('[TCG_COS] putObject: ' + (err.message || err)));
+            resolve(toResult(data));
           });
+        });
+      }
+      /* V10.30.2 分片上传双通道:
+       * 首选 SDK sliceUploadFile(自带并发/断点); 但它发起前会 GET /?uploads&prefix=<key>
+       * 做断点续传预检, 临时凭证若未授权 ListMultipartUploads 会整单 AccessDenied。
+       * 因此当该预检被拒时, 退回到只依赖 Initiate/UploadPart/Complete 的手动分片,
+       * 保证"云端权限没跟上/旧函数未升级"的手机端也能把大视频传上去。 */
+      var hdrs = {
+        Bucket: cred.bucket, Region: cred.region, Key: opts.key,
+        ContentType: payload.mime,
+        Headers: params.Headers,
+      };
+      /* v10 SDK 无 initiateMultipartUpload/uploadPart 这类单步方法, 只有 multipart* 系列:
+       * multipartInit / multipartUpload / multipartComplete / multipartAbort / multipartList。
+       * multipartUpload 是"初始化+分块并发上传+合并"的高层封装, 且不会像 sliceUploadFile
+       * 那样先 ListMultipartUploads 预检, 因此不依赖 bucket 级列举权限。 */
+      function manualMultipart() {
+        return new Promise(function (resolve, reject) {
+          if (typeof cos.multipartUpload !== 'function') {
+            return reject(new Error('[TCG_COS] 当前 SDK 不支持 multipartUpload'));
+          }
+          var sawError = null;
+          cos.multipartUpload({
+            Bucket: payload.bucket, Region: payload.region, Key: opts.key,
+            Body: opts.blob,
+            ContentType: payload.mime,
+            Headers: params.Headers,
+            SliceSize: 5 * 1024 * 1024,
+            AsyncLimit: 3,
+            onProgress: function (info) {
+              try { params.onProgress(info || {}); } catch (x) {}
+            },
+          }, function (err, data) {
+            if (err) {
+              sawError = err;
+              return reject(new Error('[TCG_COS] multipartUpload: ' + (err.message || err)));
+            }
+            resolve(toResult(data));
+          });
+        });
+      }
+      return new Promise(function (resolve, reject) {
+        cos.sliceUploadFile(params, function (err, data) {
+          if (!err) return resolve(toResult(data));
+          var msg = String((err && err.message) || err);
+          if (!/AccessDenied|Access Denied|403/i.test(msg)) {
+            return reject(new Error('[TCG_COS] sliceUploadFile: ' + msg));
+          }
+          console.warn('[TCG_COS] sliceUploadFile 被拒(' + msg + '), 改用手动分片');
+          manualMultipart().then(resolve, reject);
         });
       });
     });
@@ -420,6 +643,9 @@
     getCredentials: getCredentials,
     clearCredentials: clearCredentials,
     setLinkKey: setLinkKey,
+    /** 当前是否持登录身份(linkKey)。供 13-media-library 的 _cosReady() 判定:
+     *  组长登录后 linkKey 只在内存, 不能再要求 localStorage 里有共享令牌。 */
+    hasLinkKey: function () { return !!_linkKey; },
     setStsOverride: setStsOverride,
     getStsConfig: getStsConfig,
     testConnection: testConnection,

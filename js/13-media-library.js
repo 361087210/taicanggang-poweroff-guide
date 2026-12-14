@@ -551,11 +551,42 @@ function _bustList(tk){
  * _assetUrl(path): 预览/缩略图 URL —— COS 托管走公有读直链, 否则原路径回退
  * 兼容性: 未配置 STS 时 _cosReady()===false, 所有写链与 V10.28.6 逐字节等价。
  * ============================================================ */
+/* V10.29.3 修订: 旧实现要求 localStorage 里同时存在 tcg_cos_sts_url 与
+ * tcg_cos_sts_token 才算"就绪"。这等于把手机端组长挡在门外 —— 组长登录后拿到的是
+ * linkKey(内存), 从未在"数据同步"页手工录过 URL/令牌, 于是 _cosReady() 恒为 false,
+ * 上传永远走飞书分支, 表现就是"App 传不进 COS"。
+ * 现在三条任一即可: ①本机录入的 URL+令牌; ②配置里的默认端点 + 已登录身份的 linkKey;
+ * ③配置里默认端点 + 本机令牌。且必须受总开关 COS_PRIMARY_ENABLED 约束。 */
+/* V10.30.0: 把"为什么不能上传"讲清楚 —— 真机排障时用户能直接把原因念出来,
+ * 不必再靠猜"是没登录还是没开开关"。返回空串表示已就绪。 */
+function _cosBlockReason(){
+  try{
+    if(!window.TCG_COS || typeof window.TCG_COS.upload !== 'function') return 'COS 模块未加载';
+    var cfg = window.TCG_CONFIG || {};
+    if(cfg.COS_PRIMARY_ENABLED !== true) return 'COS 主源未启用（COS_PRIMARY_ENABLED=false）';
+    var url = '';
+    try{ url = localStorage.getItem('tcg_cos_sts_url') || cfg.COS_STS_ENDPOINT || ''; }catch(e){ url = cfg.COS_STS_ENDPOINT || ''; }
+    if(!url) return '未配置 STS 端点';
+    var token = '';
+    try{ token = localStorage.getItem('tcg_cos_sts_token') || ''; }catch(e){ token = ''; }
+    if(token) return '';
+    if(window.TCG_COS.hasLinkKey && window.TCG_COS.hasLinkKey()) return '';
+    return '登录身份缺失（linkKey 未注入，请重新登录后再传）';
+  }catch(e){ return (e && e.message) || 'COS 初始化异常'; }
+}
 function _cosReady(){
   try {
-    return !!(window.TCG_COS && typeof window.TCG_COS.getCredentials === 'function' &&
-      typeof localStorage !== 'undefined' &&
-      localStorage.getItem('tcg_cos_sts_url') && localStorage.getItem('tcg_cos_sts_token'));
+    if(!window.TCG_COS || typeof window.TCG_COS.getCredentials !== 'function') return false;
+    var cfg = window.TCG_CONFIG || {};
+    if(cfg.COS_PRIMARY_ENABLED !== true) return false;
+    var url = '', token = '';
+    try {
+      url = localStorage.getItem('tcg_cos_sts_url') || cfg.COS_STS_ENDPOINT || '';
+      token = localStorage.getItem('tcg_cos_sts_token') || '';
+    } catch(e){ url = cfg.COS_STS_ENDPOINT || ''; }
+    if(!url) return false;
+    if(token) return true;
+    return !!(window.TCG_COS.hasLinkKey && window.TCG_COS.hasLinkKey());
   } catch(e){ return false; }
 }
 
@@ -770,22 +801,66 @@ async function onUploadFiles(fileList){
   const v = _uploadTarget;
   if(!v){ _toast('请先选择车型'); return; }
   if(!_canEdit()){ _toast('仅组长可上传资源'); return; }
-  if(typeof httpUploadFileSmart !== 'function' || typeof feishuListFiles !== 'function'){
-    _toast('当前环境不支持上传（缺少飞书接口）'); return;
-  }
   const files = Array.prototype.slice.call(fileList || []);
   if(!files.length) return;
   if(!_data) _data = { assets: [], orphans: [] };
+
+  /* V10.30.0 通道解耦 —— 手机端组长"传不进 COS"的根因修复:
+   * 旧实现在函数开头硬性要求 httpUploadFileSmart/feishuListFiles 存在, 并先执行
+   * FeishuAPI.getTenantToken() + _dataRoot(); 真机上任何一步失败(飞书接口未注入、
+   * 网络受限、租户 token 拿不到)都会在进入循环前 throw, 于是**即使 COS 主源完全可用,
+   * 一个文件也不会被上传**, 界面只显示"上传失败: xxx"。
+   * 现在: COS 就绪时完全不依赖飞书; 只有确实需要回退飞书时才惰性取 token/文件夹。 */
+  const cosAvailable = !!(_cosReady() && window.TCG_COS && typeof window.TCG_COS.upload === 'function');
+  const feishuReady = typeof httpUploadFileSmart === 'function' && typeof feishuListFiles === 'function';
+  if(!cosAvailable && !feishuReady){
+    const why = _cosBlockReason();
+    _toast('当前环境无法上传：' + why + '；飞书上传接口也不可用');
+    return;
+  }
+  if(!cosAvailable && feishuReady){
+    /* COS 没就绪但飞书可回退: 明确告知, 避免组长以为文件进了云端资源库 */
+    const why = _cosBlockReason();
+    if(why) _toast('COS 不可用（' + why + '），本次改存飞书');
+  }
   _toast('正在上传 ' + files.length + ' 个文件…');
   let ok = 0, fail = 0, skip = 0;
+  /* V10.29.3: COS 失败不再静默。旧代码 catch 后只 console.warn, 用户看到"上传完成",
+   * 实际文件躺在飞书里、COS 里没有 —— 这正是"组长说传不进 COS 但界面没报错"的由来。 */
+  let cosErrMsg = '', cosDown = false, cosFallback = 0;
+  const MP = _mp();
+  const folderName = (MP && typeof MP.folderNameForVehicle === 'function')
+    ? MP.folderNameForVehicle(v) : _safeBase(v.display);
+  /* 飞书通道上下文: 惰性初始化 + 失败熔断(批内只撞一次墙) */
+  let fsCtx = null, fsDown = false, fsErrMsg = '';
+  const fsDirCache = {};
+  async function ensureFeishuCtx(){
+    if(fsCtx) return fsCtx;
+    if(!feishuReady) throw new Error('缺少飞书上传接口');
+    if(fsDown) throw new Error(fsErrMsg || '飞书通道不可用');
+    try{
+      if(!window.FeishuAPI || typeof window.FeishuAPI.getTenantToken !== 'function') throw new Error('FeishuAPI 未加载');
+      const token = await window.FeishuAPI.getTenantToken();
+      const root = await _dataRoot(token);
+      if(!root) throw new Error('数据文件夹不可用');
+      fsCtx = { token: token, root: root };
+      return fsCtx;
+    }catch(e){
+      fsDown = true;
+      fsErrMsg = (e && e.message) || String(e);
+      throw e;
+    }
+  }
+  async function ensureFeishuDir(topName){
+    if(fsDirCache[topName]) return fsDirCache[topName];
+    const ctx = await ensureFeishuCtx();
+    const topToken = await _ensureFolder(ctx.token, ctx.root, topName);
+    const dirToken = await _ensureFolder(ctx.token, topToken, folderName);
+    fsDirCache[topName] = dirToken;
+    return dirToken;
+  }
+  const hi = _hashIndex();
   try{
-    const token = await window.FeishuAPI.getTenantToken();
-    const root = await _dataRoot(token);
-    if(!root) throw new Error('数据文件夹不可用');
-    const MP = _mp();
-    const folderName = (MP && typeof MP.folderNameForVehicle === 'function')
-      ? MP.folderNameForVehicle(v) : _safeBase(v.display);
-    const hi = _hashIndex();
     for(const file of files){
       const isVideo = /^video\//.test(file.type || '') || /\.(mp4|mov|m4v|webm|avi|mkv)$/i.test(file.name || '');
       const topName = isVideo ? 'vehicle_videos' : 'vehicle_images';
@@ -797,8 +872,6 @@ async function onUploadFiles(fileList){
           skip++;
           continue;
         }
-        const topToken = await _ensureFolder(token, root, topName);
-        const dirToken = await _ensureFolder(token, topToken, folderName);
         const seq = mediaPathsFor(v, isVideo ? 'video' : 'photo').length + 1;
         const ext = (/\.([a-z0-9]+)$/i.exec(file.name || '') || [])[1];
         /* 文件名用内容哈希(不是时间戳): 同一文件重复上传得到同一名字, 云端幂等 */
@@ -808,43 +881,62 @@ async function onUploadFiles(fileList){
           ? (isVideo ? MP.videoRelPath(folderName, fileName) : MP.photoRelPath(folderName, fileName))
           : topName + '/' + folderName + '/' + fileName;
         /* V10.29.2: COS 主源可用时优先直传 COS; 失败/未配置自动回退飞书通道。
-         * 未配置时(_cosReady()===false)直接走原飞书分支, 行为与旧版逐字节等价。 */
-        let useCos = false, fileToken = '';
-        if(_cosReady() && window.TCG_COS && typeof window.TCG_COS.upload === 'function'){
+         * 未配置时(_cosReady()===false)直接走原飞书分支, 行为与旧版逐字节等价。
+         * V10.29.3 三点修订:
+         *  a) key 统一走 TCG_COS.buildKey —— 视频必须落 media-library/baseline/tcgv_<hash>.mp4,
+         *     旧代码按 videoRelPath 写成 vehicle_videos/…, 与删除脚本/播放映射的契约不一致;
+         *  b) 登记 path 与实际写入的 COS key 保持一致, 否则删除/预览会指向不存在的对象;
+         *  c) 同一批次里凭证类失败只试一次(cosDown 熔断), 不逐个文件重复撞墙。 */
+        let useCos = false, fileToken = '', cosKey = '';
+        if(!cosDown && _cosReady() && window.TCG_COS && typeof window.TCG_COS.upload === 'function'){
           try{
-            await window.TCG_COS.upload({ key: rel, blob: file, mime: file.type || 'application/octet-stream' });
+            cosKey = (typeof window.TCG_COS.buildKey === 'function')
+              ? (isVideo
+                  ? window.TCG_COS.buildKey({ category: 'video', name: fileName, assetName: 'tcgv_' + hash + '.mp4' })
+                  : window.TCG_COS.buildKey({ category: 'photo', relPath: rel, name: fileName, vehicle: v }))
+              : rel;
+            await window.TCG_COS.upload({ key: cosKey, blob: file, mime: file.type || 'application/octet-stream' });
             useCos = true;
           }catch(cosErr){
-            console.warn('[资源库] COS 上传失败, 回退飞书', file.name, cosErr && cosErr.message);
+            const m = (cosErr && cosErr.message) || String(cosErr);
+            if(!cosErrMsg) cosErrMsg = m;
+            console.warn('[资源库] COS 上传失败, 回退飞书', file.name, m);
+            /* 身份/端点/网络类失败对整个批次都成立, 熔断避免 N 次无效重试 */
+            if(/TCG_COS|STS|linkKey|凭证|网络|超时|vendor|SDK/i.test(m)) cosDown = true;
           }
         }
+        const rowPath = useCos ? (cosKey || rel) : rel;
+        if(!useCos && cosErrMsg) cosFallback++;
         if(!useCos){
-          const res = await httpUploadFileSmart({ token: token, fileName: fileName, folderToken: dirToken, blob: file });
+          /* V10.30.0: 飞书上下文惰性获取；失败会熔断, 后续文件不再重复撞墙 */
+          const dirToken = await ensureFeishuDir(topName);
+          const ctx2 = await ensureFeishuCtx();
+          const res = await httpUploadFileSmart({ token: ctx2.token, fileName: fileName, folderToken: dirToken, blob: file });
           if(!res || res.code !== 0) throw new Error((res && res.msg) || '飞书拒绝上传');
           fileToken = (res && res.data && res.data.file_token) || '';
         }
         /* 单一真源: 只登记到媒体登记表, 不写回车型 photoPaths/videoPaths。
          * 序号按合并视图计算, 保证文件名不重复; 车型 payload 全程不动。 */
-        if(!registryAdd({ path: rel, kind: isVideo ? 'video' : 'photo', vehicleId: v.id, display: v.display, source: useCos ? 'upload-cos' : 'upload' })){
+        if(!registryAdd({ path: rowPath, kind: isVideo ? 'video' : 'photo', vehicleId: v.id, display: v.display, source: useCos ? 'upload-cos' : 'upload' })){
           /* P1 失败回滚: 本地登记失败 → 删掉刚上传的云端文件, 避免孤儿 */
           try{
             if(useCos && window.TCG_COS && typeof window.TCG_COS.remove === 'function'){
-              await window.TCG_COS.remove(rel);
+              await window.TCG_COS.remove(rowPath);
             }else if(fileToken && window.FeishuAPI && typeof window.FeishuAPI.driveDeleteFile === 'function'){
               await window.FeishuAPI.driveDeleteFile(fileToken);
             }
           }catch(e2){ console.warn('[资源库] 回滚删除失败', e2); }
           throw new Error('媒体登记表写入失败');
         }
-        hi[hash] = rel;
+        hi[hash] = rowPath;
         _hashSave(hi);
         if(!_cloud) _cloud = { at: Date.now(), photos: 0, videos: 0, byPath: {}, orphans: [] };
         if(!_cloud.byPath) _cloud.byPath = {};
-        _cloud.byPath[rel] = { name: fileName, token: '', size: file.size || 0, folder: folderName };
+        _cloud.byPath[rowPath] = { name: fileName, token: '', size: file.size || 0, folder: folderName };
         if(isVideo) _cloud.videos = (_cloud.videos || 0) + 1;
         else _cloud.photos = (_cloud.photos || 0) + 1;
         _data.assets.unshift({
-          path: rel,
+          path: rowPath,
           kind: isVideo ? 'video' : 'photo',
           kindLabel: isVideo ? '视频' : '照片',
           status: folderName === '_共享' ? 'shared' : 'ok',
@@ -865,8 +957,9 @@ async function onUploadFiles(fileList){
     return;
   }
   _toast(ok
-    ? ('上传完成 ' + ok + ' 个' + (skip ? ('，跳过重复 ' + skip + ' 个') : '') + (fail ? ('，失败 ' + fail + ' 个') : ''))
-    : (skip ? ('这 ' + skip + ' 个文件之前已上传过，已跳过') : '上传失败'));
+    ? ('上传完成 ' + ok + ' 个' + (skip ? ('，跳过重复 ' + skip + ' 个') : '') + (fail ? ('，失败 ' + fail + ' 个') : '')
+       + (cosFallback ? ('；其中 ' + cosFallback + ' 个 COS 直传失败已改存飞书（' + cosErrMsg.slice(0, 80) + '）') : ''))
+    : (skip ? ('这 ' + skip + ' 个文件之前已上传过，已跳过') : ('上传失败' + (cosErrMsg ? ('：' + cosErrMsg) : ''))));
   if(ok) _scheduleRegistrySync();
   render();
 }
@@ -2147,6 +2240,7 @@ window.MediaLibrary = {
   brokenRows: brokenRows,
   /* V10.29.2 COS 主源: 写链与展示助手 + 原地替换 */
   _cosReady: _cosReady,
+  _cosBlockReason: _cosBlockReason,
   _cosManaged: _cosManaged,
   _assetUrl: _assetUrl,
   replaceFlow: replaceFlow,

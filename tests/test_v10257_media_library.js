@@ -114,7 +114,11 @@ const demo = src('demo.html');
 check('M6a 屏幕容器存在', demo.indexOf('id="screen-media-library"') > 0);
 check('M6b 脚本已加载', demo.indexOf('js/13-media-library.js') > 0);
 check('M6c 我的页入口存在', demo.indexOf('id="menu-media-library"') > 0);
-check('M6d 侧滑菜单入口存在', demo.indexOf('id="side-menu-media-library"') > 0);
+/* V10.29.3: “我的”页曾同时渲染 menu-media-library 与 side-menu-media-library 两个
+   文案/图标/跳转完全相同的“资源库”行。入口必须唯一, 否则用户看到重复项。 */
+check('M6d 资源库入口唯一(无重复项)',
+  demo.indexOf('id="side-menu-media-library"') < 0 &&
+  (demo.match(/MediaLibrary\.open\(\)/g) || []).length === 1);
 check('M6e 返回键映射到 screen-my', /screen-media-library'\)\{[^}]*screen-my/.test(src('js/01-state.js').replace(/\s+/g, '')) ||
   src('js/01-state.js').indexOf("screen==='screen-media-library'") > 0);
 check('M6f sw.js 预缓存新模块', src('sw.js').indexOf("'./js/13-media-library.js'") > 0);

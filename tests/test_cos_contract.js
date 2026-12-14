@@ -35,7 +35,12 @@ ok(/COS_PUBLIC_READ: true/.test(cfgAdd), 'D3: 配置 COS_PUBLIC_READ=true');
 
 // ---- V10.29.1 合入态契约: 校验真正上线的文件, 而非参考片段 ----
 const cfgReal = read('js/00-config.js');
-ok(/COS_PRIMARY_ENABLED:\s*false/.test(cfgReal), '合入态: 总开关默认关(kill-switch)');
+ok(/COS_PRIMARY_ENABLED:\s*(true|false)/.test(cfgReal), '合入态: 总开关为显式布尔值');
+/* V10.29.3 契约变更: 总开关由"默认关"改为"默认开", 原因见 releases/10.29.3.md ——
+   默认关会让手机端组长永远走不到 COS 直传(上传失败的直接症状)。kill-switch 仍保留:
+   把值改 false(或云端下发)即整体停止 COS 写入, 退回飞书链路。 */
+ok(/COS_PRIMARY_ENABLED:\s*true/.test(cfgReal), '合入态: 总开关默认开(手机端可直接走 COS)');
+ok(/COS_PRIMARY_ENABLED === true/.test(read('js/15-cos-sync.js')), 'kill-switch 仍生效(门面按布尔严格判定)');
 ok(!/your-apigw/.test(cfgReal), '合入态: STS 端点不含占位符');
 ok(!/SECRET_(ID|KEY)\s*[:=]\s*['"][^'"]+/.test(cfgReal), '合入态: 前端配置无明文密钥');
 

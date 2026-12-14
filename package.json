@@ -1,6 +1,6 @@
 {
   "name": "taicanggang-poweroff-guide",
-  "version": "10.29.2",
+  "version": "10.30.2",
   "private": true,
   "description": "太仓港商品车断电操作标准化指导平台（PWA + Cordova 安卓/iOS 双端）",
   "license": "Apache-2.0",
@@ -12,7 +12,7 @@
   },
   "devDependencies": {
     "c8": "^12.0.0",
-    "jsdom": "^31.0.1"
+    "jsdom": "^26.1.0"
   },
   "scripts": {
     "test:logic": "node tests/test_v57_logic.js",
@@ -110,6 +110,9 @@
     "test:cos": "node tests/test_cos_contract.js",
     "test:cos-runtime": "node tests/test_v10291_cos_runtime.js",
     "test:v10292-media-cos-wiring": "node tests/test_v10292_media_cos_wiring.js",
+    "test:v10293-sts-identity": "node tests/test_v10293_sts_identity.js",
+    "test:v10294-media-cos-only": "node tests/test_v10294_media_cos_only.js",
+    "test:v10301-sts-refresh": "node tests/test_v10301_sts_refresh.js",
     "test:media-source-bench": "node tests/test_media_source_bench.js",
     "check:two-end": "node scripts/check_two_end_sync.js",
     "audit:media": "node scripts/audit_media_consistency.js",
@@ -130,6 +133,7 @@
     "check:fields": "node scripts/check_field_duplicates.js",
     "check:ownership": "node scripts/check_media_ownership.js",
     "test:v10251-gc": "node tests/test_v10251_media_gc_plan.js",
-    "test:v10251": "node tests/test_v10251_media_fallback.js"
+    "test:v10251": "node tests/test_v10251_media_fallback.js",
+    "test:v10302-multipart": "node tests/test_v10302_multipart_policy.js"
   }
 }

@@ -158,16 +158,24 @@ const dom = new JSDOM(html, {
   url: 'https://app.local/demo.html',
   pretendToBeVisual: true,
   beforeParse(window) {
+    // V10.30.2: jsdom(26.x) 未内置 TextEncoder/TextDecoder, 而业务代码 hashPassword/docx 依赖;
+    // 浏览器与 WebView 原生具备, 此处仅为测试环境补齐(与 jsdom 版本无关的兼容层)。
+    if (typeof window.TextEncoder === 'undefined') {
+      window.TextEncoder = require('util').TextEncoder;
+      window.TextDecoder = require('util').TextDecoder;
+    }
     const { webcrypto } = require('crypto');
     try { Object.defineProperty(window, 'crypto', { value: webcrypto, configurable: true, writable: true }); }
     catch(_) { window.crypto = webcrypto; }
     const store = {};
     Object.defineProperty(window, 'localStorage', {
       configurable: true,
-      getItem: k => (k in store ? store[k] : null),
-      setItem: (k,v) => { store[k]=String(v); },
-      removeItem: k => { delete store[k]; },
-      clear: () => { for (const k in store) delete store[k]; },
+      value: {
+        getItem: k => (k in store ? store[k] : null),
+        setItem: (k,v) => { store[k]=String(v); },
+        removeItem: k => { delete store[k]; },
+        clear: () => { for (const k in store) delete store[k]; },
+      },
     });
     window.fetch = async () => ({ ok:true, json: async()=>({code:0, data:{files:[]}}) });
   },
@@ -199,7 +207,13 @@ setTimeout(async () => {
         photos:0,photoPaths:[],videos:0,videoPaths:[]};
       return await generateDocxOOXML([v]);
     })()`);
-    const buf = Buffer.from(await blob.arrayBuffer());
+    // V10.30.2: jsdom(26.x) 的 Blob 无 arrayBuffer(), 改用 FileReader 读取二进制(行为等价)
+    const buf = await new Promise((resolve, reject) => {
+      const fr = new dom.window.FileReader();
+      fr.onload = () => resolve(Buffer.from(fr.result));
+      fr.onerror = () => reject(fr.error || new Error('FileReader 读取失败'));
+      fr.readAsArrayBuffer(blob);
+    });
     const isZip = buf[0] === 0x50 && buf[1] === 0x4B; // 'PK' ZIP魔数
     const mimeOk = blob.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
     check('B4 generateDocxOOXML 产出真ZIP docx(PK魔数+正确MIME)', isZip && mimeOk && blob.size > 1000,

@@ -132,3 +132,9 @@ scripts/check_skills_mirror_consistency.js
 
 # V10.26.0: 参考资料(约57MB)移出仓库, 归档到 Release(refdocs-2026-11); 见 docs/参考资料.md
 docs/参考资料/
+
+# ===== V10.30.2: 本地部署/诊断临时产物不入库 =====
+# temp/ 存放云函数部署包、线上备份 zip、诊断脚本与 E2E 运行日志(含本机路径),
+# 其中的 cred*.json / cos_token.txt 等为本地凭据副本, 属安全红线, 严禁提交。
+/temp/
+

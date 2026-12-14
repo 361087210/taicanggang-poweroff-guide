@@ -127,7 +127,15 @@ check('A28 敏感字段名兜底正则(白名单被误改时的双保险)', /SEN
  * B. 运行时行为(jsdom)
  * ============================================================ */
 console.log('\n--- B. 运行时行为验证 ---');
-const dom = new JSDOM(html, { runScripts: 'dangerously', resources: undefined, pretendToBeVisual: true, url: 'http://localhost/' });
+const dom = new JSDOM(html, { runScripts: 'dangerously', resources: undefined, pretendToBeVisual: true, url: 'http://localhost/',
+  beforeParse(window) {
+    // V10.30.2: jsdom(26.x) 未内置 TextEncoder/TextDecoder, hashPassword 依赖; 仅为测试环境补齐
+    if (typeof window.TextEncoder === 'undefined') {
+      window.TextEncoder = require('util').TextEncoder;
+      window.TextDecoder = require('util').TextDecoder;
+    }
+  },
+});
 const window = dom.window;
 const G = (expr) => window.eval(expr);
 

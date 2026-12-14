@@ -118,18 +118,35 @@ function mkCOS(behaviour) {
     const { cos } = loadTransport({ fetch: okFetch() });
     await assert.rejects(cos.getCredentials('rw'), /缺 linkKey/);
   });
-  await t('正常换证: 带 X-Link-Key 头, 缓存复用, serverTime 偏移', async () => {
+  await t('正常换证: 表单 POST 简单请求(无自定义头/无预检), 缓存复用, serverTime 偏移', async () => {
     const fetch = okFetch();
     const { cos } = loadTransport({ fetch });
     cos.setLinkKey('LK');
     const c1 = await cos.getCredentials('rw');
     const c2 = await cos.getCredentials('rw');
     assert.strictEqual(fetch.calls.length, 1, 'TTL 内应复用缓存');
-    assert.strictEqual(fetch.calls[0].init.headers['X-Link-Key'], 'LK');
-    assert.strictEqual(JSON.parse(fetch.calls[0].init.body).intent, 'rw');
+    const init = fetch.calls[0].init;
+    /* V10.29.9 契约: 取密钥必须走 CORS 简单请求 —— 线上函数 URL 对 OPTIONS 预检
+     * 一律短路(不返回 Access-Control-Allow-*), 只要请求带自定义头, 真机 WebView 就会
+     * 因预检失败而中断, 症状正是“组长手机端传不上去”。此断言是该回归的守门人。 */
+    assert.strictEqual(init.method, 'POST', '应使用 POST');
+    assert.ok(/application\/x-www-form-urlencoded/.test(init.headers['Content-Type']), '必须是表单简单请求');
+    assert.strictEqual(init.body, 'lk=LK', '凭据放 body, 不进 URL');
+    assert.deepStrictEqual(Object.keys(init.headers), ['Content-Type'], '不得携带任何自定义头(否则触发预检)');
     assert.strictEqual(c1.bucket, 'bkt'); assert.strictEqual(c1.region, 'rgn');
     assert.ok(Math.abs(c1.timeOffset + 5) <= 1, 'serverTime 偏移应约 -5s');
     assert.strictEqual(c2, c1);
+  });
+
+  await t('tcg 令牌通道同样先走表单 POST', async () => {
+    const fetch = okFetch();
+    const { cos } = loadTransport({ fetch });
+    cos.setStsOverride({ url: 'https://sts.example/sts', token: 'TOK' });
+    await cos.getCredentials('rw');
+    const init = fetch.calls[0].init;
+    assert.strictEqual(init.method, 'POST');
+    assert.strictEqual(init.body, 't=TOK');
+    assert.deepStrictEqual(Object.keys(init.headers), ['Content-Type']);
   });
   await t('setLinkKey 清空缓存; 临近过期自动刷新', async () => {
     const fetch = okFetch();
@@ -150,8 +167,31 @@ function mkCOS(behaviour) {
     const { cos } = loadTransport({ fetch });
     cos.setLinkKey('LK');
     await cos.getCredentials('rw'); await cos.getCredentials('ro');
-    assert.deepStrictEqual(fetch.calls.map(c => JSON.parse(c.init.body).intent), ['rw', 'ro']);
+    assert.strictEqual(fetch.calls.length, 2, '两种意图各取一次, 各自缓存');
+    assert.deepStrictEqual(fetch.calls.map(c => c.init.body), ['lk=LK', 'lk=LK']);
   });
+  await t('表单通道遇到网络错误时回退 header 通道', async () => {
+    let n = 0; const calls = [];
+    const fetch = async (url, init) => {
+      n++; calls.push(init);
+      if (n === 1) throw new Error('network down');
+      return { ok: true, status: 200, json: async () => ({ credentials: CRED, serverTime: Math.floor(Date.now() / 1000) }) };
+    };
+    const { cos } = loadTransport({ fetch });
+    cos.setLinkKey('LK');
+    await cos.getCredentials('rw');
+    assert.strictEqual(n, 2, '表单失败后应换通道重试一次');
+    assert.strictEqual(calls[1].headers['X-Link-Key'], 'LK', '回退通道沿用旧的头形态');
+  });
+
+  await t('401/403 不换通道重试(避免把身份无效伪装成网络异常)', async () => {
+    let n = 0;
+    const { cos } = loadTransport({ fetch: async () => { n++; return { ok: false, status: 403 }; } });
+    cos.setLinkKey('LK');
+    await assert.rejects(cos.getCredentials('rw'), /STS HTTP 403/);
+    assert.strictEqual(n, 1, '凭据错不应重复请求');
+  });
+
   await t('STS HTTP 非 2xx / 无 credentials → 拒绝', async () => {
     const { cos } = loadTransport({ fetch: async () => ({ ok: false, status: 403 }) });
     cos.setLinkKey('LK');

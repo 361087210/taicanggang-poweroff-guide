@@ -8,6 +8,21 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.30.2',
+    date: '2026-12-15',
+    highlight: '大视频分片上传修复: STS 策略补分片列举权限(已部署) + 前端多段上传兜底, 组长手机端大视频可上传',
+    features: [
+      '修复(云函数): cos-sts 策略补 GetObject / ListMultipartUploads / ListParts; 资源仍限 vehicle_images/、vehicle_videos/、media-library/ 三前缀, 未放开桶根; 已部署线上并被 12MB 分片上传实测验证',
+      '根因: JS SDK 大文件走 sliceUploadFile 时先列分片(GET /?uploads&prefix=...), 旧策略无该 bucket 级动作 → 403 AccessDenied(Resource=/), 前端整体失败',
+      '修复(前端): 14-cos-transport 分片遇 403/AccessDenied 自动改走 multipartUpload 通道(不依赖 bucket 级列举), 非权限错误不重试',
+      '修复(资源库): 13-media-library 上传惰性初始化飞书上下文, COS 直传不再被"飞书不可用"阻断, 飞书仅作回退',
+      '修复(原生): config.xml 补 https://*.tencentscf.com 白名单, demo.html CSP connect-src 补 *.myqcloud.com / *.tencentscf.com(SDK 直传与换证均需)',
+      '修复(UI): 撤掉「我的」页重复的资源库入口, 唯一入口紧邻数据同步',
+      '修复(测试): jsdom 26.1.0 + TextEncoder/TextDecoder/Blob 兼容层, 修复 Node 20 下 5 个套件失败',
+      '验证: test:all 94/94; 上传 E2E(鲨鱼皮卡 23.8MB 视频) 21/21; 新增 test_v10293/10294/10301/10302 四个专项套件'
+    ]
+  },
+  {
     version: 'V10.29.2',
     date: '2026-12-13',
     highlight: 'COS 主源接线: 已部署云函数接入门面 + 资源库上传/删除/替换 + 展示链直链(开关仍默认关)',
@@ -924,7 +939,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.29.2'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.30.2'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 

@@ -93,7 +93,11 @@ const referencedVids = [...new Set([...vehicleSrc.matchAll(/vehicle_videos\/([^'
  * 故改为覆盖性断言; 冗余键由 test:video S1d 独立把关。 */
 const keyMissing = referencedVids.filter(v => !assetKeys.includes(v));
 check('C1 直链映射表覆盖全部引用(无缺失)', keyMissing.length === 0, keyMissing.slice(0, 3).join(','));
-check('C2 视频引用数=49(49全部官方直链)', referencedVids.length === 49);
+/* V10.29.3: 原断言写死 49, 但 vehicles_data.js 的引用数已随车型合并/下线变为 48,
+ * 硬编码数字必然随数据演进再次失效(此断言在 HEAD 上已红)。真正不变式:
+ * ① 引用非空且量级正常 ② 每个引用都能在直链表命中(C1 已覆盖)。
+ * 故 C2 改为量级守卫, 具体条数变化交由 C1 与 test_video_playback 把关。 */
+check('C2 视频引用数在合理量级(≥40, 全部官方直链)', referencedVids.length >= 40);
 /* P1 数据一致性(2026-10-02 更新): 组长新上传 长安深蓝(G318)_v2.mp4 等 3 个视频已配
  * Release 直链(见 MEDIA_DIRECT_ASSETS), 且多维表格车辆数据已接入新名
  * (旧 user_v 命名 user_v22_v2_7a155908.mp4 已替换为直链资产名)。

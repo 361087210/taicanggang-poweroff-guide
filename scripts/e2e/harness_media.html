@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<!--
+  scripts/e2e/harness_media.html — 手机端组长上传链路的「真机等价」宿主页 (V10.30.1)
+  ---------------------------------------------------------------------------
+  真实 App 是 Cordova WebView 加载 file:// 的 demo.html，Origin 为 null/`file://`。
+  本页用同样的 file:// 形态加载真实业务脚本(vendor SDK + 00-config + 00-media-paths
+  + 14-cos-transport + 13-media-library)，并且**故意不注入飞书接口**，用来复现线上
+  “飞书不通也要能把图片视频传进 COS”的诉求。
+  由 scripts/e2e/cos_upload_e2e.py 驱动（Playwright）。
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>TCG media upload harness</title>
+</head>
+<body>
+<div id="toast-box" style="position:fixed;left:0;right:0;bottom:0;height:80px;overflow:auto;font:12px monospace;background:#f6f6f6;z-index:9999"></div>
+<div id="app"></div>
+
+<script>
+/* ---------- 最小宿主桩：只补 demo.html 里由其他模块提供的全局 ---------- */
+window.__toasts = [];
+window.showToast = function (msg) {
+  window.__toasts.push(String(msg));
+  var b = document.getElementById('toast-box');
+  var d = document.createElement('div');
+  d.textContent = String(msg);
+  b.appendChild(d);
+};
+window.__leader = true;
+window.canEdit = function () { return window.__leader; };
+window.isLeader = window.canEdit;
+window.state = { currentUser: { name: '组长', role: 'admin' } };
+window.VEHICLES = [];
+window.__setVehicle = function (id, display) {
+  window.VEHICLES = [{ id: id, display: display, photo: [], video: [] }];
+};
+/* 让资源库的“最新索引”可用（避免 _data 为空导致统计报错） */
+window.__prepare = function () { try { window.MediaLibrary.refresh && window.MediaLibrary.refresh(); } catch (e) {} };
+</script>
+
+<script src="../../vendor/cos-js-sdk-v5.min.js"></script>
+<script src="../../js/00-config.js"></script>
+<script src="../../js/00-media-paths.js"></script>
+<script src="../../js/14-cos-transport.js"></script>
+<script src="../../js/13-media-library.js"></script>
+
+<script>
+/* 投递文件：构造真实 File 对象塞进隐藏 input，并触发 change —— 等价于手机端选完文件 */
+window.__feed = function (files) {
+  var input = document.getElementById('ml-upload-input');
+  if (!input) throw new Error('upload input 未创建');
+  var dt = new DataTransfer();
+  files.forEach(function (f) {
+    dt.items.add(new File([f.bytes], f.name, { type: f.type }));
+  });
+  input.files = dt.files;
+  input.dispatchEvent(new Event('change'));
+  return input.files.length;
+};
+window.__ready = function () {
+  return { cos: !!(window.TCG_COS && window.TCG_COS.upload), media: !!(window.MediaLibrary && window.MediaLibrary.onUploadFiles) };
+};
+</script>
+</body>
+</html>

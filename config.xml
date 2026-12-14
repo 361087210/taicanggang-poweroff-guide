@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<widget id="com.taicanggang.poweroff" version="10.29.2" android-versionCode="102902" xmlns="http://www.w3.org/ns/widgets" xmlns:cdv="http://cordova.apache.org/ns/1.0" xmlns:android="http://schemas.android.com/apk/res/android">
+<widget id="com.taicanggang.poweroff" version="10.30.2" android-versionCode="103002" xmlns="http://www.w3.org/ns/widgets" xmlns:cdv="http://cordova.apache.org/ns/1.0" xmlns:android="http://schemas.android.com/apk/res/android">
     <name>太仓港断电指导</name>
     <description>太仓港商品车断电操作标准化指导平台</description>
     <author email="dev@taicanggang.com" href="https://github.com/361087210/taicanggang-poweroff-guide">Taicanggang Dev Team</author>
@@ -18,6 +18,13 @@
     <!-- V10.28.1: 腾讯云 COS 公有读桶(视频/照片国内源)。
          不加会导致 Cordova 原生 WebView 直接拦截 COS 直链, 网页端无感、App 全挂。 -->
     <access origin="https://*.myqcloud.com" />
+    <!-- V10.29.8: 腾讯云 SCF 函数 URL(cos-sts 临时密钥签发端点)。
+         同一类故障的第二次发生: 网页端(fetch/CORS 由浏览器管)正常, 但 Cordova
+         Android 的 WebViewClient 会用 <access origin> 白名单拦截未声明的域名请求,
+         拦下来的请求在 JS 看来只是 onerror(网络错误), 于是「组长手机端上传失败、
+         网页端却可上传」。CSP 的 connect-src 早在 V10.29.3 已含 *.tencentscf.com,
+         此处补齐原生层白名单, 两层必须同时声明。 -->
+    <access origin="https://*.tencentscf.com" />
     <access origin="https://localhost" />
     <allow-intent href="http://*/*" />
     <allow-intent href="https://*/*" />

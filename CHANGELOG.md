@@ -2,6 +2,30 @@
 
 本文件记录太仓港商品车断电操作标准化指导平台的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [10.30.2] - 2026-12-15
+
+### 大视频分片上传修复：STS 策略补权限 + 前端多段上传兜底，组长手机端大视频可传
+
+组长手机端「小图能传、大视频传不上」的根因是 **STS 策略缺 bucket 级分片列举权限**：JS SDK 对 >5MB 文件走
+`sliceUploadFile`，上传前先 `GET /?uploads&prefix=<key>` 列举未完成分片，旧策略只授权对象前缀下的分片动作，
+该请求返回 `403 AccessDenied`（`Resource=/`），前端整条上传链失败。
+
+#### 🐞 修复:
+- **云函数策略（`cloudfunctions/cos-sts/index.js`）**：`buildPolicy()` 补 `GetObject`、`ListMultipartUploads`、`ListParts`；资源仍只放开 `vehicle_images/`、`vehicle_videos/`、`media-library/` 三个前缀，**不放开桶根**。已部署线上（`UpdateFunctionCode`），12MB 分片上传实测通过
+- **前端兜底（`js/14-cos-transport.js`）**：分片上传遇 `403/AccessDenied` 自动改走 `multipartUpload` 通道（不依赖 bucket 级列举）；网络类错误不重试，避免重复上传
+- **资源库解耦（`js/13-media-library.js`）**：`onUploadFiles()` 惰性初始化飞书上下文 + 批内熔断，COS 直传不再被"飞书不可用"阻断，飞书仅作失败回退
+- **原生白名单（`config.xml`）**：补 `<access origin="https://*.tencentscf.com" />`；`demo.html` CSP `connect-src` 补 `*.myqcloud.com`、`*.tencentscf.com`
+- **UI**：「我的」页撤掉重复的资源库入口，唯一入口紧邻数据同步
+- **测试环境**：`jsdom` 降到 26.1.0 并补 `TextEncoder/TextDecoder`/Blob 读取兼容层，修复 Node 20 下 `ERR_REQUIRE_ESM` 引发的 5 个套件失败；`通用断电视频.mp4` 加入孤儿键豁免（多车型共用教学资产）
+
+#### ✅ 验证:
+- `npm run test:all`：**94 / 0 / 94**
+- 手机端上传 E2E（`scripts/e2e/`，比亚迪鲨鱼皮卡 · 23.8MB 视频）：**21 / 0**，含换证、分片、公共读、Range、幂等、清理
+- 新增专项：`test_v10293_sts_identity`、`test_v10294_media_cos_only`、`test_v10301_sts_refresh`、`test_v10302_multipart_policy`
+
+#### 🔒 安全:
+- 仓库新增 `/temp/` 忽略规则：本地部署包、线上备份、E2E 日志与凭据副本一律不入库
+
 ## [10.29.2] - 2026-12-13
 
 ### COS 主源接线：已部署云函数接入门面，资源库上传/删除/替换走 COS-first
