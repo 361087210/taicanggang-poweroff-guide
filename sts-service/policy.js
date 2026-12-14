@@ -61,12 +61,16 @@ function buildPolicy({ region, bucket, appid, role, uid, intent }) {
       // 组长：可写规范路径（照片 vehicle_images/，视频 media-library/baseline/）；
       // 删除权不下发（走 CI 墓碑+队列物理删）。
       // 同时给 HeadObject 以支持幂等判重（HEAD 公有读本就匿名可读，带着无害）。
+      // V10.29.6: 追加 media-library/history/*。资源库「原地替换」必须先把旧对象
+      //   备份到 media-library/history/ 再覆盖；旧策略只放行 baseline，备份那一步
+      //   恒定 403，表现为"替换失败"且原图被覆盖前无退路。
       statements.push({
         effect: 'allow',
         action: writeActions.concat([a('HeadObject')]),
         resource: [
           buildResource(region, appid, bucket, 'vehicle_images/*'),
           buildResource(region, appid, bucket, 'media-library/baseline/*'),
+          buildResource(region, appid, bucket, 'media-library/history/*'),
         ],
       });
     } else if (role === 'member') {
@@ -88,7 +92,7 @@ function buildPolicy({ region, bucket, appid, role, uid, intent }) {
   // 附加说明（不入 policy 本体，仅回传客户端提示用）
   policy.__scopeNote = intent === 'ro'
     ? 'readonly'
-    : (role === 'admin' ? 'rw:vehicle_images/*,media-library/baseline/*' : `rw:inbox/${String(uid || 'anon').replace(/[^A-Za-z0-9_-]/g, '')}/*`);
+    : (role === 'admin' ? 'rw:vehicle_images/*,media-library/baseline/*,media-library/history/*' : `rw:inbox/${String(uid || 'anon').replace(/[^A-Za-z0-9_-]/g, '')}/*`);
   return policy;
 }
 

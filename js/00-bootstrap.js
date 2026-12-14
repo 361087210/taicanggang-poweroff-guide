@@ -1517,7 +1517,7 @@ function invalidateDataFolderCache(){
 }
 
 // ===================== APP VERSION & UPDATE =====================
-const APP_VERSION='10.29.5';
+const APP_VERSION='10.29.6';
 /* V10.29.4 测试版标识: 只参与"给人看"的版本展示, 由 appVersionLabel() 统一拼接。
  * 为什么不直接写进 APP_VERSION / config.xml / sw.js / version.json.version:
  *  - iOS CFBundleShortVersionString 只接受三段整数, 带中文的版本号无法出包;

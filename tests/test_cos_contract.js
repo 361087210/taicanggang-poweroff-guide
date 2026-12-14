@@ -61,12 +61,16 @@ ok(/inbox\//.test(policy), 'member 写限制在 inbox 前缀');
 ok(/DeleteObject/.test(policy) === false || /deleteActions/.test(policy), '删除权限受控');
 ok(/qcs::cos:/.test(policy), 'resource 使用 qcs cos 格式');
 ok(/media-library\/baseline\/\*/.test(policy), '写策略用 media-library/baseline 契约');
+/* V10.29.6: 资源库「原地替换」先把旧对象备份到 media-library/history/, 策略必须放行,
+ * 否则备份恒定 403 → 替换失败。 */
+ok(/media-library\/history\/\*/.test(policy), '写策略含替换备份前缀 media-library/history');
 ok(/intent === 'ro'/.test(policy), 'ro 意图独立处理（D3下读不走STS）');
 // 验证实际生成的策略输出（而非源码文本）不含过时 vehicle_videos 路径
 const { buildPolicy } = require('../sts-service/policy');
 const gen = buildPolicy({ region: 'ap-shanghai', bucket: 'b', appid: '1', role: 'admin', uid: 'u', intent: 'rw' });
 ok(!/vehicle_videos/.test(JSON.stringify(gen)), '生成的策略无过时 vehicle_videos 路径');
 ok(/media-library\/baseline/.test(JSON.stringify(gen)), '生成的策略含 media-library/baseline');
+ok(/media-library\/history/.test(JSON.stringify(gen)), '生成的策略含 media-library/history(替换备份)');
 
 const sts = read('sts-service/index.js');
 ok(/GetFederationToken/.test(sts), 'STS 用 GetFederationToken');

@@ -90,6 +90,8 @@ function load13(seed) {
     },
     remove: (key) => { cosCalls.remove.push(key); return seed.removeReject ? Promise.reject(new Error(seed.removeReject)) : Promise.resolve({ ok: true }); },
     publicUrl: (key) => 'https://cos.example/' + encodeURIComponent(key),
+    /* 门面在真实环境会暴露 getStsConfig; 这里按 seed 注入, 用于验证 linkKey 模式判定 */
+    getStsConfig: seed.getStsConfig,
     setStsOverride: () => {}
   };
   const httpCalls = [];
@@ -106,7 +108,10 @@ function load13(seed) {
     getDataFolderToken: async () => 'root-token',
     feishuListFiles: async () => [{ type: 'folder', name: 'vehicle_images', token: 'top' }, { type: 'folder', name: seed.vehFolder || '甲车', token: 'sub' }],
     httpFetch: async () => ({ data: { token: 'created-token' } }),
-    httpUploadFileSmart: async () => { httpCalls.push(1); return { code: 0, data: { file_token: 'ftok' } }; },
+    httpUploadFileSmart: async () => {
+      if (seed.httpReject) throw new Error(seed.httpReject);
+      httpCalls.push(1); return { code: 0, data: { file_token: 'ftok' } };
+    },
     setTimeout: (fn) => 0, clearTimeout: () => {},
     Date: Date
   };
@@ -145,6 +150,10 @@ function fakeFile(name) {
   return { name: name || 'new.jpg', type: 'image/jpeg', size: 100,
     slice: () => ({ arrayBuffer: async () => new ArrayBuffer(4) }) };
 }
+function fakeVideo(name) {
+  return { name: name || 'v.mp4', type: 'video/mp4', size: 100,
+    slice: () => ({ arrayBuffer: async () => new ArrayBuffer(4) }) };
+}
 
 /* ============================================================ */
 (async function () {
@@ -161,6 +170,14 @@ section('A. 助手 _cosReady/_cosManaged/_assetUrl');
   check('A5 _cosManaged 未知 → false', h.ML._cosManaged('nope/x.jpg') === false);
   check('A6 _assetUrl COS 行 → 公有读直链', h.ML._assetUrl(COS_PATH) === 'https://cos.example/' + encodeURIComponent(COS_PATH));
   check('A7 _assetUrl 飞书行 → 原路径回退', h.ML._assetUrl(FEI_PATH) === FEI_PATH);
+  /* V10.29.6: linkKey 模式(仅端点无共享令牌)也必须认作"COS 可用",
+   * 否则数据同步页显示"已配置"而上传永远回退飞书。 */
+  const hLK = load13({ store: {}, stsConfigured: false,
+    getStsConfig: () => ({ url: 'https://sts.example/', hasToken: false, mode: 'linkkey' }) });
+  check('A8 _cosReady linkKey 模式(仅端点) → true', hLK.ML._cosReady() === true);
+  const hNoUrl = load13({ store: {}, stsConfigured: false,
+    getStsConfig: () => ({ url: '', hasToken: false, mode: 'linkkey' }) });
+  check('A9 _cosReady 端点为空 → false', hNoUrl.ML._cosReady() === false);
 }
 
 /* B. 硬删除 → 立即删 COS 对象 */
@@ -266,6 +283,50 @@ function pickVehicle(h) {
   await h.ML.onUploadFiles([fakeFile('up.jpg')]);
   await new Promise((r) => setTimeout(r, 0));
   check('E7 未配置 STS → 不调 upload(等价旧行为)', h.cosCalls.upload.length === 0 && h.httpCalls.length === 1);
+}
+/* V10.29.6: 视频不直传 COS —— 资源库入库路径是 vehicle_videos/<车型>/<文件>,
+ * 与 COS 视频键契约(media-library/baseline/<资产>)冲突, 写进去删不掉。 */
+{
+  const h = load13({ store: seedStore(), vehFolder: '甲车' });
+  pickVehicle(h);
+  await h.ML.onUploadFiles([fakeVideo('v.mp4')]);
+  await new Promise((r) => setTimeout(r, 0));
+  check('E8 视频即使 STS 已配置也不直传 COS', h.cosCalls.upload.length === 0,
+    JSON.stringify(h.cosCalls.upload.map((c) => c.key)));
+  check('E9 视频走飞书上传', h.httpCalls.length === 1);
+}
+/* 回退可见性: COS 失败但飞书成功时, 提示必须说明"已改存飞书" */
+{
+  const h = load13({ store: seedStore(), vehFolder: '甲车', uploadReject: 'COS 403 AccessDenied' });
+  pickVehicle(h);
+  await h.ML.onUploadFiles([fakeFile('up.jpg')]);
+  await new Promise((r) => setTimeout(r, 0));
+  check('E10 COS 失败回退飞书 → 提示已改存飞书', h.toasts.some((t) => /改存飞书/.test(t)), JSON.stringify(h.toasts));
+}
+/* 全链路失败: 提示必须带首个原因, 不能只回一句"上传失败" */
+{
+  const h = load13({ store: seedStore(), vehFolder: '甲车', uploadReject: 'cos down', httpReject: '飞书拒绝上传' });
+  pickVehicle(h);
+  await h.ML.onUploadFiles([fakeFile('up.jpg')]);
+  await new Promise((r) => setTimeout(r, 0));
+  check('E11 全链路失败 → 提示含原因', h.toasts.some((t) => /上传失败/.test(t) && /飞书拒绝上传/.test(t)), JSON.stringify(h.toasts));
+}
+
+/* F. 核对云端: COS 托管资产不能被误判"云端✗" */
+section('F. 核对云端并入 COS 托管行');
+{
+  const store = {
+    tcg_media_registry: JSON.stringify({
+      version: 1, updatedAt: 1, rows: {
+        [COS_PATH]: { path: COS_PATH, kind: 'photo', source: 'upload-cos', vehicleId: 1, display: '甲车', at: 1 }
+      }
+    })
+  };
+  const h = load13({ store: store });
+  await h.ML.checkCloud();
+  const row = (h.ML.allAssets ? h.ML.allAssets() : []).find((a) => a.path === COS_PATH);
+  check('F1 COS 托管资产核对后 = 云端✓', !!row && row.cloudState === 'present', JSON.stringify(row && row.cloudState));
+  check('F2 核对提示计入 COS 照片', h.toasts.some((t) => /核对完成/.test(t) && /照片 1/.test(t)), JSON.stringify(h.toasts));
 }
 
 /* ---- 汇总 ---- */

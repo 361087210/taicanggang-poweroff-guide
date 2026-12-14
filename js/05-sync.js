@@ -1306,6 +1306,12 @@ async function syncUploadVehiclePhotos(token,vehicles){
       stat.replaced++;
     }catch(e){
       stat.failed++;
+      /* V10.29.6 失败自愈: vehicle_images 目录 token 缓存在 localStorage。
+       * 云端目录被删/重建后缓存即失效, 但照片段失败不会让随后的 JSON 上传失败,
+       * 所以 uploadJsonToDataFeishu 的自愈路径永远不会触发 —— 每一轮同步都拿
+       * 同一个坏 token 重试, 表现为"媒体永远上不了云"。这里失败即失效缓存,
+       * 下一轮重新解析目录(最多多一次列表请求)。 */
+      try{ if(typeof localStorage!=='undefined') localStorage.removeItem('tcg_sub_vehicle_images'); }catch(e2){}
       console.warn('[同步]照片上传失败(保留本地base64,下轮重试):',e.message||e);
     }
   }
@@ -1431,6 +1437,9 @@ async function syncUploadVehicleVideos(token,vehicles){
       stat.replaced++;
     }catch(e){
       stat.failed++;
+      /* V10.29.6 失败自愈: 同照片段 —— 视频子目录 token 缓存失效时必须清掉,
+       * 否则每一轮同步都复用一个坏 token, 媒体永远传不上去。 */
+      try{ if(typeof localStorage!=='undefined') localStorage.removeItem('tcg_sub_vehicle_videos'); }catch(e2){}
       console.warn('[同步]视频上传失败(保留本地base64,下轮重试):',e.message||e);
     }
   }
@@ -1484,6 +1493,9 @@ async function _syncUploadPipeline(){
     photoStat=await syncUploadVehiclePhotos(token,VEHICLES);
   }catch(e){
     photoStat.failed=VEHICLES.reduce((n,v)=>n+((v.photoPaths||[]).filter(p=>/^data:/i.test(p)).length),0);
+    /* V10.29.6: 整段失败(取目录/权限)时清数据区目录缓存, 下一轮重新解析,
+     * 避免"缓存了一个坏 token → 永远失败"的死循环。 */
+    try{ if(typeof invalidateDataFolderCache==='function') invalidateDataFolderCache(); }catch(e2){}
     addSyncLog('[同步]照片分离失败(车型数据继续同步): '+(e.message||e),'red');
   }
   /* V10.9.0 问题1: 视频分离上传——与照片同构,把base64视频单独传至
@@ -1493,6 +1505,7 @@ async function _syncUploadPipeline(){
     videoStat=await syncUploadVehicleVideos(token,VEHICLES);
   }catch(e){
     videoStat.failed=VEHICLES.reduce((n,v)=>n+((v.videoPaths||[]).filter(p=>/^data:/i.test(p)).length),0);
+    try{ if(typeof invalidateDataFolderCache==='function') invalidateDataFolderCache(); }catch(e2){}
     addSyncLog('[同步]视频分离失败(车型数据继续同步): '+(e.message||e),'red');
   }
   if(photoStat.replaced>0||videoStat.replaced>0){

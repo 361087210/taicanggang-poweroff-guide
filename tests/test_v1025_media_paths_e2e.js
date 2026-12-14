@@ -281,9 +281,32 @@ test('M6 向后兼容: 未注入真源时降级两段式, 顶层扁平布局不�
 });
 
 // ============================================================
-// M7 接线门禁(本测试必须可达, 防被静默摘除)
+// M7 目录 token 缓存失效自愈
 // ============================================================
-test('M7 接线门禁: package.json 与 run_all_tests 均可闭包到达本测试', () => {
+test('M7 目录 token 缓存失效自愈: 媒体上传失败后清掉子目录缓存', async () => {
+  /* 为什么需要: getDataSubFolderToken 把 vehicle_images 的目录 token 缓存在
+   * localStorage。云端目录被删/重建后该 token 失效, 但照片段失败不会让随后的
+   * JSON 上传失败, uploadJsonToDataFeishu 的自愈路径不会触发 —— 不清缓存就会
+   * 每轮同步都拿同一个坏 token 重试, 表现为"媒体永远上不了云"。 */
+  const m = new MockFeishuServer();
+  const b = createAppSandbox({ mock: m, vehicles: [], userName: '组长-缓存' });
+  assert.ok(injectMediaPaths(b), 'M7 注入失败');
+  const photo = 'data:image/jpeg;base64,' + b64(randBytes(1024));
+  const v = makeVehicle(9701, '缓存自愈车', [photo], []);
+  b.ctx.VEHICLES.push(v);
+  b.localStorage.setItem('tcg_sub_vehicle_images', 'bogus-folder-token');
+
+  const r = await b.run('_syncUploadPipeline()');
+  assert.strictEqual(r.ok, true, '文字数据仍应上云: ' + JSON.stringify(r));
+  assert.strictEqual(r.photoFailed, 1, '坏目录 token 应导致 1 项照片失败: ' + JSON.stringify(r));
+  assert.strictEqual(b.localStorage.getItem('tcg_sub_vehicle_images'), null,
+    '上传失败后必须清掉子目录 token 缓存, 否则下一轮仍用坏 token');
+});
+
+// ============================================================
+// M8 接线门禁(本测试必须可达, 防被静默摘除)
+// ============================================================
+test('M8 接线门禁: package.json 与 run_all_tests 均可闭包到达本测试', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const key = 'test:v1025-media-paths-e2e';
   assert.ok(pkg.scripts && pkg.scripts[key], 'package.json 缺少 ' + key);

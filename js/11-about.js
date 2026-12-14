@@ -8,6 +8,19 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.29.6',
+    date: '2026-12-14',
+    highlight: '测试版: 逐条核验媒体上云传输路径, 修复键契约/可用性判定/核对口径/缓存自愈',
+    features: [
+      '修复(资源库): 视频不再直传 COS。COS 视频键契约是 media-library/baseline/<资产>, 而入库路径是 vehicle_videos/<车型>/<文件>; 按后者写入的对象删除队列永远映射不到, 会变成不可清理的孤儿',
+      '修复(资源库): _cosReady 改判「门面是否拿到 STS 端点」, 仅配端点的 linkKey 模式不再被跳过(旧实现要求本机同时存共享令牌)',
+      '修复(资源库): 核对云端并入 COS 托管行, 直传资产不再被误标「云端✗」; 上传失败提示带首个原因, COS 回退飞书记同步日志',
+      '修复(同步): 照片/视频分离上传失败即失效子目录 token 缓存, 不再每轮复用坏 token 导致媒体永远上不了云',
+      '修复(策略): sts-service 组长 rw 追加 media-library/history/*, 原地替换的旧对象备份不再 403',
+      '测试: 资源库接线 38 项、COS 契约 78 项、三段式 E2E 8 项(新增目录缓存自愈回归)'
+    ]
+  },
+  {
     version: 'V10.29.5',
     date: '2026-12-14',
     highlight: '测试版: 修复 STS 测试连接误报「未配置 COS_STS_ENDPOINT」',
@@ -957,7 +970,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${appVersionLabel(APP_VERSION || '10.29.5')}</div>
+        <div class="text-xs text-white/60 mt-1">V${appVersionLabel(APP_VERSION || '10.29.6')}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 
