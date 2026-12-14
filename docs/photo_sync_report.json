@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-24T12:42:57.546Z",
+  "generatedAt": "2026-12-14T17:44:52.741Z",
   "source": "feishu:APP数据备份/vehicle_images",
-  "count": 10,
+  "count": 16,
   "photos": [
     {
       "name": "比亚迪元YUAN-PRO-EV_p1_9ec9c3e2.jpeg",
@@ -84,6 +84,60 @@
       "relPath": "vehicle_images/比亚迪元YUAN-PRO-EV/比亚迪元YUAN-PRO-EV_p9_59ba10a5.jpeg",
       "syncedAt": "2026-11-10T10:07:32.280Z",
       "releaseAsset": "比亚迪元YUAN-PRO-EV_p9_59ba10a5.jpeg"
+    },
+    {
+      "name": "比亚迪海狮SEALION-7-4_p4_5d99e523.jpeg",
+      "bytes": 618229,
+      "sha256": "9e99c814409efd654e7d0ee330d0638ad3e6ed101443e5fb4890f70c527483df",
+      "feishuToken": "Z2yzbKztCoocORxPsaWcKgP7nWd",
+      "relPath": "vehicle_images/比亚迪海狮SEALION-7-4.5s-AWD/比亚迪海狮SEALION-7-4_p4_5d99e523.jpeg",
+      "syncedAt": "2026-12-14T17:44:39.498Z",
+      "releaseAsset": "比亚迪海狮SEALION-7-4_p4_5d99e523.jpeg"
+    },
+    {
+      "name": "比亚迪海狮SEALION-7-4_p5_f192ea7a.jpeg",
+      "bytes": 414879,
+      "sha256": "9535cc61ba307201544b6518323260b4dafe763c32fb44f782c6971c7c462897",
+      "feishuToken": "WidkbeoRoojcGQx6qCScU8xRnse",
+      "relPath": "vehicle_images/比亚迪海狮SEALION-7-4.5s-AWD/比亚迪海狮SEALION-7-4_p5_f192ea7a.jpeg",
+      "syncedAt": "2026-12-14T17:44:41.767Z",
+      "releaseAsset": "比亚迪海狮SEALION-7-4_p5_f192ea7a.jpeg"
+    },
+    {
+      "name": "比亚迪海狮SEALION-7-4_p6_e29c3c74.jpeg",
+      "bytes": 671680,
+      "sha256": "4e6c27b1a25fbf37ac639ebe8710f1b6d2c2ad32ff0938b5e91fbc18c21fda2e",
+      "feishuToken": "P85bb99vHooUm9xdGs2cGWczn36",
+      "relPath": "vehicle_images/比亚迪海狮SEALION-7-4.5s-AWD/比亚迪海狮SEALION-7-4_p6_e29c3c74.jpeg",
+      "syncedAt": "2026-12-14T17:44:44.383Z",
+      "releaseAsset": "比亚迪海狮SEALION-7-4_p6_e29c3c74.jpeg"
+    },
+    {
+      "name": "比亚迪海狮SEALION-7-4_p7_7cc229cb.jpeg",
+      "bytes": 473795,
+      "sha256": "6e7c6efe1d71c69d4111ee446db1c93c7973096989d91475a0363c3546b45318",
+      "feishuToken": "Pr1Bb0IFNoHunPxaLdWcv9PanLd",
+      "relPath": "vehicle_images/比亚迪海狮SEALION-7-4.5s-AWD/比亚迪海狮SEALION-7-4_p7_7cc229cb.jpeg",
+      "syncedAt": "2026-12-14T17:44:46.636Z",
+      "releaseAsset": "比亚迪海狮SEALION-7-4_p7_7cc229cb.jpeg"
+    },
+    {
+      "name": "比亚迪海狮SEALION-7-4_p8_8b51b2f2.jpeg",
+      "bytes": 698101,
+      "sha256": "32a1a6720547d05e07368dab473e06944d47279f83a8f75fca622b925414668f",
+      "feishuToken": "BWMnbSJxJobe0uxGwb0cZvExnub",
+      "relPath": "vehicle_images/比亚迪海狮SEALION-7-4.5s-AWD/比亚迪海狮SEALION-7-4_p8_8b51b2f2.jpeg",
+      "syncedAt": "2026-12-14T17:44:48.831Z",
+      "releaseAsset": "比亚迪海狮SEALION-7-4_p8_8b51b2f2.jpeg"
+    },
+    {
+      "name": "比亚迪海狮SEALION-7-4_p9_d684721b.jpeg",
+      "bytes": 631577,
+      "sha256": "71ebfe9dc9be311e3abaeb80fb1a47949d33cdc9b5109ef7dfb4a238a36461db",
+      "feishuToken": "GS3pb57VNogxnAx0IeCcGnHknQf",
+      "relPath": "vehicle_images/比亚迪海狮SEALION-7-4.5s-AWD/比亚迪海狮SEALION-7-4_p9_d684721b.jpeg",
+      "syncedAt": "2026-12-14T17:44:51.531Z",
+      "releaseAsset": "比亚迪海狮SEALION-7-4_p9_d684721b.jpeg"
     },
     {
       "name": "比亚迪鲨鱼皮卡（SHARK）_p1_4d3599e1.jpg",
