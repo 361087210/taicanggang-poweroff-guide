@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-07T12:42:05.028Z",
+ "generatedAt": "2026-12-14T18:33:25.800Z",
  "dir": "../../../../../tmp/videos",
  "videos": {
   "tcgv_0267256ec1.mp4": {
@@ -307,15 +307,6 @@
    "sha256": "c636f451a35ddb265b85a986d54f0a1f4ec98780da9af594ab7e2cf427d4fb2d",
    "size": 8864889,
    "asset": "tcgv_b3d7b8ed9a.mp4"
-  },
-  "tcgv_b5fc668c92.mp4": {
-   "sha256": "06e99eb976e07d36eb2846c3028def92ee0ef88b94d45e841e2fc3d45ce0137d",
-   "size": 6020510
-  },
-  "通用断电视频.mp4": {
-   "sha256": "06e99eb976e07d36eb2846c3028def92ee0ef88b94d45e841e2fc3d45ce0137d",
-   "size": 6020510,
-   "asset": "tcgv_b5fc668c92.mp4"
   },
   "tcgv_ba44523dad.mp4": {
    "sha256": "4a5725d8ee33f880f56fbbfd6cc360e3ebaf3a75ff84ced116038ea2bd7578bd",

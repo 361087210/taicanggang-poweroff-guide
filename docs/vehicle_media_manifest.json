@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-14T07:11:22.946Z",
+  "generatedAt": "2026-12-14T18:33:26.120Z",
   "qiniu": {
     "bucket": "tcg-media",
     "cdnBase": "",
@@ -2857,43 +2857,43 @@
         },
         {
           "fileName": "比亚迪海狮SEALION-7-4_p4_5d99e523.jpeg",
-          "sha256": "",
-          "size": 0,
+          "sha256": "9e99c814409efd654e7d0ee330d0638ad3e6ed101443e5fb4890f70c527483df",
+          "size": 618229,
           "mime": "image/jpeg",
           "qiniuKey": ""
         },
         {
           "fileName": "比亚迪海狮SEALION-7-4_p5_f192ea7a.jpeg",
-          "sha256": "",
-          "size": 0,
+          "sha256": "9535cc61ba307201544b6518323260b4dafe763c32fb44f782c6971c7c462897",
+          "size": 414879,
           "mime": "image/jpeg",
           "qiniuKey": ""
         },
         {
           "fileName": "比亚迪海狮SEALION-7-4_p6_e29c3c74.jpeg",
-          "sha256": "",
-          "size": 0,
+          "sha256": "4e6c27b1a25fbf37ac639ebe8710f1b6d2c2ad32ff0938b5e91fbc18c21fda2e",
+          "size": 671680,
           "mime": "image/jpeg",
           "qiniuKey": ""
         },
         {
           "fileName": "比亚迪海狮SEALION-7-4_p7_7cc229cb.jpeg",
-          "sha256": "",
-          "size": 0,
+          "sha256": "6e7c6efe1d71c69d4111ee446db1c93c7973096989d91475a0363c3546b45318",
+          "size": 473795,
           "mime": "image/jpeg",
           "qiniuKey": ""
         },
         {
           "fileName": "比亚迪海狮SEALION-7-4_p8_8b51b2f2.jpeg",
-          "sha256": "",
-          "size": 0,
+          "sha256": "32a1a6720547d05e07368dab473e06944d47279f83a8f75fca622b925414668f",
+          "size": 698101,
           "mime": "image/jpeg",
           "qiniuKey": ""
         },
         {
           "fileName": "比亚迪海狮SEALION-7-4_p9_d684721b.jpeg",
-          "sha256": "",
-          "size": 0,
+          "sha256": "71ebfe9dc9be311e3abaeb80fb1a47949d33cdc9b5109ef7dfb4a238a36461db",
+          "size": 631577,
           "mime": "image/jpeg",
           "qiniuKey": ""
         }
@@ -4361,12 +4361,54 @@
       "vehicleIds": [
         81
       ]
+    },
+    "9e99c814409efd654e7d0ee330d0638ad3e6ed101443e5fb4890f70c527483df": {
+      "qiniuKey": "",
+      "releaseAsset": "",
+      "vehicleIds": [
+        96
+      ]
+    },
+    "9535cc61ba307201544b6518323260b4dafe763c32fb44f782c6971c7c462897": {
+      "qiniuKey": "",
+      "releaseAsset": "",
+      "vehicleIds": [
+        96
+      ]
+    },
+    "4e6c27b1a25fbf37ac639ebe8710f1b6d2c2ad32ff0938b5e91fbc18c21fda2e": {
+      "qiniuKey": "",
+      "releaseAsset": "",
+      "vehicleIds": [
+        96
+      ]
+    },
+    "6e7c6efe1d71c69d4111ee446db1c93c7973096989d91475a0363c3546b45318": {
+      "qiniuKey": "",
+      "releaseAsset": "",
+      "vehicleIds": [
+        96
+      ]
+    },
+    "32a1a6720547d05e07368dab473e06944d47279f83a8f75fca622b925414668f": {
+      "qiniuKey": "",
+      "releaseAsset": "",
+      "vehicleIds": [
+        96
+      ]
+    },
+    "71ebfe9dc9be311e3abaeb80fb1a47949d33cdc9b5109ef7dfb4a238a36461db": {
+      "qiniuKey": "",
+      "releaseAsset": "",
+      "vehicleIds": [
+        96
+      ]
     }
   },
   "stats": {
     "vehicleCount": 100,
     "photoCount": 272,
     "videoCount": 49,
-    "totalBytes": 15322055
+    "totalBytes": 18830316
   }
 }
