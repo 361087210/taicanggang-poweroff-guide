@@ -1,16 +1,35 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-14T03:50:46Z",
+  "generatedAt": "2026-12-14T04:32:48Z",
   "repo": "361087210/taicanggang-poweroff-guide",
   "latest": "10.29.4-test",
   "counts": {
-    "total": 105,
+    "total": 106,
     "complete": 74,
-    "partial": 25,
+    "partial": 26,
     "missing": 0,
     "unreleased": 6
   },
   "releases": [
+    {
+      "version": "10.29.5-test",
+      "tag": "v10.29.5-test",
+      "status": "partial",
+      "publishedAt": "2026-12-14T04:32:33Z",
+      "releaseUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/tag/v10.29.5-test",
+      "apk": {
+        "name": "tcg_poweroff_v10.29.5.apk",
+        "url": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.29.5-test/tcg_poweroff_v10.29.5.apk",
+        "size": 16756726
+      },
+      "apkSha256": {
+        "name": "tcg_poweroff_v10.29.5.apk.sha256",
+        "url": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.29.5-test/tcg_poweroff_v10.29.5.apk.sha256",
+        "size": 92
+      },
+      "ipa": null,
+      "rollbackable": true
+    },
     {
       "version": "10.29.4-test",
       "tag": "v10.29.4-test",
