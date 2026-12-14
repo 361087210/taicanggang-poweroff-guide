@@ -1,4 +1,4 @@
-// 飞书云端同步于 2026-12-13T17:28:36.170Z
+// 飞书云端同步于 2026-12-14T05:32:33.509Z
 window.VEHICLES = [
   {
     "id": 1,
@@ -337,16 +337,11 @@ window.VEHICLES = [
       "2.确认断电无误后放置于车内中控台。"
     ],
     "remarks": "放干燥剂",
-    "photos": 1,
-    "photoPaths": [
-      "vehicle_images/比亚迪鲨鱼皮卡（SHARK）/比亚迪鲨鱼皮卡（SHARK）_p1_4d3599e1.jpg"
-    ],
-    "photoSections": [
-      "exterior"
-    ],
-    "photoLabels": [
-      ""
-    ],
+    "photos": 0,
+    "photoPaths": [],
+    "photoSections": [],
+    "photoLabels": [],
+    "keyPhotoRemark": "",
     "videos": 0,
     "videoPaths": []
   },
