@@ -449,6 +449,62 @@ function mkCOS(behaviour) {
     assert.ok(up[0].key.startsWith('vehicle_images/_未归类/'), up[0].key);
   });
 
+  /* V10.29.5 回归: 测试连接忽略输入框当前值, 只读 localStorage ——
+   * 用户填了 URL/令牌但未成功落盘(未点保存/校验拦截/存储写失败)时,
+   * 点「测试连接」报"未配置 COS_STS_ENDPOINT", 与输入内容矛盾。 */
+  function loadSyncForTestSts(opts) {
+    opts = opts || {};
+    const ovr = { url: '', token: '' };
+    const s = loadSync({
+      cfg: { COS_STS_ENDPOINT: '' },
+      TCG_COS: {
+        setStsOverride: (o) => { ovr.url = o.url; ovr.token = o.token; },
+        getStsConfig: () => ({ url: ovr.url, hasToken: !!ovr.token, mode: ovr.token ? 'tcg' : 'linkkey' }),
+        /* 与 14-cos-transport.getCredentials 同判定: override.url 与 CFG.COS_STS_ENDPOINT 皆空即拒绝 */
+        testConnection: () => ovr.url
+          ? Promise.resolve({ ok: true, bucket: 'b', region: 'r' })
+          : Promise.reject(new Error('[TCG_COS] 未配置 COS_STS_ENDPOINT')),
+      },
+    });
+    if (opts.setItemThrows) s.win.localStorage.setItem = () => { throw new Error('QuotaExceeded'); };
+    return s;
+  }
+  await t('测试连接: 仅填输入框未点保存 → 应使用输入框值并成功', async () => {
+    const s = loadSyncForTestSts();
+    s.doc._reg('cos-sts-url').value = 'https://fn.example/sts';
+    s.doc._reg('cos-sts-token').value = 'T'.repeat(40);
+    s.sync.testSts();
+    await new Promise(r => setTimeout(r, 10));
+    assert.ok(s.ctx._toasts.some((m) => /连接成功/.test(m)), '实际 toasts: ' + JSON.stringify(s.ctx._toasts));
+    assert.ok(!s.ctx._toasts.some((m) => /未配置 COS_STS_ENDPOINT/.test(m)));
+    assert.strictEqual(s.win.localStorage.getItem('tcg_cos_sts_url'), 'https://fn.example/sts');
+  });
+  await t('测试连接: 输入框 URL 非法 → 报校验原因, 不再误报未配置', async () => {
+    const s = loadSyncForTestSts();
+    s.doc._reg('cos-sts-url').value = 'http://fn.example/sts';
+    s.sync.testSts();
+    await new Promise(r => setTimeout(r, 10));
+    assert.ok(s.ctx._toasts.some((m) => /https/.test(m)), JSON.stringify(s.ctx._toasts));
+    assert.ok(!s.ctx._toasts.some((m) => /连接失败/.test(m)));
+  });
+  await t('保存: 本机存储写失败 → 如实提示失败, 不得提示已保存', () => {
+    const s = loadSyncForTestSts({ setItemThrows: true });
+    s.doc._reg('cos-sts-url').value = 'https://fn.example/sts';
+    s.doc._reg('cos-sts-token').value = 'T'.repeat(40);
+    s.sync.saveSts();
+    assert.ok(s.ctx._toasts.some((m) => /保存失败/.test(m)), JSON.stringify(s.ctx._toasts));
+    assert.ok(!s.ctx._toasts.some((m) => /已保存/.test(m)));
+  });
+  await t('上传入口: override 已配置但内置端点为空 → 不再误拦', () => {
+    const s = loadSyncForTestSts();
+    s.doc._reg('cos-sts-url').value = 'https://fn.example/sts';
+    s.doc._reg('cos-sts-token').value = 'T'.repeat(40);
+    s.sync.saveSts();
+    s.sync.open();
+    assert.ok(!s.ctx._toasts.some((m) => /尚未配置/.test(m)), JSON.stringify(s.ctx._toasts));
+    assert.ok(s.doc.getElementById('cos-sync-modal'), '应正常打开上传弹窗');
+  });
+
   console.log('\n==============================================================');
   console.log(`V10.29.1 COS 运行时测试汇总: ${pass} passed, ${fail} failed`);
   console.log('==============================================================');

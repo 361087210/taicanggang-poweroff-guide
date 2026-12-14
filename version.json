@@ -1,10 +1,14 @@
 {
-  "version": "10.29.4",
-  "versionCode": 102904,
+  "version": "10.29.5",
+  "versionCode": 102905,
   "stage": "测试版",
   "apkSize": "16.8MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.29.4/tcg_poweroff_v10.29.4.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.29.5/tcg_poweroff_v10.29.5.apk",
   "releaseNotes": [
+    "V10.29.5 测试版。一句话总结: 修复数据同步页「测试连接」误报未配置 COS_STS_ENDPOINT —— 输入框有值时先校验+落本机再测, 上传入口端点真源统一走 getStsConfig()",
+    "修复(同步): testSts 旧版只读 localStorage 忽略输入框, 未点保存/保存被拦截时误报未配置; saveSts 写本机存储失败时如实提示保存失败",
+    "修复(同步): open() 上传入口不再只看内置 COS_STS_ENDPOINT, 本机 override 已配置时正常放行",
+    "测试: cos-runtime 44/44(新增 4 项回归); 版本展示沿用 10.29.4 的「测试版」后缀机制",
     "V10.29.4 测试版。一句话总结: 功能与 V10.29.3 等价的测试构建, 应用内版本展示统一带「测试版」后缀, 便于测试期辨识来源",
     "版本(测试): 关于页 / 我的 / 数据同步页的版本展示改为 appVersionLabel(), 输出 10.29.4 测试版; 三段数字版本仍独立用于缓存名、versionCode 与发版门禁",
     "发布(策略): 仅推送 release/v10.29.4-test 分支与 tag v10.29.4-test, 不合并 main; 是否进入主线由项目负责人决定",

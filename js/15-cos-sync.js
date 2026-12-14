@@ -41,7 +41,10 @@
     if(!window.TCG_COS){ _toast('COS 门面未加载（需引入 14-cos-transport.js）'); return; }
     if(!_canEdit()){ _toast('仅组长可上传资源'); return; }
     if(!_enabled()){ _toast('COS 写入未启用（COS_PRIMARY_ENABLED=false，验证通过后再开）'); return; }
-    if(!_cfg().COS_STS_ENDPOINT || /your-apigw/.test(_cfg().COS_STS_ENDPOINT)){
+    /* V10.29.5: 端点真源统一走 getStsConfig()(含本机 override 回落内置配置)。
+     * 旧版只看内置 COS_STS_ENDPOINT, 组长在本机配好 STS 后仍被误拦。 */
+    var stsCfg=(typeof window.TCG_COS.getStsConfig==='function')?window.TCG_COS.getStsConfig():{url:_cfg().COS_STS_ENDPOINT};
+    if(!stsCfg.url || /your-apigw/.test(stsCfg.url)){
       _toast('尚未配置 COS_STS_ENDPOINT，请先部署 STS 服务'); return;
     }
     var el = document.getElementById('cos-sync-modal');
@@ -155,21 +158,33 @@
     el.style.color='#16a34a';
   }
   function saveSts(){
-    if(!_canEdit()){ _toast('仅组长可配置'); return; }
+    if(!_canEdit()){ _toast('仅组长可配置'); return false; }
     var els=_stsEls();
     var url=(els.url&&els.url.value||'').trim();
     var token=(els.token&&els.token.value||'').trim();
-    if(!/^https:\/\//.test(url)){ _toast('URL 需为 https:// 开头'); return; }
-    if(token && token.length<32){ _toast('令牌长度不足（应≥32位）'); return; }
+    if(!/^https:\/\//.test(url)){ _toast('URL 需为 https:// 开头'); return false; }
+    if(token && token.length<32){ _toast('令牌长度不足（应≥32位）'); return false; }
     try{
       localStorage.setItem(STS_URL_KEY,url);
       if(token) localStorage.setItem(STS_TOKEN_KEY,token);
-    }catch(e){ /* 隐私模式等写失败不阻断 */ }
+    }catch(e){
+      /* V10.29.5: 写失败(隐私模式/配额)必须如实反馈。旧版静默吞掉后仍提示"已保存",
+       * 随后测试连接因读不到 URL 报"未配置 COS_STS_ENDPOINT", 误导排查方向。 */
+      _toast('保存失败：本机存储不可用，请检查浏览器隐私模式/存储权限');
+      return false;
+    }
     _applyStsOverride();
     _stsStatus();
     _toast('已保存（仅本机）');
+    return true;
   }
   function testSts(){
+    /* V10.29.5: 输入框有内容时先校验并落本机再测。旧版只读 localStorage,
+     * "填了没点保存/保存被拦截"都会被误报为"未配置 COS_STS_ENDPOINT"。 */
+    var els=_stsEls();
+    var url=(els.url&&els.url.value||'').trim();
+    var token=(els.token&&els.token.value||'').trim();
+    if(url||token){ if(!saveSts()) return; }
     _applyStsOverride();
     if(!window.TCG_COS || typeof window.TCG_COS.testConnection!=='function'){ _toast('COS 门面未加载'); return; }
     _toast('正在测试连接…');

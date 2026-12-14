@@ -8,6 +8,17 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.29.5',
+    date: '2026-12-14',
+    highlight: '测试版: 修复 STS 测试连接误报「未配置 COS_STS_ENDPOINT」',
+    features: [
+      '修复(同步): 测试连接优先使用输入框当前值(先校验+落本机再测), 不再只读 localStorage 导致误报未配置',
+      '修复(同步): 上传入口端点真源统一走 getStsConfig()(含本机 override), 本机已配置时不再被内置空值误拦',
+      '修复(反馈): 本机存储写失败时如实提示保存失败, 不再静默吞掉后仍提示已保存',
+      '测试: cos-runtime 新增 4 项回归(未保存直接测试/非法URL/存储写失败/上传入口误拦)'
+    ]
+  },
+  {
     version: 'V10.29.4',
     date: '2026-12-14',
     highlight: '测试版: 为 V10.29.3 的 STS 修复、媒体清理与视觉刷新补发可辨识的测试构建',
@@ -946,7 +957,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${appVersionLabel(APP_VERSION || '10.29.4')}</div>
+        <div class="text-xs text-white/60 mt-1">V${appVersionLabel(APP_VERSION || '10.29.5')}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 
