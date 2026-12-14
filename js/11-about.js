@@ -8,6 +8,18 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.29.7',
+    date: '2026-12-14',
+    highlight: '测试版: 资源库上传改为「先 COS 再飞书」双写, 视频对象键按契约换算',
+    features: [
+      '双写(资源库): 照片/视频都先传 COS 主源, 成功后再写飞书镜像; 播放预览优先 COS 公有读直链, 未配 STS 的设备仍从飞书读取',
+      '修复: 视频 COS 键换算为 media-library/baseline/<文件名>, 与删除队列映射和播放读链一致, 不产生删不掉的孤儿对象',
+      '修复: 原地替换/彻底删除统一按 _cosKeyOf 换算对象键, 视频替换不再「提示成功但画面没变」',
+      '提示: 上传结果区分「COS 未成功 N 项(已存飞书)」与「飞书镜像失败 N 项(COS 已存)」, 一眼看出哪条链路降级',
+      '测试: 资源库接线 38 → 45 项(双写顺序/键换算/单边失败仍登记)'
+    ]
+  },
+  {
     version: 'V10.29.6',
     date: '2026-12-14',
     highlight: '测试版: 逐条核验媒体上云传输路径, 修复键契约/可用性判定/核对口径/缓存自愈',
@@ -970,7 +982,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${appVersionLabel(APP_VERSION || '10.29.6')}</div>
+        <div class="text-xs text-white/60 mt-1">V${appVersionLabel(APP_VERSION || '10.29.7')}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 

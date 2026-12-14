@@ -13,13 +13,15 @@ function _mediaViewPaths(v,kind){
   return (v&&Array.isArray(v[k]))?v[k].slice():[];
 }
 /* V10.29.2: COS 托管资产(登记表 source=upload-cos/cos-upload)主源走公有读直链;
- * 非托管资产(基线/飞书)返回原路径, 行为不变。失败仍由 imgLoadError 回退链兜底。 */
+ * 非托管资产(基线/飞书)返回原路径, 行为不变。失败仍由 imgLoadError 回退链兜底。
+ * V10.29.7: 改走 MediaLibrary._assetUrl —— 视频的 COS 对象在 media-library/baseline/,
+ * 与登记路径不同, 直接拼 path 会 404(表现为"传上去了但看不到")。 */
 function mediaPhotoSrc(p){
   try{
     if(p && typeof MediaLibrary!=='undefined' && MediaLibrary._cosManaged && MediaLibrary._cosManaged(p) &&
-       typeof mediaCosPhotoUrl==='function'){
-      const u=mediaCosPhotoUrl(p);
-      if(u)return u;
+       typeof MediaLibrary._assetUrl==='function'){
+      const u=MediaLibrary._assetUrl(p);
+      if(u && u!==p)return u;
     }
   }catch(e){}
   return p;

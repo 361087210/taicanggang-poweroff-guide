@@ -481,10 +481,18 @@ async function openVideoPlayer(videoIndex){
 
   // V10.29.2: 源⓪ — COS 托管视频(资源库直传, 非 Release 资产)优先公有读直链;
   // 失败回原源链 playFromNetwork。COS 直传视频在本地/Release/jsDelivr 均无对应文件。
+  // V10.29.7: 直链统一由 MediaLibrary._assetUrl 产出 —— 视频对象键是
+  // media-library/baseline/<名>, 与登记路径 vehicle_videos/... 不同, 直接拼接会 404。
   const playSourceChain=()=>{
-    if(_isCosManagedPath(videoPaths[videoIndex]) && typeof mediaCosPhotoUrl==='function'){
-      const cosUrl=mediaCosPhotoUrl(videoPaths[videoIndex]);
-      if(cosUrl){
+    const rawPath=videoPaths[videoIndex];
+    if(_isCosManagedPath(rawPath)){
+      let cosUrl='';
+      try{
+        cosUrl=(typeof MediaLibrary!=='undefined' && typeof MediaLibrary._assetUrl==='function')
+          ? MediaLibrary._assetUrl(rawPath)
+          : (typeof mediaCosPhotoUrl==='function' ? mediaCosPhotoUrl(rawPath) : '');
+      }catch(e){ cosUrl=''; }
+      if(cosUrl && cosUrl!==rawPath){
         tryPlaySource(video,cosUrl,()=>{
           if(session!==_videoSession)return;
           playFromNetwork();

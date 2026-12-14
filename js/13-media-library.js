@@ -578,10 +578,24 @@ function _cosManaged(path){
   return !!(r && (r.source === 'upload-cos' || r.source === 'cos-upload'));
 }
 
+/**
+ * 登记路径 → COS 对象键。
+ * 照片与路径同构(vehicle_images/<目录>/<文件>), 视频**不同**: COS 视频键契约是
+ * media-library/baseline/<文件名>(见 14-cos-transport.buildKey; 删除队列对
+ * vehicle_videos/* 也只映射 baseline/<名>)。资源库双写按此换算, 才能保证
+ * 「播得动、删得掉」: 读取用同一换算拼直链, 删除用同一换算删对象。
+ */
+function _cosKeyOf(path){
+  const p = String(path || '');
+  if(!p) return '';
+  if(/^vehicle_videos\//i.test(p)) return 'media-library/baseline/' + p.split('/').pop();
+  return p;
+}
+
 function _assetUrl(path){
   try {
     if(_cosManaged(path) && window.TCG_COS && typeof window.TCG_COS.publicUrl === 'function'){
-      const u = window.TCG_COS.publicUrl(path);
+      const u = window.TCG_COS.publicUrl(_cosKeyOf(path));
       if(u) return u;
     }
   } catch(e){}
@@ -659,10 +673,10 @@ async function checkCloud(){
         }
       }
     }
-    /* V10.29.6: COS 直传资产(登记表 source=upload-cos)不在飞书云盘, 只按飞书对账
-     * 必然被判"云端无"→ 台账显示「云端✗」, 组长会误判成"媒体上云失败"。
-     * 把登记表里的 COS 托管行并入 byPath 与计数: 这类行没有飞书 file_token,
-     * 删除走 COS 直删 + 后台队列, 不依赖句柄。 */
+    /* V10.29.6: COS 托管资产若只存在于 COS(飞书镜像失败/历史直传行), 只按飞书
+     * 对账必然被判"云端无"→ 台账显示「云端✗」, 组长会误判成"媒体上云失败"。
+     * 把登记表里的 COS 托管行并入 byPath 与计数: 这类行可能没有飞书 file_token,
+     * 删除走 COS 直删 + 后台队列, 不依赖句柄。V10.29.7 起默认双写, 此分支仅兜底。 */
     const cosRows = registryRows();
     Object.keys(cosRows).forEach(function(p){
       if(byPath[p] || _regDead(p) || !_cosManaged(p)) return;
@@ -801,7 +815,7 @@ async function onUploadFiles(fileList){
   if(!files.length) return;
   if(!_data) _data = { assets: [], orphans: [] };
   _toast('正在上传 ' + files.length + ' 个文件…');
-  let ok = 0, fail = 0, skip = 0, cosFallback = 0;
+  let ok = 0, fail = 0, skip = 0, cosMiss = 0, mirrorFail = 0;
   const failReasons = [];   // 逐文件失败原因: 失败时必须告诉用户卡在哪条链
   try{
     const token = await window.FeishuAPI.getTenantToken();
@@ -832,42 +846,51 @@ async function onUploadFiles(fileList){
         const rel = (MP && typeof MP.photoRelPath === 'function')
           ? (isVideo ? MP.videoRelPath(folderName, fileName) : MP.photoRelPath(folderName, fileName))
           : topName + '/' + folderName + '/' + fileName;
-        /* V10.29.2: COS 主源可用时优先直传 COS; 失败/未配置自动回退飞书通道。
-         * V10.29.6: 只有照片走 COS 直传。COS 对象键契约(见 14-cos-transport.buildKey)
-         *   照片 → vehicle_images/<车型目录>/<文件名>
-         *   视频 → media-library/baseline/<tcgv_hash>.mp4
-         * 而资源库入库路径是飞书三段式 vehicle_videos/<车型目录>/<文件名>。
-         * 若按该路径写入 COS: ① sts-service 策略不放行 vehicle_videos 前缀(403);
-         * ② 删除队列对 vehicle_videos/* 只映射 media-library/baseline/<名>,
-         *   写进去的对象任何脚本都删不掉, 会变成永久孤儿。故视频一律走飞书。 */
-        let useCos = false, fileToken = '';
-        if(!isVideo && _cosReady() && window.TCG_COS && typeof window.TCG_COS.upload === 'function'){
+        /* V10.29.7: 双写 —— 先 COS 主源, 再飞书镜像(照片/视频一致)。
+         * 为什么两处都写: COS 给公有读直链(预览/播放快), 飞书是历史读取链与
+         *   未配 STS 设备/旧版 APK 的唯一来源; 任一通道全丢都会让「媒体看不见」。
+         * COS 键走 _cosKeyOf 换算(视频 → media-library/baseline/<名>), 与
+         *   buildKey / 删除队列 / 播放映射保持同一契约, 避免孤儿对象。 */
+        const cosKey = _cosKeyOf(rel);
+        let useCos = false, cosWhy = '';
+        if(_cosReady() && window.TCG_COS && typeof window.TCG_COS.upload === 'function'){
           try{
-            await window.TCG_COS.upload({ key: rel, blob: file, mime: file.type || 'application/octet-stream' });
+            await window.TCG_COS.upload({ key: cosKey, blob: file, mime: file.type || 'application/octet-stream' });
             useCos = true;
           }catch(cosErr){
-            cosFallback++;
-            const why = (cosErr && cosErr.message) || String(cosErr);
-            console.warn('[资源库] COS 上传失败, 回退飞书', file.name, why);
-            /* 回退不是静默: 记一条同步日志, 否则云端出现"照片在飞书不在 COS"无从追溯 */
+            cosMiss++;
+            cosWhy = (cosErr && cosErr.message) || String(cosErr);
+            console.warn('[资源库] COS 上传失败, 继续写飞书', file.name, cosWhy);
             if(typeof addSyncLog === 'function'){
-              addSyncLog('COS 直传失败已回退飞书 · ' + (file.name || '') + ' · ' + why, 'gray');
+              addSyncLog('COS 上传失败(已改存飞书) · ' + (file.name || '') + ' · ' + cosWhy, 'gray');
             }
           }
         }
-        if(!useCos){
+        /* 飞书镜像: COS 成功也照样写(历史读取链依赖飞书); 两边都失败才算失败 */
+        let fileToken = '', feishuOk = false, feishuWhy = '';
+        try{
           const res = await httpUploadFileSmart({ token: token, fileName: fileName, folderToken: dirToken, blob: file });
           if(!res || res.code !== 0) throw new Error((res && res.msg) || '飞书拒绝上传');
           fileToken = (res && res.data && res.data.file_token) || '';
+          feishuOk = true;
+        }catch(feishuErr){
+          feishuWhy = (feishuErr && feishuErr.message) || String(feishuErr);
+          if(!useCos) throw new Error(feishuWhy);
+          mirrorFail++;
+          console.warn('[资源库] 飞书镜像失败(已存COS)', file.name, feishuWhy);
+          if(typeof addSyncLog === 'function'){
+            addSyncLog('飞书镜像失败(COS 已存) · ' + (file.name || '') + ' · ' + feishuWhy, 'gray');
+          }
         }
         /* 单一真源: 只登记到媒体登记表, 不写回车型 photoPaths/videoPaths。
          * 序号按合并视图计算, 保证文件名不重复; 车型 payload 全程不动。 */
         if(!registryAdd({ path: rel, kind: isVideo ? 'video' : 'photo', vehicleId: v.id, display: v.display, source: useCos ? 'upload-cos' : 'upload' })){
-          /* P1 失败回滚: 本地登记失败 → 删掉刚上传的云端文件, 避免孤儿 */
+          /* P1 失败回滚: 本地登记失败 → 双写两边都撤回, 避免孤儿对象/文件 */
           try{
             if(useCos && window.TCG_COS && typeof window.TCG_COS.remove === 'function'){
-              await window.TCG_COS.remove(rel);
-            }else if(fileToken && window.FeishuAPI && typeof window.FeishuAPI.driveDeleteFile === 'function'){
+              await window.TCG_COS.remove(cosKey);
+            }
+            if(feishuOk && fileToken && window.FeishuAPI && typeof window.FeishuAPI.driveDeleteFile === 'function'){
               await window.FeishuAPI.driveDeleteFile(fileToken);
             }
           }catch(e2){ console.warn('[资源库] 回滚删除失败', e2); }
@@ -906,8 +929,9 @@ async function onUploadFiles(fileList){
   const failHint = failReasons.length ? ('：' + failReasons[0]) : '';
   _toast(ok
     ? ('上传完成 ' + ok + ' 个' + (skip ? ('，跳过重复 ' + skip + ' 个') : '') +
-       (fail ? ('，失败 ' + fail + ' 个' + failHint) : '') +
-       (cosFallback ? ('，COS 不可用 ' + cosFallback + ' 项已改存飞书') : ''))
+       (cosMiss ? ('，COS 未成功 ' + cosMiss + ' 项(已存飞书)') : '') +
+       (mirrorFail ? ('，飞书镜像失败 ' + mirrorFail + ' 项(COS 已存)') : '') +
+       (fail ? ('，失败 ' + fail + ' 个' + failHint) : ''))
     : (skip ? ('这 ' + skip + ' 个文件之前已上传过，已跳过') : ('上传失败' + failHint)));
   if(fail && typeof addSyncLog === 'function'){
     addSyncLog('资源库上传失败 ' + fail + ' 项' + failHint, 'red');
@@ -1047,7 +1071,8 @@ function runHardDelete(path, kind){
   _scheduleDeleteQueueSync();
   /* V10.29.2: COS 托管资产 → 尽力而为立即删对象; 失败不影响流程(队列兜底) */
   if(_cosManaged(path) && window.TCG_COS && typeof window.TCG_COS.remove === 'function'){
-    window.TCG_COS.remove(path).catch(function(e){
+    /* V10.29.7: 按 _cosKeyOf 换算(视频对象在 media-library/baseline/) */
+    window.TCG_COS.remove(_cosKeyOf(path)).catch(function(e){
       console.warn('[资源库] COS 对象即时删除失败, 已留给后台队列', e && e.message);
     });
   }
@@ -1081,7 +1106,7 @@ function purgeFromTrash(path){
   const doPurge = async function(){
     try{
       if(cosManaged && window.TCG_COS && typeof window.TCG_COS.remove === 'function'){
-        await window.TCG_COS.remove(path);
+        await window.TCG_COS.remove(_cosKeyOf(path));
       }else{
         await window.FeishuAPI.driveDeleteFile(cf.token);
       }
@@ -2087,16 +2112,19 @@ async function onReplaceFile(path, file){
   if(!_cosManaged(path)){ _toast('仅 COS 直传资产支持替换'); return; }
   _toast('正在替换 ' + (file && file.name || '') + ' …');
   let backupKey = '';
+  /* V10.29.7: 一律按 COS 对象键换算(视频在 media-library/baseline/), 否则会
+   * 备份/覆盖到不存在的 vehicle_videos/ 键上, 表现为"替换成功但画面没变"。 */
+  const cosKey = _cosKeyOf(path);
   try{
     /* 1. 备份旧对象: 公有读拉回原字节, 传到 history 前缀 (STS policy 放行 media-library/) */
     const oldUrl = _assetUrl(path);
     const oldRes = await fetch(oldUrl);
     if(!oldRes.ok) throw new Error('旧文件读取失败 HTTP ' + oldRes.status);
     const oldBlob = await oldRes.blob();
-    backupKey = 'media-library/history/' + String(path).split('/').slice(1).join('/') + '.' + Date.now() + '.bak';
+    backupKey = 'media-library/history/' + String(cosKey).split('/').slice(1).join('/') + '.' + Date.now() + '.bak';
     await window.TCG_COS.upload({ key: backupKey, blob: oldBlob, mime: oldBlob.type || 'application/octet-stream' });
     /* 2. 覆盖上传新文件(同名同键, 对象被新内容替换) */
-    await window.TCG_COS.upload({ key: path, blob: file, mime: file.type || 'application/octet-stream' });
+    await window.TCG_COS.upload({ key: cosKey, blob: file, mime: file.type || 'application/octet-stream' });
     _toast('替换成功，旧版本已备份到 history');
   }catch(err){
     console.warn('[资源库] 替换失败', err);
@@ -2105,7 +2133,7 @@ async function onReplaceFile(path, file){
       try{
         const bakRes = await fetch(_cosPublicUrlOf(backupKey));
         if(bakRes.ok){
-          await window.TCG_COS.upload({ key: path, blob: await bakRes.blob(), mime: bakRes.headers && bakRes.headers.get('content-type') || 'application/octet-stream' });
+          await window.TCG_COS.upload({ key: cosKey, blob: await bakRes.blob(), mime: bakRes.headers && bakRes.headers.get('content-type') || 'application/octet-stream' });
         }
       }catch(e2){ console.warn('[资源库] 还原失败', e2); }
     }
@@ -2194,6 +2222,7 @@ window.MediaLibrary = {
   /* V10.29.2 COS 主源: 写链与展示助手 + 原地替换 */
   _cosReady: _cosReady,
   _cosManaged: _cosManaged,
+  _cosKeyOf: _cosKeyOf,
   _assetUrl: _assetUrl,
   replaceFlow: replaceFlow,
   onReplaceFile: onReplaceFile

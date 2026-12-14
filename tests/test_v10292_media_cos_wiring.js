@@ -76,11 +76,13 @@ function load13(seed) {
 
   const toasts = [];
   const driveCalls = [];
+  const events = [];      // 上传顺序审计: 'cos' / 'feishu'
   const cosCalls = { upload: [], remove: [] };
   const cos = {
     getCredentials: () => Promise.resolve({ credentials: { tmpSecretId: 't', tmpSecretKey: 'k', securityToken: 's' } }),
     upload: (opts) => {
       cosCalls.upload.push(opts);
+      events.push('cos');
       /* uploadRejectAt=N: 第 N 次 upload 调用拒绝(模拟"备份成功→覆盖失败→还原成功") */
       if (seed.uploadRejectAt && cosCalls.upload.length === seed.uploadRejectAt) {
         return Promise.reject(new Error('覆盖失败'));
@@ -110,6 +112,7 @@ function load13(seed) {
     httpFetch: async () => ({ data: { token: 'created-token' } }),
     httpUploadFileSmart: async () => {
       if (seed.httpReject) throw new Error(seed.httpReject);
+      events.push('feishu');
       httpCalls.push(1); return { code: 0, data: { file_token: 'ftok' } };
     },
     setTimeout: (fn) => 0, clearTimeout: () => {},
@@ -129,7 +132,7 @@ function load13(seed) {
   }
   vm.createContext(sandbox);
   vm.runInContext(SRC_13, sandbox, { filename: FILE_13 });
-  return { ML: sandbox.window.MediaLibrary, cos, cosCalls, store, toasts, driveCalls, httpCalls, els, throwRegWrite: (v) => { throwRegWrite = v; } };
+  return { ML: sandbox.window.MediaLibrary, cos, cosCalls, store, toasts, driveCalls, httpCalls, events, els, throwRegWrite: (v) => { throwRegWrite = v; } };
 }
 
 const COS_PATH = 'vehicle_images/甲车/cos_p1_deadbeef.jpg';
@@ -178,6 +181,12 @@ section('A. 助手 _cosReady/_cosManaged/_assetUrl');
   const hNoUrl = load13({ store: {}, stsConfigured: false,
     getStsConfig: () => ({ url: '', hasToken: false, mode: 'linkkey' }) });
   check('A9 _cosReady 端点为空 → false', hNoUrl.ML._cosReady() === false);
+  /* V10.29.7: 视频 COS 键 ≠ 登记路径, 必须换算到 media-library/baseline/ */
+  check('A10 _cosKeyOf 照片 → 原路径', h.ML._cosKeyOf(COS_PATH) === COS_PATH);
+  check('A11 _cosKeyOf 视频 → media-library/baseline/<名>',
+    h.ML._cosKeyOf('vehicle_videos/甲车/甲车_v1_ab.mp4') === 'media-library/baseline/甲车_v1_ab.mp4');
+  check('A12 _cosKeyOf 基线键幂等',
+    h.ML._cosKeyOf('media-library/baseline/tcgv_ab.mp4') === 'media-library/baseline/tcgv_ab.mp4');
 }
 
 /* B. 硬删除 → 立即删 COS 对象 */
@@ -194,6 +203,16 @@ section('B. 硬删除 → 立即删 COS 对象');
   h2.ML.hardDeleteChosen();
   await new Promise((r) => setTimeout(r, 0));
   check('B3 硬删飞书资产 → 不调 remove', h2.cosCalls.remove.length === 0);
+  /* V10.29.7: 视频对象键在 baseline, 删除必须换算, 否则删不到真实对象 */
+  const V = 'vehicle_videos/甲车/甲车_v1_ab.mp4';
+  const h3 = load13({ store: {
+    tcg_media_registry: JSON.stringify({ version: 1, updatedAt: 1, rows: {
+      [V]: { path: V, kind: 'video', source: 'upload-cos', vehicleId: 1, display: '甲车', at: 1 } } }),
+    tcg_media_trash: JSON.stringify([{ path: V, name: 'v.mp4', kind: 'video', at: 1, purged: false }])
+  } });
+  await h3.ML.purgeFromTrash(V);
+  check('B4 purge 视频 → 删 media-library/baseline/<名>',
+    h3.cosCalls.remove[0] === 'media-library/baseline/甲车_v1_ab.mp4', JSON.stringify(h3.cosCalls.remove));
 }
 
 /* C. 回收站彻底删除 → COS 分支(不需要飞书句柄) */
@@ -254,7 +273,7 @@ function pickVehicle(h) {
     const rows = JSON.parse(h.store.tcg_media_registry || '{}').rows;
     return Object.keys(rows).some((k) => rows[k].source === 'upload-cos' && rows[k].at > 1);
   })());
-  check('E3 直传成功未走飞书 httpUploadFileSmart', h.httpCalls.length === 0);
+  check('E3 双写: COS 成功后仍写飞书镜像', h.httpCalls.length === 1 && h.events.join(',') === 'cos,feishu', h.events.join(','));
 }
 {
   const h = load13({ store: seedStore(), uploadReject: 'cos down', vehFolder: '甲车' });
@@ -284,16 +303,29 @@ function pickVehicle(h) {
   await new Promise((r) => setTimeout(r, 0));
   check('E7 未配置 STS → 不调 upload(等价旧行为)', h.cosCalls.upload.length === 0 && h.httpCalls.length === 1);
 }
-/* V10.29.6: 视频不直传 COS —— 资源库入库路径是 vehicle_videos/<车型>/<文件>,
- * 与 COS 视频键契约(media-library/baseline/<资产>)冲突, 写进去删不掉。 */
+/* V10.29.7: 视频也双写 —— 先 COS(键换算到 media-library/baseline/), 再飞书。
+ * 键不换算会写到 vehicle_videos/ 前缀, 与删除队列映射不一致 → 永久孤儿。 */
 {
   const h = load13({ store: seedStore(), vehFolder: '甲车' });
   pickVehicle(h);
   await h.ML.onUploadFiles([fakeVideo('v.mp4')]);
   await new Promise((r) => setTimeout(r, 0));
-  check('E8 视频即使 STS 已配置也不直传 COS', h.cosCalls.upload.length === 0,
-    JSON.stringify(h.cosCalls.upload.map((c) => c.key)));
-  check('E9 视频走飞书上传', h.httpCalls.length === 1);
+  check('E8 视频先传 COS', h.cosCalls.upload.length === 1 && h.events[0] === 'cos', h.events.join(','));
+  check('E9 视频 COS 键在 media-library/baseline/', /^media-library\/baseline\//.test(h.cosCalls.upload[0].key || ''),
+    h.cosCalls.upload[0] && h.cosCalls.upload[0].key);
+  check('E9b 视频再写飞书镜像', h.httpCalls.length === 1 && h.events.join(',') === 'cos,feishu', h.events.join(','));
+}
+/* COS 成功但飞书镜像失败: 不能整体算失败, 仍要登记(读走 COS)并明示 */
+{
+  const h = load13({ store: seedStore(), vehFolder: '甲车', httpReject: '飞书 500' });
+  pickVehicle(h);
+  await h.ML.onUploadFiles([fakeFile('up.jpg')]);
+  await new Promise((r) => setTimeout(r, 0));
+  const rows = JSON.parse(h.store.tcg_media_registry || '{}').rows;
+  const added = Object.keys(rows).filter((k) => rows[k].at > 1);
+  check('E12 COS 成功+飞书失败 → 仍登记 upload-cos', added.length === 1 && rows[added[0]].source === 'upload-cos',
+    JSON.stringify(added.map((k) => rows[k].source)));
+  check('E13 提示明示飞书镜像失败', h.toasts.some((t) => /镜像失败/.test(t)), JSON.stringify(h.toasts));
 }
 /* 回退可见性: COS 失败但飞书成功时, 提示必须说明"已改存飞书" */
 {
@@ -301,7 +333,7 @@ function pickVehicle(h) {
   pickVehicle(h);
   await h.ML.onUploadFiles([fakeFile('up.jpg')]);
   await new Promise((r) => setTimeout(r, 0));
-  check('E10 COS 失败回退飞书 → 提示已改存飞书', h.toasts.some((t) => /改存飞书/.test(t)), JSON.stringify(h.toasts));
+  check('E10 COS 失败 → 提示已存飞书', h.toasts.some((t) => /已存飞书/.test(t)), JSON.stringify(h.toasts));
 }
 /* 全链路失败: 提示必须带首个原因, 不能只回一句"上传失败" */
 {
