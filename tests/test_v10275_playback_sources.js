@@ -70,7 +70,7 @@ check('抽取到 _playCandidateChain()', !!F_CHAIN);
 
 /* ---------------- 在 vm 里搭一个"足够真"的运行环境 ---------------- */
 
-const ASSETS = { '通用断电视频.mp4': 'tcgv_b5fc668c92.mp4' };
+const ASSETS = { '比亚迪海豚_低配.mp4': 'tcgv_31d9a7e1f6.mp4' };
 const RELEASE_BASE = 'https://github.com/361087210/taicanggang-poweroff-guide/releases/download/media-videos';
 
 function buildCtx(opts) {
@@ -105,13 +105,13 @@ section('A. 未配置 CDN：行为必须与 V10.27.4 完全一致');
 
 {
   const ctx = buildCtx();
-  const cands = ctx.mediaDirectUrls('通用断电视频.mp4');
+  const cands = ctx.mediaDirectUrls('比亚迪海豚_低配.mp4');
   check('A1 只有一个候选源', cands.length === 1, '实际 ' + cands.length);
   check('A2 该源是 github，URL 与旧格式逐字符相同',
-    cands[0].sourceId === 'github' && cands[0].url === RELEASE_BASE + '/tcgv_b5fc668c92.mp4',
+    cands[0].sourceId === 'github' && cands[0].url === RELEASE_BASE + '/tcgv_31d9a7e1f6.mp4',
     cands[0] && cands[0].url);
   check('A3 mediaDirectUrl() 仍返回首选直链（旧调用点不受影响）',
-    vm.runInContext('mediaDirectUrl("通用断电视频.mp4")', ctx) === RELEASE_BASE + '/tcgv_b5fc668c92.mp4');
+    vm.runInContext('mediaDirectUrl("比亚迪海豚_低配.mp4")', ctx) === RELEASE_BASE + '/tcgv_31d9a7e1f6.mp4');
 }
 
 /* ---------------- B. 配置 CDN：主源在前、拼接不产生双斜杠 ---------------- */
@@ -119,10 +119,10 @@ section('B. 配置 MEDIA_CDN_BASE：CDN 主源排在 Release 之前');
 
 {
   const ctx = buildCtx({ config: { MEDIA_CDN_BASE: 'https://cdn.example.com/media/' } });
-  const cands = ctx.mediaDirectUrls('通用断电视频.mp4');
+  const cands = ctx.mediaDirectUrls('比亚迪海豚_低配.mp4');
   check('B1 两个候选源，CDN 在前', cands.length === 2 && cands[0].sourceId === 'cdn', JSON.stringify(cands.map(c => c.sourceId)));
   check('B2 尾部斜杠被归一化（不会拼出 //tcgv_）',
-    cands[0].url === 'https://cdn.example.com/media/tcgv_b5fc668c92.mp4', cands[0].url);
+    cands[0].url === 'https://cdn.example.com/media/tcgv_31d9a7e1f6.mp4', cands[0].url);
   check('B3 CDN 之后仍有 GitHub 备源', cands[1].sourceId === 'github' && /releases\/download\/media-videos/.test(cands[1].url));
 }
 
@@ -135,7 +135,7 @@ section('C. 非法 MEDIA_CDN_BASE 不得启用（避免混合内容与 404 基�
   ['   ', 'C3 空白被拒绝'],
 ].forEach(([val, name]) => {
   const ctx = buildCtx({ config: { MEDIA_CDN_BASE: val } });
-  const cands = ctx.mediaDirectUrls('通用断电视频.mp4');
+  const cands = ctx.mediaDirectUrls('比亚迪海豚_低配.mp4');
   check(name, cands.length === 1 && cands[0].sourceId === 'github', JSON.stringify(cands.map(c => c.sourceId)));
 });
 
@@ -155,7 +155,7 @@ section('E. 健康记忆（30 分钟 TTL，成功即恢复主源）');
 {
   const ctx = buildCtx({ config: { MEDIA_CDN_BASE: 'https://cdn.example.com' } });
   vm.runInContext('MEDIA_SOURCE_HEALTH.markFailed("cdn")', ctx);
-  const sick = ctx.mediaDirectUrls('通用断电视频.mp4');
+  const sick = ctx.mediaDirectUrls('比亚迪海豚_低配.mp4');
   check('E1 坏过的 CDN 被挪到末尾，但不被删除',
     sick.length === 2 && sick[0].sourceId === 'github' && sick[1].sourceId === 'cdn',
     JSON.stringify(sick.map(c => c.sourceId)));
@@ -164,7 +164,7 @@ section('E. 健康记忆（30 分钟 TTL，成功即恢复主源）');
     String(ctx.__store.tcg_media_src_fail_v1));
 
   vm.runInContext('MEDIA_SOURCE_HEALTH.markOk("cdn")', ctx);
-  const healed = ctx.mediaDirectUrls('通用断电视频.mp4');
+  const healed = ctx.mediaDirectUrls('比亚迪海豚_低配.mp4');
   check('E3 成功一次即恢复主源优先（故障恢复不等 TTL）', healed[0].sourceId === 'cdn');
   check('E4 恢复后记录被清掉', !ctx.__store.tcg_media_src_fail_v1.includes('cdn'));
 }
@@ -175,7 +175,7 @@ section('E. 健康记忆（30 分钟 TTL，成功即恢复主源）');
   const ctx = buildCtx({ config: { MEDIA_CDN_BASE: 'https://cdn.example.com' },
     localStorage: { tcg_media_src_fail_v1: old } });
   check('E5 TTL 过期后自动回到主源（不会永久拉黑）',
-    ctx.mediaDirectUrls('通用断电视频.mp4')[0].sourceId === 'cdn');
+    ctx.mediaDirectUrls('比亚迪海豚_低配.mp4')[0].sourceId === 'cdn');
 }
 
 /* ---------------- F. 候选链真的会顺着往下试 ---------------- */
@@ -209,12 +209,12 @@ function runChain(opts) {
   const cands = opts.cands;
   const session = 'session' in opts ? opts.session : 7;
   vm.runInContext('_playCandidateChain', ctx)(
-    { parentElement: { querySelector: () => null } }, cands, 0, () => { allFailed++; }, session, '通用断电视频.mp4');
+    { parentElement: { querySelector: () => null } }, cands, 0, () => { allFailed++; }, session, '比亚迪海豚_低配.mp4');
   return { tried, cached, marked, allFailed };
 }
 
-const CDN = { sourceId: 'cdn', label: '对象存储', url: 'https://cdn.example.com/tcgv_b5fc668c92.mp4' };
-const GH = { sourceId: 'github', label: 'GitHub Release', url: RELEASE_BASE + '/tcgv_b5fc668c92.mp4' };
+const CDN = { sourceId: 'cdn', label: '对象存储', url: 'https://cdn.example.com/tcgv_31d9a7e1f6.mp4' };
+const GH = { sourceId: 'github', label: 'GitHub Release', url: RELEASE_BASE + '/tcgv_31d9a7e1f6.mp4' };
 
 {
   const r = runChain({ cands: [CDN, GH], plan: { [CDN.url]: 'fail', [GH.url]: 'ok' } });

@@ -93,7 +93,7 @@ const referencedVids = [...new Set([...vehicleSrc.matchAll(/vehicle_videos\/([^'
  * 故改为覆盖性断言; 冗余键由 test:video S1d 独立把关。 */
 const keyMissing = referencedVids.filter(v => !assetKeys.includes(v));
 check('C1 直链映射表覆盖全部引用(无缺失)', keyMissing.length === 0, keyMissing.slice(0, 3).join(','));
-check('C2 视频引用数=49(49全部官方直链)', referencedVids.length === 49);
+check('C2 视频引用数=48(48全部官方直链)', referencedVids.length === 48 && referencedVids.every(v => assetKeys.includes(v)));
 /* P1 数据一致性(2026-10-02 更新): 组长新上传 长安深蓝(G318)_v2.mp4 等 3 个视频已配
  * Release 直链(见 MEDIA_DIRECT_ASSETS), 且多维表格车辆数据已接入新名
  * (旧 user_v 命名 user_v22_v2_7a155908.mp4 已替换为直链资产名)。

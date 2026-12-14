@@ -1,9 +1,14 @@
 {
-  "version": "10.29.2",
-  "versionCode": 102902,
+  "version": "10.29.3",
+  "versionCode": 102903,
   "apkSize": "16.8MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.29.2/tcg_poweroff_v10.29.2.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.29.3/tcg_poweroff_v10.29.3.apk",
   "releaseNotes": [
+    "V10.29.3 体验与媒体清理版。一句话总结: 修复登录后 STS 配置入口不刷新, 移除通用断电视频运行映射与有效引用链接, 并完成不改变业务流程的整体 UI 刷新",
+    "修复(同步): 每次进入数据同步页按当前角色调用 CosSync.applyVisibility; 未登录装载后再登录的组长可填写 STS URL/令牌, 组员入口仍隐藏",
+    "清理(媒体): 删除通用断电视频的 Release 直链映射与两条内容指纹; 相关测试改用比亚迪海豚_低配现存官方资产, 有效交接文档不再引用旧 COS 链接",
+    "优化(UI): 采用港口深海军蓝与信号青, 统一卡片/输入/触控/弹层层级, 增加桌面端限宽与悬浮导航; 保留全部 DOM id、onclick 和既有业务逻辑",
+    "测试: 新增 STS 角色可见性红绿红回归; 更新媒体播放 fixture 与 COS 托管依赖抽取, 发版前执行全量测试、构建和秘密扫描",
     "V10.29.2 COS 主源接线版。一句话总结: 已部署 cos-sts 云函数接入 TCG_COS 门面(tcg 协议适配器, 内存 override), 资源库上传/删除/替换接线 COS-first(失败回退飞书), 展示链 COS 公有读直链优先, 总开关仍默认关闭",
     "新增(COS): 14-cos-transport 支持 tcg 协议(GET + x-tcg-token → sessionToken); 15-cos-sync 数据同步页 STS 配置卡片(仅组长, 令牌只存本机); 13-media-library 上传 COS-first/硬删即时删/回收站清空/原地替换(备份到 media-library/history/)",
     "新增(展示): 03-vehicles 照片与 06-media 照片查看器/视频播放源⓪ 优先 COS 公有读直链, 失败回原回退链; 非托管资产行为不变",

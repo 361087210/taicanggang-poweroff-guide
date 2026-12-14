@@ -1517,7 +1517,7 @@ function invalidateDataFolderCache(){
 }
 
 // ===================== APP VERSION & UPDATE =====================
-const APP_VERSION='10.29.2';
+const APP_VERSION='10.29.3';
 // V10.16.4 安全加固: 空闲超时(30分钟无操作自动登出)
 const IDLE_TIMEOUT=30*60*1000;
 let _lastActivity=Date.now();
@@ -1596,7 +1596,6 @@ const MEDIA_DIRECT_ASSETS={
   '比亚迪海鸥_高配_天窗_.mp4':'tcgv_899fce1c47.mp4',
   '比亚迪腾势_方程豹B5.mp4':'tcgv_e01aad92b9.mp4',
   '江淮E_JS1_4_E_JS1_4.mp4':'tcgv_3af4ec1480.mp4',
-  '通用断电视频.mp4':'tcgv_b5fc668c92.mp4',
   '长城哈佛_H6.mp4':'tcgv_eb64e09d2f.mp4',
   '长城好猫_好猫.mp4':'tcgv_83b045688d.mp4',
   '长安UNI__UNI_T.mp4':'tcgv_cea9e0e51f.mp4',

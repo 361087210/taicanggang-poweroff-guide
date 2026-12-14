@@ -506,7 +506,7 @@ SET url = v.newurl,
     state = 'ok',
     updated_at = now()
 FROM (VALUES
-  ('tcgv_b5fc668c92.mp4', 'https://<bucket>.cos.ap-shanghai.myqcloud.com/media-library/baseline/tcgv_b5fc668c92.mp4')
+  ('tcgv_31d9a7e1f6.mp4', 'https://<bucket>.cos.ap-shanghai.myqcloud.com/media-library/baseline/tcgv_31d9a7e1f6.mp4')
   -- 全量时把剩余文件按同样格式追加进来
 ) AS v(oldname, newurl)
 WHERE m.deleted = false

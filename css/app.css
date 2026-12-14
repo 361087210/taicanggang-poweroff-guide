@@ -357,3 +357,214 @@ html.web-env img{
 @media (max-width:360px){
   .key-textarea{padding:10px 12px;font-size:13px;}
 }
+
+/* ===================== V10.29.3: 港口作业终端视觉刷新 =====================
+ * 只覆盖既有类的视觉属性，不改变DOM、事件、布局结构与业务状态。
+ * 色彩取港口深海军蓝/信号青，安全橙仅保留给警示与强调。 */
+:root{
+  --tcg-bg:#f2f5f8;
+  --tcg-surface:#fff;
+  --tcg-ink:#12263a;
+  --tcg-muted:#64748b;
+  --tcg-line:#dfe7ee;
+  --tcg-primary:#0b6cbd;
+  --tcg-primary-strong:#084f91;
+  --tcg-primary-soft:#e9f3fb;
+  --tcg-safety:#e99b22;
+  --tcg-shadow:0 5px 18px rgba(25,52,75,.055);
+}
+*{
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Noto Sans SC','Microsoft YaHei',sans-serif;
+}
+body{background:#dfe7ed;color:var(--tcg-ink);}
+.phone-frame,.phone-screen,.screen{background-color:var(--tcg-bg);}
+.screen{color:var(--tcg-ink);}
+
+/* 顶栏采用轻量半透明层级，滚动时仍保留清晰边界。 */
+.screen>.sticky{
+  background:rgba(255,255,255,.94);
+  box-shadow:0 1px 0 rgba(18,38,58,.07);
+  -webkit-backdrop-filter:blur(18px);
+  backdrop-filter:blur(18px);
+}
+.screen>.sticky h2{letter-spacing:.01em;color:var(--tcg-ink);}
+.screen .bg-white.rounded-2xl{
+  border:1px solid rgba(203,216,226,.72);
+  box-shadow:var(--tcg-shadow);
+}
+.screen .text-gray-900{color:var(--tcg-ink);}
+.screen .text-gray-400{color:var(--tcg-muted);}
+
+/* 车型检索与卡片：让高频扫描区域更有节奏，不增加操作步骤。 */
+#search-input{
+  min-height:42px;
+  border:1px solid transparent;
+  background:#eaf0f4;
+  border-radius:13px;
+}
+#brand-tags button{min-height:34px;transition:background-color .16s,color .16s,box-shadow .16s;}
+#brand-tags button.bg-blue-600{box-shadow:0 3px 10px rgba(11,108,189,.18);}
+#vehicle-list-container .bg-white{
+  border-color:#e1e9ef;
+  box-shadow:0 3px 12px rgba(25,52,75,.045);
+  border-radius:14px;
+}
+@media (hover:hover){
+  #vehicle-list-container .bg-white:hover{
+    border-color:#bdd5e5;
+    box-shadow:0 8px 22px rgba(25,52,75,.09);
+    transform:translateY(-1px);
+  }
+}
+
+/* 统一主操作、次要操作及键盘焦点；active/disabled 的原有逻辑不变。 */
+.phone-frame .bg-blue-600{background-color:var(--tcg-primary);}
+.phone-frame .bg-blue-500{background-color:var(--tcg-primary);}
+.phone-frame .text-blue-600,.phone-frame .text-blue-500{color:var(--tcg-primary);}
+.phone-frame .bg-blue-50{background-color:var(--tcg-primary-soft);}
+.phone-frame button{font-weight:500;}
+.phone-frame button.bg-blue-600,
+.phone-frame button.bg-blue-500{
+  background:linear-gradient(135deg,var(--tcg-primary),var(--tcg-primary-strong));
+  box-shadow:0 4px 12px rgba(11,108,189,.16);
+}
+.phone-frame button:disabled{cursor:not-allowed;box-shadow:none;}
+.phone-frame input,.phone-frame textarea,.phone-frame select,.key-textarea{
+  border-color:#d7e1e9;
+  color:var(--tcg-ink);
+}
+.phone-frame input:focus,.phone-frame textarea:focus,.phone-frame select:focus,.key-textarea:focus{
+  border-color:var(--tcg-primary)!important;
+  background-color:#fff;
+  box-shadow:0 0 0 3px rgba(11,108,189,.12);
+  outline:none;
+}
+.phone-frame button:focus-visible,.phone-frame [role='button']:focus-visible{
+  outline:3px solid rgba(11,108,189,.38);
+  outline-offset:2px;
+}
+
+/* 登录族页面：深色港口底色 + 单一高对比表单，不使用额外网络资源。 */
+#screen-login,#screen-register,#screen-forgot{
+  background:linear-gradient(145deg,#071a2d 0%,#0d334f 52%,#0b6179 125%)!important;
+}
+#screen-login::before,#screen-register::before,#screen-forgot::before{
+  content:'';
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background:
+    radial-gradient(circle at 85% 12%,rgba(74,185,211,.18),transparent 32%),
+    linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);
+  background-size:auto,32px 32px,32px 32px;
+}
+#screen-login>.flex-1,#screen-register>.flex-1,#screen-forgot>.flex-1{position:relative;z-index:1;}
+#screen-login .anim-scale,#screen-register .anim-scale,#screen-forgot .anim-scale{
+  border:1px solid rgba(255,255,255,.2);
+  background:rgba(255,255,255,.1);
+  box-shadow:0 12px 32px rgba(0,0,0,.16);
+}
+#screen-login .bg-white.rounded-3xl,
+#screen-register .bg-white.rounded-3xl,
+#screen-forgot .bg-white.rounded-3xl{
+  max-width:420px;
+  border:1px solid rgba(255,255,255,.7);
+  background:rgba(255,255,255,.97);
+  box-shadow:0 22px 55px rgba(0,0,0,.24);
+}
+#screen-login button.bg-gradient-to-r,
+#screen-register button.bg-gradient-to-r,
+#screen-forgot button.bg-gradient-to-r{
+  background:linear-gradient(135deg,var(--tcg-primary),var(--tcg-primary-strong));
+  min-height:46px;
+  box-shadow:0 7px 18px rgba(11,108,189,.24);
+}
+#login-ver{color:rgba(255,255,255,.48);letter-spacing:.08em;}
+
+/* 底部主导航与个人身份卡。 */
+.bottom-nav{
+  background:rgba(255,255,255,.96);
+  border-top-color:var(--tcg-line);
+  -webkit-backdrop-filter:blur(18px);
+  backdrop-filter:blur(18px);
+}
+.nav-tab{min-width:72px;min-height:48px;justify-content:center;border-radius:13px;padding:5px 14px;}
+.nav-tab.active{color:var(--tcg-primary);background:var(--tcg-primary-soft);}
+.nav-tab svg{width:23px;height:23px;}
+.fab{
+  background:linear-gradient(135deg,var(--tcg-primary),var(--tcg-primary-strong));
+  box-shadow:0 9px 24px rgba(8,79,145,.3);
+}
+.user-card{
+  position:relative;
+  overflow:hidden;
+  background:linear-gradient(120deg,#0c2942,#0e5b74)!important;
+  box-shadow:0 10px 24px rgba(12,41,66,.17)!important;
+}
+.user-card::after{
+  content:'';
+  position:absolute;
+  width:150px;
+  height:150px;
+  right:-45px;
+  top:-85px;
+  border:28px solid rgba(255,255,255,.055);
+  border-radius:50%;
+  pointer-events:none;
+}
+.user-card>.flex{position:relative;z-index:1;}
+.user-avatar{border:1px solid rgba(255,255,255,.18);}
+
+/* 弹层与列表项保持原有交互，仅统一圆角、分隔线与背景层次。 */
+.modal-overlay{background:rgba(7,26,45,.56);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);}
+.modal-sheet{border-radius:24px 24px 0 0;box-shadow:0 -12px 35px rgba(7,26,45,.14);}
+.modal-center{border:1px solid rgba(203,216,226,.8);box-shadow:0 20px 55px rgba(7,26,45,.2);}
+.bs-item{border-bottom-color:#edf1f4;min-height:52px;}
+@media (hover:hover){
+  .bs-item:hover{background:#f6f9fb;}
+  .outdoor .bs-item:hover{background:#2a2a2a;}
+}
+.step-circle{border-color:var(--tcg-primary);color:var(--tcg-primary);background:var(--tcg-primary-soft);}
+.step-circle.done{background:var(--tcg-primary);border-color:var(--tcg-primary);}
+.toggle.on{background:var(--tcg-primary);}
+.chk.on{background:var(--tcg-primary);border-color:var(--tcg-primary);}
+
+/* 户外模式继续保持黄黑高对比，避免新增浅色选中底色削弱可读性。 */
+.outdoor .nav-tab.active{background:#333;}
+.outdoor .phone-frame input:focus,.outdoor .phone-frame textarea:focus,.outdoor .phone-frame select:focus{
+  border-color:#FFD700!important;
+  box-shadow:0 0 0 3px rgba(255,215,0,.2);
+}
+
+/* 桌面端维持作业工具的聚焦宽度，避免卡片和文本被拉成超长行。 */
+@media (min-width:768px){
+  .phone-frame{max-width:1080px;margin:0 auto;box-shadow:0 0 45px rgba(18,38,58,.12);}
+  .phone-frame .pt-12{padding-top:calc(var(--safe-top) + 24px);}
+  #screen-vehicles>.scroll-y,#screen-detail>.scroll-y,#screen-edit>.scroll-y,
+  #screen-data>.scroll-y,#screen-sync>.scroll-y,#screen-my>.scroll-y,
+  #screen-members>.scroll-y,#screen-password>.scroll-y{
+    width:min(calc(100% - 32px),880px);
+    margin-left:auto;
+    margin-right:auto;
+  }
+  .bottom-nav{
+    left:50%;
+    right:auto;
+    bottom:calc(16px + var(--safe-bottom));
+    width:min(calc(100% - 32px),520px);
+    height:calc(68px + var(--safe-bottom));
+    padding:6px 6px calc(6px + var(--safe-bottom));
+    transform:translateX(-50%);
+    border:1px solid var(--tcg-line);
+    border-radius:20px;
+    box-shadow:0 12px 35px rgba(18,38,58,.14);
+  }
+  .fab{bottom:calc(102px + var(--safe-bottom));right:max(24px,calc((100% - 880px)/2));}
+}
+
+/* 尊重系统减少动态效果设置，保留全部内容与功能。 */
+@media (prefers-reduced-motion:reduce){
+  .screen-slide,.anim-up,.anim-scale,.modal-overlay.show,.modal-sheet,.modal-center{animation:none!important;}
+  .phone-frame *{scroll-behavior:auto!important;transition-duration:.01ms!important;}
+}

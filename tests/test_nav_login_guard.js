@@ -64,6 +64,7 @@ function buildSandbox(currentUser){
     showToast: noop, renderVehicleList: noop, renderDataList: noop, renderMemberList: noop,
     renderBrandTags: noop, renderSyncLog: noop, loadFeishuConfig: noop, checkCloudDataUpdate: noop,
     _refreshCacheHint: noop, startPendingPolling: noop, stopPendingPolling: noop,
+    APP_VERSION: 'test',
     stopMemberGuardPolling: noop, closePhotoViewer: noop, closeVideoPlayer: noop, closeModal: noop,
     pullPendingFromFeishu: function(){ return Promise.resolve(); }
   });
@@ -123,6 +124,21 @@ section('S6 接线门禁(本测试必须可达)');
 const pkg = JSON.parse(src('package.json'));
 check('package.json 有 test:nav-guard', !!pkg.scripts['test:nav-guard']);
 check('test:all 经 run_all_tests 闭包可达 test:nav-guard', require('../scripts/run_all_tests.js').TEST_SUITES.indexOf('test:nav-guard') >= 0);
+
+section('S7 数据同步页按当前角色刷新 STS 配置入口');
+{
+  const h = buildSandbox(null);
+  // 模拟脚本首次装载时尚未登录，首屏将 STS 卡片隐藏。
+  h.run("document.getElementById('cos-sts-card').style.display='none';");
+  vm.runInContext(src('js/15-cos-sync.js'), h.sb, { filename: '15-cos-sync.js' });
+  h.run('state.currentUser=' + JSON.stringify(LEADER) + "; showScreen('screen-sync');");
+  const leaderDisplay = h.run("document.getElementById('cos-sts-card').style.display");
+  check('B8 未登录装载后，组长进入同步页显示 STS+令牌配置入口', leaderDisplay !== 'none', 'display=' + leaderDisplay);
+
+  h.run("state.currentUser={id:'member1',name:'组员乙',phone:'13900000000',role:'member',status:'active'}; showScreen('screen-data'); showScreen('screen-sync');");
+  const memberDisplay = h.run("document.getElementById('cos-sts-card').style.display");
+  check('B9 组员进入同步页仍隐藏 STS+令牌配置入口', memberDisplay === 'none', 'display=' + memberDisplay);
+}
 
 console.log('\n==============================================================');
 console.log('未登录导航守卫测试汇总: ' + pass + ' passed, ' + fail + ' failed');

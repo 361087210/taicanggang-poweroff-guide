@@ -67,6 +67,8 @@ function _activateScreen(id){
   if(id==='screen-sync'){
     loadFeishuConfig();
     renderSyncLog();
+    // 脚本首次装载时可能尚未登录；每次进入同步页都按当前角色刷新 COS/STS 入口。
+    if(window.CosSync&&typeof window.CosSync.applyVisibility==='function')window.CosSync.applyVisibility();
     // 按角色刷新同步按钮文案（修复静态HTML中模板表达式未渲染导致的字符串错乱）
     const t=document.getElementById('sync-upload-title'),d=document.getElementById('sync-upload-desc');
     if(t)t.textContent=canEdit()?'上传数据至飞书':'从飞书获取数据';

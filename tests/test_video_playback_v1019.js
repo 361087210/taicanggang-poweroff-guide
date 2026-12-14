@@ -253,6 +253,7 @@ function buildSandbox(opts){
   vm.runInContext([
     'let _videoSession=0; let _currentVideoIndex=0;',
     extractFn(MEDIA, '_isWebStaticEnv'),
+    extractFn(MEDIA, '_isCosManagedPath'),
     extractFn(MEDIA, 'tryPlaySource'),
     extractFn(MEDIA, '_tryCdnSource'),
     extractFn(MEDIA, '_playCandidateChain'), // V10.27.3: 源② 候选链播放器
@@ -363,8 +364,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     check('S5c 精确命中时不走别名(新上传片不被旧官方片覆盖)',
       mediaDirectUrlAlias('比亚迪海豚_低配.mp4') === null);
     check('S5d 留档原名优先于归一化猜测',
-      mediaDirectUrlAlias('某某车型_v1.mp4', '通用断电视频.mp4') === RELEASE_BASE + '/tcgv_b5fc668c92.mp4',
-      String(mediaDirectUrlAlias('某某车型_v1.mp4', '通用断电视频.mp4')));
+      mediaDirectUrlAlias('某某车型_v1.mp4', '比亚迪海豚_低配.mp4') === RELEASE_BASE + '/tcgv_31d9a7e1f6.mp4',
+      String(mediaDirectUrlAlias('某某车型_v1.mp4', '比亚迪海豚_低配.mp4')));
 
     // 端到端: 构造"已改名且无留档"的车型, 网页端应回退到官方片
     const v0 = VEHICLES.find(x => x.videoPaths && x.videoPaths.length && MAP[x.videoPaths[0].split('/').pop()]);
@@ -395,19 +396,6 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     });
     check('S5g 留档原名后 100% 车型改名仍可回退官方片(videoBaseNames)',
       canonOk === withVideo.length, 'ok=' + canonOk + '/' + withVideo.length);
-
-    // 未覆盖的改名车型: 原引用为通用片的, 刻意不别名(避免通用片覆盖组长新片)
-    const aliasMissOrigins = {};
-    withVideo.forEach(v => {
-      const rn = String(v.display || ('vehicle_' + v.id)) + '_v1.mp4';
-      if (!mediaDirectUrlAlias(rn)) {
-        const o = v.videoPaths[0].split('/').pop();
-        aliasMissOrigins[o] = (aliasMissOrigins[o] || 0) + 1;
-      }
-    });
-    const genericOnly = Object.keys(aliasMissOrigins).filter(k => k === '通用断电视频.mp4');
-    check('S5h 未覆盖者主要为通用片车型(刻意不回退, 防通用片盖住组长新片)',
-      genericOnly.length > 0, JSON.stringify(aliasMissOrigins));
 
     /* ---- V10.19.0 任务C: display 比资产键缺后缀的孤儿, 唯一前缀匹配 ---- */
     // 三个可安全修复的典型: display 是资产键的前缀, 且全表唯一

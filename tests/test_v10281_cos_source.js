@@ -80,7 +80,7 @@ const F_MEDIA_DIRECT_URLS = extractFn(BOOT, 'mediaDirectUrls');
 check('A6 抽取到 mediaDirectUrls()', !!F_MEDIA_DIRECT_URLS);
 
 /* ---------------- vm 运行环境 ---------------- */
-const ASSETS = { '通用断电视频.mp4': 'tcgv_b5fc668c92.mp4' };
+const ASSETS = { '比亚迪海豚_低配.mp4': 'tcgv_31d9a7e1f6.mp4' };
 const RELEASE_BASE = 'https://github.com/361087210/taicanggang-poweroff-guide/releases/download/media-videos';
 const COS_BASE = 'https://' + BUCKET;
 
@@ -111,35 +111,35 @@ section('B. 源顺序：COS 在 CDN 之后、GitHub 之前');
 
 {
   const ctx = buildCtx({ config: { MEDIA_COS_BASE: COS_BASE + '/' } });
-  const cands = ctx.mediaDirectUrls('通用断电视频.mp4');
+  const cands = ctx.mediaDirectUrls('比亚迪海豚_低配.mp4');
   check('B1 配置 COS 后有两个源', cands.length === 2, String(cands.length));
   check('B2 COS 是主源，GitHub 是备源',
     cands[0].sourceId === 'cos' && cands[1].sourceId === 'github',
     JSON.stringify(cands.map(c => c.sourceId)));
   check('B3 视频路径固定为 media-library/baseline/<资产名>',
-    cands[0].url === COS_BASE + '/media-library/baseline/tcgv_b5fc668c92.mp4', cands[0].url);
+    cands[0].url === COS_BASE + '/media-library/baseline/tcgv_31d9a7e1f6.mp4', cands[0].url);
   check('B4 尾部斜杠被归一化（不出现 //tcgv_）', !/\/\/tcgv_/.test(cands[0].url));
   check('B5 来源标签可读（排障/后续 UI 要用）', cands[0].label === 'COS 国内源', cands[0].label);
 }
 
 {
   const ctx = buildCtx({ config: { MEDIA_CDN_BASE: 'https://cdn.example.com', MEDIA_COS_BASE: COS_BASE } });
-  const ids = ctx.mediaDirectUrls('通用断电视频.mp4').map(c => c.sourceId);
+  const ids = ctx.mediaDirectUrls('比亚迪海豚_低配.mp4').map(c => c.sourceId);
   check('B6 同时配置时顺序为 cdn → cos → github', ids.join(',') === 'cdn,cos,github', ids.join(','));
 }
 
 {
   const ctx = buildCtx({ config: {} });
-  const cands = ctx.mediaDirectUrls('通用断电视频.mp4');
+  const cands = ctx.mediaDirectUrls('比亚迪海豚_低配.mp4');
   check('B7 未配置 COS 时行为与旧版一致（只有 github）',
-    cands.length === 1 && cands[0].sourceId === 'github' && cands[0].url === RELEASE_BASE + '/tcgv_b5fc668c92.mp4',
+    cands.length === 1 && cands[0].sourceId === 'github' && cands[0].url === RELEASE_BASE + '/tcgv_31d9a7e1f6.mp4',
     JSON.stringify(cands));
 }
 
 {
   const ctx = buildCtx({ config: { MEDIA_COS_BASE: 'http://insecure.example.com' } });
   check('B8 http:// 的 COS 基址被忽略（混合内容）',
-    ctx.mediaDirectUrls('通用断电视频.mp4').length === 1);
+    ctx.mediaDirectUrls('比亚迪海豚_低配.mp4').length === 1);
 }
 
 /* ---------------- C. URL 拼接契约 ---------------- */
@@ -181,12 +181,12 @@ section('D. 健康记忆：COS 坏过靠后但不删除');
 {
   const ctx = buildCtx({ config: { MEDIA_COS_BASE: COS_BASE } });
   vm.runInContext('MEDIA_SOURCE_HEALTH.markFailed("cos")', ctx);
-  const sick = ctx.mediaDirectUrls('通用断电视频.mp4');
+  const sick = ctx.mediaDirectUrls('比亚迪海豚_低配.mp4');
   check('D1 坏过的 COS 被挪到 GitHub 之后但不被删除',
     sick.length === 2 && sick[0].sourceId === 'github' && sick[1].sourceId === 'cos',
     JSON.stringify(sick.map(c => c.sourceId)));
   vm.runInContext('MEDIA_SOURCE_HEALTH.markOk("cos")', ctx);
-  check('D2 成功一次即恢复主源地位', ctx.mediaDirectUrls('通用断电视频.mp4')[0].sourceId === 'cos');
+  check('D2 成功一次即恢复主源地位', ctx.mediaDirectUrls('比亚迪海豚_低配.mp4')[0].sourceId === 'cos');
 }
 
 /* ---------------- E. 照片回退链接线 ---------------- */

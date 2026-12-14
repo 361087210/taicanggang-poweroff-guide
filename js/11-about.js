@@ -8,6 +8,17 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.29.3',
+    date: '2026-12-14',
+    highlight: 'STS 入口修复 + 通用断电视频引用清理 + 港口作业终端视觉刷新',
+    features: [
+      '修复(同步): 未登录完成脚本装载后, 组长进入同步中心会按当前身份重新显示 STS URL/令牌配置; 组员仍不可见',
+      '清理(媒体): 移除通用断电视频的运行时 Release 映射、内容指纹与有效文档链接; 播放测试 fixture 改用现存比亚迪海豚官方资产',
+      '优化(UI): 统一深海军蓝/信号青视觉、卡片层级、输入焦点与触控反馈; 桌面端限宽居中并使用悬浮主导航',
+      '验证: 新增 STS 红绿红行为回归, 保留既有 DOM id、事件绑定、数据结构与业务流程'
+    ]
+  },
+  {
     version: 'V10.29.2',
     date: '2026-12-13',
     highlight: 'COS 主源接线: 已部署云函数接入门面 + 资源库上传/删除/替换 + 展示链直链(开关仍默认关)',
@@ -924,7 +935,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.29.2'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.29.3'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 
