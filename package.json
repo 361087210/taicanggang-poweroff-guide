@@ -141,6 +141,8 @@
     "test:v10310-feishu-overwrite": "node tests/test_v10310_feishu_overwrite_retry.js",
     "test:v10311-feishu-limit": "node tests/test_v10311_feishu_limit.js",
     "test:v10311-progress": "node tests/test_v10311_progress_coverage_full.js",
-    "sync:docs": "python3 scripts/sync_docs_to_feishu.py"
+    "sync:docs": "python3 scripts/sync_docs_to_feishu.py",
+    "e2e:touch": "python3 scripts/e2e/touch_swipe_check.py",
+    "audit:ui": "python3 scripts/e2e/ui_audit.py"
   }
 }

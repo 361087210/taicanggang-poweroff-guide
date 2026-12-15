@@ -49,13 +49,41 @@ V10.31.0 只把同步/备份/上传接进了统一进度弹窗，导出、车型
 | CI 覆盖率可达性 | PASS（未覆盖 0） |
 | 秘密扫描 | 通过（仓库内无密钥明文） |
 
-## 5. 未在本机完成的事项
+## 5. 触摸滑动验证（对应需求 14）
 
-- Android 真机手指滑动验证：当前 `adb` 无可连接设备（`adb devices` 为空），源码层横滑修复已在 V10.31.0
-  落地并通过 UI 审计，但"真机手指实体滑动"仍需一台连上的设备复测，命令见
-  `docs/RELEASE_V10.31.0.md` 附录与 `scripts/build_android.sh`。
+新增 `scripts/e2e/touch_swipe_check.py`：Playwright + Chromium 移动视口（390×844），用 CDP
+`Input.dispatchTouchEvent` 下发**真实触摸事件**（非程序化 `scrollLeft` 赋值），逐项验证横滑与手势：
 
-## 6. 升级建议
+| 编号 | 场景 | 结果 |
+| --- | --- | --- |
+| S1 | 车型列表品牌标签 `#brand-tags` 左右横滑 | PASS（scrollLeft 0→235→16） |
+| S2 | 首页"最近查看" `#recent-list` 横滑 | PASS（0→236→0，内容宽 836 > 视口 358） |
+| S3 | 资源库筛选条 `.scroll-x` 横滑 | PASS（0→261→0，内容宽 828 > 视口 390） |
+| S4 | 车型详情左边缘右滑返回 | PASS（detail → screen-vehicles） |
+| S5 | 横滑结束后 chip 仍可点选 | PASS（选中态切回「全部」） |
+
+汇总：**通过 5 / 5**；报告 `temp/touch_swipe_report.json`，截图 `temp/touch_shots/`。
+命令：`npm run e2e:touch`（同时注册 `npm run audit:ui` 对应全站 UI 审计脚本）。
+
+> 说明：本机 `adb devices` 无实体设备，故用 Chromium 移动视口 + 真实触摸事件替代；接入真机后
+> `adb forward tcp:9222` 并让脚本连接同一 Chromium 内核即可复用，判定逻辑不需改。
+
+## 6. 同类开源方案调研（对应需求 10）
+
+结论文档：`docs/OPEN_SOURCE_RESEARCH.md`。要点：
+- 调研了离线 Checklist PWA、车型/配件 PWA（React + SQL.js + IndexedDB）、卡车场站检查 PWA（Firebase）
+  以及 RxDB / SyncKit 类本地优先同步库。
+- **均不整体采用**：本项目已有 IndexedDB 缓存 + 飞书/COS 双通道 + 100 项测试与覆盖率门禁，换同步引擎
+  属于重写数据层，违背"不影响既有功能"约束。
+- 仅吸收三条思路并确认代码已具备：LWW 时间戳合并、`appVersion` schema 校验回源、结构化清单渲染。
+
+## 7. 未在本机完成的事项
+
+- Android **实体真机**手指滑动：当前 `adb devices` 为空（无设备连接）。触摸横滑已用真实触摸事件在移动视口
+  全绿验证（见第 5 节），但"实体屏幕 + 实体手指"仍建议在一台连上的设备上复测一次；
+  连接设备后执行 `npm run e2e:touch` 或按 `docs/RELEASE_V10.31.0.md` 附录的 `scripts/build_android.sh` 出包安装复测。
+
+## 8. 升级建议
 
 - 组长端（可写）与组员端（只读）同步升级到 10.31.1，避免旧版 service worker 缓存造成新弹窗不生效；
   首次打开如仍显示旧版本，下拉刷新或清一次应用缓存即可（`CACHE_NAME` 已 bump）。
