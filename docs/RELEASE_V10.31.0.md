@@ -123,3 +123,29 @@
 4. **新增可执行覆盖率测试**
    - `tests/test_v10310_exec_coverage.js`（111 项断言）在 vm 沙箱内真实执行 `js/00-progress.js`、`js/00-upload-center.js`、`js/17-error-report.js`，把三者行覆盖率从 0% 提升到 98.43% / 99.23% / 100%，整体可归因覆盖率回到 95% 门禁之上。
    - 已登记到 `package.json` 与 `scripts/run_all_tests.js` 的套件清单，`test:ci-coverage` 可达性 PASS。
+
+## 11. 发版当天补充修复（飞书产物同步 9499）
+
+**现象**：`Sync Release to Feishu` 在 v10.31.0 发版时红在最后一步：
+
+```
+[OK] 新增 tcg_poweroff_v10.31.0.apk (17,835,149 B)
+[OK] 覆盖 tcg_poweroff_v10.31.0_ios.ipa (19,874,838 B)     ← 分片路径，覆盖正常
+Exception: 上传失败[version.json]: code=9499 Bad Request    ← upload_all 路径，覆盖失败
+```
+
+同一目录、同一批次：19MB 的 IPA 走分片上传同名覆盖成功，31KB 的 version.json 走单请求
+上传则返回 9499；而首轮（文件还不存在、属于"新增"）时同一文件上传成功。据此判定
+9499 与「先删同名、再立即重建」的短窗口强相关，而非文件本身或权限问题。
+
+**修复（仅发布基建，不动业务代码）**：
+
+1. `delete_if_exists()`：真的删掉同名文件后，`time.sleep(1.5)` 给服务端状态收敛窗口；
+   没删到文件时不等待，避免无谓变慢。
+2. `upload_file()`：`upload_all` 返回 9499 时等 2s 重试一次；仍 9499 则降级到分片
+   上传路径（该路径的同名覆盖已被本次 IPA 实测证明可用）；其它非 0 错误码照旧如实抛错。
+3. 新增 `tests/test_v10310_feishu_overwrite_retry.js`（14 断言）锁住上述行为，
+   并登记进 `package.json` 与 `scripts/run_all_tests.js`。
+
+**复验**：全量 `通过 99 / 失败 0 / 总计 99`；`test:coverage-gate` PASS（95.87% >= 95%）；
+`test:ci-coverage` PASS（100 文件 / 已覆盖 99 / 未覆盖 0）；`scan:secrets` 通过。

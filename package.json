@@ -138,6 +138,7 @@
     "test:v10310-sync-ux": "node tests/test_v10310_sync_ux.js",
     "test:v10310-scroll-x": "node tests/test_v10310_scroll_x.js",
     "test:v10310-exec-coverage": "node tests/test_v10310_exec_coverage.js",
+    "test:v10310-feishu-overwrite": "node tests/test_v10310_feishu_overwrite_retry.js",
     "test:v10311-feishu-limit": "node tests/test_v10311_feishu_limit.js"
   }
 }

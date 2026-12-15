@@ -161,6 +161,11 @@ def delete_if_exists(token, folder_token, name):
             print(f"  [WARN] 删除旧文件[{name}]失败: {d.get('msg')}(将继续上传,可能出现同名副本)")
         else:
             deleted += 1
+    if deleted:
+        # V10.31.0: 同名删除后若立即 upload_all 重建, 飞书偶发 code=9499 Bad Request
+        # (实测 v10.31.0 发版: IPA 走分片覆盖成功, 紧随其后的 version.json 走
+        #  upload_all 覆盖失败, 直接拖红了整个飞书同步)。给服务端 1.5s 收敛窗口。
+        time.sleep(1.5)
     return deleted
 
 
@@ -282,6 +287,19 @@ def upload_file(token, folder_token, path):
         if d.get("code") == 1061043:  # 服务端判定超限,升级分片
             print(f"  [WARN] upload_all超限,自动升级分片上传: {name}")
             return upload_multipart(token, folder_token, path, name)
+        if d.get("code") == 9499:
+            # V10.31.0: 覆盖同名文件时 upload_all 偶发 9499 Bad Request
+            # (删除后节点状态未收敛)。等 2s 重试一次, 仍失败就升级分片 ——
+            # 分片路径的同名覆盖已实测可成功(同批次 19MB IPA 覆盖正常)。
+            print(f"  [WARN] upload_all 覆盖返回 9499, 2s 后重试: {name}")
+            time.sleep(2)
+            d = upload_all_once(token, folder_token, path, name)
+            if d.get("code") == 1061043:
+                print(f"  [WARN] upload_all超限,自动升级分片上传: {name}")
+                return upload_multipart(token, folder_token, path, name)
+            if d.get("code") == 9499:
+                print(f"  [WARN] upload_all 仍返回 9499, 升级分片上传覆盖: {name}")
+                return upload_multipart(token, folder_token, path, name)
         if d.get("code") != 0:
             raise Exception(f"上传失败[{name}]: code={d.get('code')} {d.get('msg')}")
         return d["data"]
