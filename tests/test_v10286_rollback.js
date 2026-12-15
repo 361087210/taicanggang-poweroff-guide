@@ -159,7 +159,19 @@ check('R6c 列出云端备份并支持恢复', /async function openCloudBackupLi
 check('R6d 复用本地导入的合并与二次确认', /handleImportBackup\(inputEl,\s*presetData\)/.test(sync) && sync.indexOf('预设') === -1);
 check('R6e 恢复按 file token 精确定位(同名多档可区分)',
   /downloadJsonByFileToken\(token,\s*fileToken\)/.test(sync) && sync.indexOf('esc(f.token)') >= 0);
-check('R6f 列表展示秒级时间, 同名备份可区分', sync.indexOf('slice(0,19)') >= 0);
+/* V10.31.2 需求1: 秒级时间保留, 但不再用 toISOString().slice(0,19) —— 那是 UTC,
+ * 北京用户看到的时间比实际早 8 小时, 会误判"哪份是最新备份"并恢复错档。
+ * 现统一按本机时区格式化(getFullYear/getHours 系列), 仍精确到秒。 */
+const _ocbBody = (() => {
+  const a = sync.indexOf('async function openCloudBackupList');
+  const b = sync.indexOf('async function restoreCloudBackup');
+  return (a >= 0 && b > a) ? sync.slice(a, b) : '';
+})();
+check('R6f 列表展示秒级时间(本地时区), 同名备份可区分',
+  _ocbBody.length > 0 &&
+  _ocbBody.indexOf('slice(0,19)') === -1 &&
+  /getSeconds\(\)/.test(_ocbBody) &&
+  /getHours\(\)/.test(_ocbBody));
 check('R6g 按 token 的下载器独立于按名查找', /async function downloadJsonByFileToken/.test(sync) && /return downloadJsonByFileToken\(token,target\.token\)/.test(sync));
 
 /* ---------------- R7 版本一致性 ---------------- */

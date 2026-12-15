@@ -673,6 +673,20 @@ function stopMemberGuardPolling(){if(memberGuardTimer){clearInterval(memberGuard
 /* 说明: 本仓库的 E2E 沙箱按"命名块"抽取函数源码执行, 模块级声明与内部 helper
  * 都不在抽取范围内(实测会抛 ReferenceError), 因此防重入标志必须在函数内自包含地读写 window。 */
 
+/* V10.31.2 需求1【时间显示统一用本机时区】
+ * 云端列表 / 备份记录 / 同步日志里凡是给用户看的时间, 一律走这里。
+ * 禁止再用 toISOString() —— 它是 UTC, 北京用户会看到比实际早 8 小时的时间,
+ * 从而误判"哪份是最新备份"并恢复错档。 */
+function _fmtLocalDT(v){
+  const ms=Number(v)||0;
+  if(ms<=0)return '时间未知';
+  const d=new Date(ms);
+  if(isNaN(d.getTime()))return '时间未知';
+  const p=function(n){return (n<10?'0':'')+n;};
+  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+
+    p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds());
+}
+
 /* 备份体量体检: 若把 base64 媒体塞进了 vehicles/users, JSON 会膨胀到几十 MB,
  * 上传必然超时甚至 OOM(用户反馈"同步媒体时崩溃"的同类成因), 提前告警而不是等失败。 */
 function _backupSizeHint(size){
@@ -687,11 +701,49 @@ async function doBackup(){
   const target=dest?dest.value:'local';
   const P=(typeof window!=='undefined'&&window.TCGProgress)?window.TCGProgress:null;
   try{if(typeof window!=='undefined')window.__tcgBackupBusy=true;}catch(e){};
-  const filename=`vehicle_backup_${new Date().toISOString().slice(0,10)}.json`;
+  /* V10.31.2 需求1【备份文件名精确到秒】
+   * 旧名只有日期(vehicle_backup_2026-12-15.json): 同一天备份两次就是两个同名文件,
+   * 云端列表里只能靠大小/时间猜哪份是刚备份的; 恢复时点错就回到几小时前的数据。
+   * 改用本地时区到秒, 同一天多次备份名字各不相同, 列表按时间倒序即可一眼选最新。
+   * 注意: 不能用 toISOString().slice(0,10) 取日期 —— 那是 UTC 日期, 北京 00:00-08:00
+   * 备份会写成"昨天", 与用户在界面上看到的日期差一天。 */
+  const _bkNow=new Date();
+  const _bkPad=function(n){return (n<10?'0':'')+n;};
+  const _bkDate=_bkNow.getFullYear()+'-'+_bkPad(_bkNow.getMonth()+1)+'-'+_bkPad(_bkNow.getDate());
+  const _bkTime=_bkPad(_bkNow.getHours())+_bkPad(_bkNow.getMinutes())+_bkPad(_bkNow.getSeconds());
+  const filename=`vehicle_backup_${_bkDate}_${_bkTime}.json`;
   try{
     if(P)P.open({title:'备份数据',subtitle:'正在整理本地数据…',
       stages: target==='local'?'整理数据 写入本地'.split(' '):'整理数据 获取飞书凭据 上传备份'.split(' ')});
-    const backupData={version:'v'+APP_VERSION,timestamp:new Date().toISOString(),vehicleCount:VEHICLES.length,vehicles:VEHICLES,users:USERS};
+    /* V10.31.2 修复【云端备份无法恢复】
+     * 旧代码写出的备份是 {version,timestamp,vehicleCount,vehicles,users},
+     * **没有 type 字段**; 而 handleImportBackup 只认
+     * type==='sync_config_backup' / 'vehicle_poweroff_backup' / 裸数组。
+     * 现场后果: 从云端备份列表点"恢复"必然报"备份文件中没有车辆数据"——
+     * 备份能生成、永远恢复不了, 就是用户说的"备份拉取依然有问题"。
+     * 这里补上 type, 并附带媒体台账/回收站/删除队列快照, 避免恢复后
+     * 媒体状态与备份时刻不一致(删掉的图复活、新增的图丢失)。 */
+    let _mediaSnap=null;
+    try{
+      const _ML=(typeof MediaLibrary!=='undefined'&&MediaLibrary)?MediaLibrary:null;
+      if(_ML){
+        _mediaSnap={
+          registry:(typeof _ML.registryRows==='function')?_ML.registryRows():{},
+          /* 用 trashAll: 回收站里已彻底删除(purged)的记录也是媒体状态, 丢了会导致旧图复活 */
+          trash:(typeof _ML.trashAll==='function')?_ML.trashAll():((typeof _ML.trashEntries==='function')?_ML.trashEntries():[]),
+          deleteQueue:(typeof _ML.deleteQueueItems==='function')?_ML.deleteQueueItems():[]
+        };
+      }
+    }catch(e){console.warn('[备份] 媒体快照采集跳过',e);}
+    const backupData={
+      type:'vehicle_poweroff_backup',
+      version:'v'+APP_VERSION,
+      timestamp:new Date().toISOString(),
+      vehicleCount:VEHICLES.length,
+      vehicles:VEHICLES,
+      users:USERS
+    };
+    if(_mediaSnap)backupData.media=_mediaSnap;
     const jsonStr=JSON.stringify(backupData,null,2);
     const blob=new Blob([jsonStr],{type:'application/json'});
     if(P){ P.set(15,'已整理 '+VEHICLES.length+' 条车型 · '+_backupSizeHint(blob.size)); P.stage('整理数据','done'); }
@@ -898,13 +950,21 @@ async function getFeishuToken(cfg,retries){
  * @param {string} jsonStr - JSON字符串
  */
 async function uploadJsonToFolder(token,folderToken,docName,jsonStr){
-  // 清理云端旧文件(同名)
+  /* V10.31.2 关键修复【"先删后传"会把云端唯一副本删空】
+   * 旧实现: 上传前把同名旧文件全部 DELETE, 再传新版。
+   * 现场后果(实测可复现): 弱网/群空间限流时 3 次上传全失败, 云端从
+   * "有上一版数据"直接变成"一条都没有", 拉取端报"云端无数据", 组员端丢库;
+   * 媒体台账(media_registry.json)、删除队列也走同一函数, 被清空后
+   * 表现为"删除没同步到云端""媒体登记表回滚成 1 条"。
+   * 新顺序: 先记下旧档 token -> 上传新档 -> 成功后只删旧档 token。
+   * 上传失败则云端旧档原样保留, 抛错由上层提示本次失败, 下次重试即可。 */
+  let oldTokens=[];
   try{
-    const olds=(await feishuListFiles(token,folderToken)||[]).filter(f=>f.name===docName);
-    for(const f of olds){
-      await httpFetch(`https://open.feishu.cn/open-apis/drive/v1/files/${f.token}?type=file`,{method:'DELETE',headers:{Authorization:'Bearer '+token}});
-    }
-  }catch(e){console.warn('清理云端旧文件跳过',e);}
+    oldTokens=(await feishuListFiles(token,folderToken)||[])
+      .filter(f=>f.name===docName)
+      .map(f=>f.token)
+      .filter(Boolean);
+  }catch(e){console.warn('读取云端旧档列表跳过',e);}
   // 上传新文件,支持重试
   let lastErr;
   for(let attempt=0;attempt<3;attempt++){
@@ -912,14 +972,48 @@ async function uploadJsonToFolder(token,folderToken,docName,jsonStr){
       const blob=new Blob([jsonStr],{type:'application/json'});
       const upData=await httpUploadFile({token,fileName:docName,folderToken,blob});
       if(upData.code!==0&&upData.code!==undefined)throw new Error(upData.msg||'上传失败');
-      return true;
+      lastErr=null;
+      break;
     }catch(e){
       lastErr=e;
       console.warn('上传失败,重试'+(attempt+1)+'/3:',e.message);
       if(attempt<2)await new Promise(r=>setTimeout(r,1500*(attempt+1)));
     }
   }
-  throw lastErr;
+  if(lastErr) throw lastErr;
+  /* 上传已成功, 再清理本次上传前存在的同名旧档(历史多档堆积一并收敛)。
+   * 只按"上传前快照"删除, 不会误删刚传的新档; 失败仅告警, 不影响本次结果。 */
+  for(const ft of oldTokens){
+    try{
+      await httpFetch(`https://open.feishu.cn/open-apis/drive/v1/files/${ft}?type=file`,{method:'DELETE',headers:{Authorization:'Bearer '+token}});
+    }catch(e){console.warn('清理云端旧档失败(不阻断)',e&&e.message);}
+  }
+  return true;
+}
+
+/**
+ * 收敛同名多档(V10.31.2)
+ * 用于历史上已经堆积出多份同名文件的目录(实测 同步数据/data_update_notice.json 3 份、
+ * vehicle_sync_data.json 与 审批结果/approved_users.json 各 2 份):
+ * 读端虽按 modified_time 取最新, 但飞书返回的 modified_time 精度到秒, 同秒两档
+ * 顺序不确定; 且旧档会永久占用群空间。这里保留 keepToken(或最新一份), 删除其余。
+ * @returns {Promise<number>} 实际删除数量
+ */
+async function pruneDuplicateCloudFiles(token,folderToken,docName,keepToken){
+  let files=[];
+  try{ files=(await feishuListFiles(token,folderToken)||[]).filter(f=>f.name===docName); }catch(e){ return 0; }
+  if(files.length<2) return 0;
+  const newest=files.reduce((a,b)=>((parseInt(b.modified_time||0,10)||0)>(parseInt(a.modified_time||0,10)||0)?b:a));
+  const keep=keepToken||newest.token;
+  let n=0;
+  for(const f of files){
+    if(f.token===keep) continue;
+    try{
+      await httpFetch(`https://open.feishu.cn/open-apis/drive/v1/files/${f.token}?type=file`,{method:'DELETE',headers:{Authorization:'Bearer '+token}});
+      n++;
+    }catch(e){console.warn('收敛同名旧档失败:',docName,e&&e.message);}
+  }
+  return n;
 }
 
 /**
@@ -1701,7 +1795,10 @@ async function _syncUploadPipeline(onProgress){
    * 写入失败仅降级组员感知速度(红点5分钟节流全量比对仍在),不影响数据本体。 */
   try{
     /* V10.25.2: 通知中的照片/视频数取 uploaded(真实新上传量),避免云端命中跳过项被虚报 */
-    const notice={type:'data_update_notice',version:syncData.version,timestamp:syncData.timestamp,vehicleCount:syncData.vehicleCount,uploadedBy:syncData.uploadedBy,photoCount:photoStat.uploaded,videoCount:videoStat.uploaded};
+    /* V10.31.2 需求1: mediaAt = 媒体台账最近一次上云时间。
+     * 组员端据此感知"组长只改了资源库、车型 payload 没变"的媒体更新。 */
+    const _mediaAt=(typeof MediaLibrary!=='undefined'&&MediaLibrary&&typeof MediaLibrary.mediaCloudAt==='function')?MediaLibrary.mediaCloudAt():0;
+    const notice={type:'data_update_notice',version:syncData.version,timestamp:syncData.timestamp,vehicleCount:syncData.vehicleCount,uploadedBy:syncData.uploadedBy,photoCount:photoStat.uploaded,videoCount:videoStat.uploaded,mediaAt:_mediaAt};
     await uploadJsonToDataFeishu(token,'data_update_notice.json',JSON.stringify(notice),cfg.syncSub);
   }catch(e){console.warn('[同步]数据更新通知写入失败(组员感知退化为全量比对):',e.message);}
   _prog(97,'写入同步水位...');
@@ -1776,6 +1873,21 @@ function doSyncUpload(){
       }
       // V10.3 问题5.2: 上传成功即消化红点提示(本地即云端最新版)
       _setSyncNewDot(false);
+      /* V10.31.2: 车型 payload 已带最新媒体路径 → 刷新指纹基线;
+       * 并把资源库里媒体增删改的登记表一并补交云端(删除墓碑/新增登记)。 */
+      _markMediaFingerprint();
+      /* V10.31.2: 全量上传成功 = 云端已等于本地 → 清空"本机未上云改动"台账,
+       * 否则这些车会被永久当成"本地优先", 后续云端其他设备的改动静默失效。 */
+      if(typeof clearLocalDirty==='function')clearLocalDirty();
+      try{
+        const _ML2=(typeof MediaLibrary!=='undefined')?MediaLibrary:null;
+        if(_ML2&&typeof _ML2.flushRegistrySync==='function'){
+          const okR=await _ML2.flushRegistrySync();
+          if(!okR&&_ML2&&typeof _ML2.mediaRegistryDirty==='function'&&_ML2.mediaRegistryDirty()){
+            addSyncLog('媒体台账未能上云(已保留, 下次自动重试)','red');
+          }
+        }
+      }catch(e){ console.warn('[同步] 媒体台账补交失败(已保留待重试)',e); }
       const cv=document.getElementById('sync-cloud-ver');
       if(cv)cv.textContent='已连接 · v'+APP_VERSION+' (最新)';
       const ss=document.getElementById('sync-status-text');
@@ -1804,6 +1916,48 @@ function doSyncUpload(){
  * 权限: 仅组长;飞书未配置时静默跳过(不打扰组员端保存)。
  * 失败: 明确toast告知且数据保留本地,下次保存或手动上传自动重试。
  */
+/* ============================================================
+ * V10.31.2 媒体路径指纹（修复"删图/删车不同步到云端"）
+ * ------------------------------------------------------------
+ * 旧自动同步只检测 base64 新增媒体。于是下列操作完全不会触发上云:
+ *   ① 删除车型里某张已上云的照片/视频(只改 photoPaths 下标, 无 base64);
+ *   ② 删除整台车型;
+ *   ③ 资源库里改登记(改名/移归属/彻底删除)。
+ * 云端 payload 仍引用旧媒体, 其他设备一拉就"复活", 这就是
+ * "媒体增删改没同步到云端""拉取回来又出现"的根因。
+ * 这里对"已上云媒体路径集合"做指纹, 路径集合变化即视为媒体改动。
+ * ============================================================ */
+const MEDIA_FP_KEY='tcg_media_path_fp';
+function _mediaFingerprint(){
+  const parts=[];
+  try{
+    (VEHICLES||[]).forEach(function(v){
+      const ph=(v.photoPaths||[]).filter(function(p){ return p&&!/^data:/i.test(p); });
+      const vd=(v.videoPaths||[]).filter(function(p){ return p&&!/^data:/i.test(p); });
+      parts.push(String(v.id)+'#'+ph.join(',')+'|'+vd.join(','));
+    });
+  }catch(e){ return ''; }
+  parts.sort();
+  const str=parts.join(';');
+  let h=5381;
+  for(let i=0;i<str.length;i++){ h=((h<<5)+h+str.charCodeAt(i))|0; }
+  return 'f'+(h>>>0).toString(36)+'_'+str.length;
+}
+/** 媒体路径集合相对上次成功上云是否变化(首次运行自动基线化, 不误报) */
+function _mediaFpChanged(){
+  try{
+    const cur=_mediaFingerprint();
+    if(!cur) return false;
+    const prev=localStorage.getItem(MEDIA_FP_KEY);
+    if(prev===null){ localStorage.setItem(MEDIA_FP_KEY,cur); return false; }
+    return prev!==cur;
+  }catch(e){ return false; }
+}
+/** 上云成功后写入基线(手动/自动同步共用) */
+function _markMediaFingerprint(){
+  try{ localStorage.setItem(MEDIA_FP_KEY,_mediaFingerprint()); }catch(e){}
+}
+
 let _autoSyncBusy=false;
 let _autoSyncTimer=null;
 const AUTO_SYNC_DEBOUNCE_MS=8000;
@@ -1832,7 +1986,30 @@ async function _runAutoSyncAfterSave(){
   _autoSyncTimer=null;
   if(_autoSyncBusy||!canEdit())return;
   const pending=detectPendingLocalMedia();
-  if(!pending.photos&&!pending.videos)return;  // 无待上云媒体: 纯文字编辑,不惊动云端
+  const _fpChanged=_mediaFpChanged();
+  const _ML=(typeof MediaLibrary!=='undefined')?MediaLibrary:null;
+  const _regDirty=!!(_ML&&typeof _ML.mediaRegistryDirty==='function'&&_ML.mediaRegistryDirty());
+  /* V10.31.2 需求1【纯文字改动 / 无媒体车型也必须上云】
+   * 旧判定只看 ①未上云 base64 媒体 ②媒体路径指纹变化。
+   * 现场后果(用户反馈"本地改了云端没变"):
+   *   · 新建一台只填文字、还没加照片的车  → 无 base64、路径集合为空且没变 → 直接 return,
+   *     车永远不上云, 组员端永远看不到;
+   *   · 把一台本来没媒体的车删掉          → 同上, 云端记录一直在, 下次拉取还有复活风险;
+   *   · 只改配置/备注/断电位置等文字字段  → 两个条件都不满足, 改动静默丢弃。
+   * 现在把 State 层的未上云意图(add/edit/del)作为第三个触发条件, 有意图就必须跑管线。 */
+  const _dirtyMap=(typeof localDirtyMap==='function')?localDirtyMap():{};
+  const _dirtyCount=_dirtyMap?Object.keys(_dirtyMap).length:0;
+  /* 只有登记表脏(资源库增删改)且车型侧无任何改动时, 单补台账更轻 */
+  if(!pending.photos&&!pending.videos&&!_fpChanged&&!_dirtyCount&&_regDirty){
+    try{
+      const okR=await _ML.flushRegistrySync();
+      if(okR)addSyncLog('资源库变更已同步至云端','green');
+      else addSyncLog('资源库变更未上云(已保留, 下次自动重试)','red');
+    }catch(e){console.warn('[自动同步] 登记表补交失败',e);}
+    return;
+  }
+  /* V10.31.2: 无 base64 新增但媒体路径集合变了(删图/删车/换图), 或存在未上云车型意图, 都要上云 */
+  if(!pending.photos&&!pending.videos&&!_fpChanged&&!_dirtyCount)return;
   _autoSyncBusy=true;
   /* V10.31.0(用户第13.3条): 自动同步也要有进度与结果反馈, 但它是"用户没主动点"
    * 的后台动作, 直接弹模态会打断正在录入的人。故改用 dock 浮层(右下角):
@@ -1861,6 +2038,10 @@ async function _runAutoSyncAfterSave(){
       showToast('✅ '+doneText+'，已通知组员更新');
     }
     addSyncLog(`新数据自动同步完成 · ${r.vehicles}条 · 照片${r.photos}张 · 已通知组员更新`,'green');
+    /* V10.31.2: payload 已含最新媒体路径, 记录指纹基线; 顺手补交媒体登记表 */
+    _markMediaFingerprint();
+    if(typeof clearLocalDirty==='function')clearLocalDirty();   // 已全量上云, 清未上云台账
+    try{ if(_ML&&typeof _ML.flushRegistrySync==='function')await _ML.flushRegistrySync(); }catch(e){}
     _setSyncNewDot(false);
     const cv=document.getElementById('sync-cloud-ver');
     if(cv)cv.textContent='已连接 · v'+APP_VERSION+' (最新)';
@@ -1974,22 +2155,71 @@ async function doSyncDownload(){
         if(needMirror){
           /* 云端有更新: 执行完整镜像对齐(仅在有更新时执行,避免云端无
            * 变化时误删组员本地导入的备份数据) */
-          const localIds=new Set(VEHICLES.map(v=>v.id));
-          const cloudIds=new Set(cloudVehicles.map(v=>v.id));
-          let addedCount=0,updatedCount=0,removedCount=0;
-          // 正向差集: 云端权威字段覆盖,保留本地扩展字段
-          const nextVehicles=cloudVehicles.map(sv=>{
-            if(localIds.has(sv.id))updatedCount++;else addedCount++;
-            const local=VEHICLES.find(x=>x.id===sv.id);
-            const nv=Object.assign({},local,sv);
-            ['photoPaths','videoPaths','photoSections','photoLabels'].forEach(k=>{if(Array.isArray(nv[k]))nv[k]=nv[k].slice();});
+          /* V10.31.2 需求1【镜像同步必须尊重"本机未上云改动"】
+           * 纯镜像 = 云端说啥就是啥, 于是本机三类改动都会被一次拉取吃掉:
+           *   · 现场断网新增的车(云端没有) → 反向差集直接删, 数据永久丢失
+           *   · 本机刚删掉的车(云端还在)   → 又被拉回来"复活"
+           *   · 本机刚改过的车             → 被云端旧值覆盖, 改动静默失效
+           * 这里引入 State 层的 dirty 台账(add/edit/del)参与合并决策:
+           *   del  → 云端记录跳过, 不复活; 上云后在云端消失
+           *   add/edit → 本地优先(云端字段做底, 本地覆盖), 并保留在本地独有集合中
+           *   无意图 → 维持原镜像语义(云端删了就删), 删除传播不受影响
+           */
+          const _dirty=(typeof localDirtyMap==='function')?localDirtyMap():{};
+          const _intent=function(id){const d=_dirty[String(id)];return (d&&d.t)?d.t:null;};
+          const localById=new Map(VEHICLES.map(function(v){return [String(v.id),v];}));
+          const cloudIds=new Set(cloudVehicles.map(function(v){return String(v.id);}));
+          let addedCount=0,updatedCount=0,removedCount=0,keptLocal=0,revivedBlocked=0;
+          const removedLocals=[];   // 云端已删 → 本地要跟着删的车(用于级联回收媒体)
+          const nextVehicles=[];
+          // 正向: 云端顺位遍历, 尊重本机意图
+          cloudVehicles.forEach(function(sv){
+            const cid=String(sv.id);
+            const local=localById.get(cid);
+            const it=_intent(cid);
+            if(it==='del'){ revivedBlocked++; return; }          // 本机待删: 不复活
+            let nv;
+            if(!local){
+              addedCount++;
+              nv=Object.assign({},sv);
+            }else if(it==='add'||it==='edit'){
+              keptLocal++;                                        // 本机改动优先, 云端不覆盖
+              nv=Object.assign({},sv,local);
+            }else{
+              updatedCount++;
+              nv=Object.assign({},local,sv);
+            }
+            ['photoPaths','videoPaths','photoSections','photoLabels'].forEach(function(k){if(Array.isArray(nv[k]))nv[k]=nv[k].slice();});
             /* 本机尚未上云的 base64 媒体不能因为一次拉取而丢失(下轮同步重试) */
             _keepPendingLocalMedia(local,nv);
-            nv.pinyin=getPinyin(sv.display);
-            return nv;
+            nv.pinyin=getPinyin(nv.display);
+            nextVehicles.push(nv);
           });
-          // 反向差集: 本地存在但云端已删除 → 移除(删除传播核心)
-          localIds.forEach(id=>{if(!cloudIds.has(id))removedCount++;});
+          // 反向: 本地有、云端无
+          VEHICLES.forEach(function(lv){
+            const lid=String(lv.id);
+            if(cloudIds.has(lid)) return;
+            const it=_intent(lid);
+            if(it==='add'||it==='edit'){
+              // 本机新增/改动尚未上云: 保留, 否则用户刚录的车会被云端"删掉"
+              keptLocal++;
+              nextVehicles.push(lv);
+            }else if(it==='del'){
+              /* 本机已删且云端也已不存在: 意图已达成(另一台设备已传播), 不计入删除 */
+            }else{
+              removedCount++;                                     // 云端已删 → 传播删除
+              removedLocals.push({id:lv.id,display:lv.display});
+            }
+          });
+          /* 云端删除传播时, 被删车的独享媒体不能变成"孤儿文件": 先级联进回收站
+           * (只解除引用+打墓碑, 不删文件), 否则组员端图还在、车没了, 资源库越积越乱。 */
+          if(removedLocals.length && typeof MediaLibrary!=='undefined' && MediaLibrary && typeof MediaLibrary.trashVehicleMedia==='function'){
+            try{
+              let _n=0;
+              removedLocals.forEach(function(x){ _n += (MediaLibrary.trashVehicleMedia(x.id,x.display)||0); });
+              if(_n) addSyncLog('云端删除传播 · 级联回收媒体 '+_n+' 项','gray');
+            }catch(e){ console.warn('[同步] 删除级联媒体失败',e); }
+          }
           // 原地替换: VEHICLES为const引用,persistVehicles/渲染闭包均持此引用
           // A3状态守卫: 走State.replaceVehicles(语义同旧length=0+push)
           State.replaceVehicles(nextVehicles);
@@ -1997,9 +2227,10 @@ async function doSyncDownload(){
           const totalChanges=addedCount+updatedCount+removedCount;
           // V10.6.0 问题4: 拉取合并后立即持久化——组员端重启后仍保有最新数据
           if(totalChanges>0)persistVehicles();
-          if(totalChanges>0){
-            _summaryOut=`数据同步完成：新增${addedCount}条，更新${updatedCount}条，删除${removedCount}条 ${syncData.version||''}`;
-            addSyncLog(`从飞书拉取完成 · 新增${addedCount}条 更新${updatedCount}条 删除${removedCount}条 · ${syncData.version||''}`,'green');
+          if(totalChanges>0||keptLocal||revivedBlocked){
+            const _guard=(keptLocal||revivedBlocked)?`，本机未上云改动已保留${keptLocal}条${revivedBlocked?('/拦截误复活'+revivedBlocked+'条'):''}`:'';
+            _summaryOut=`数据同步完成：新增${addedCount}条，更新${updatedCount}条，删除${removedCount}条${_guard} ${syncData.version||''}`;
+            addSyncLog(`从飞书拉取完成 · 新增${addedCount}条 更新${updatedCount}条 删除${removedCount}条${_guard} · ${syncData.version||''}`,'green');
           }else{
             _summaryOut=`数据已是最新 ${syncData.version||''}（共${syncData.vehicleCount||0}条）`;
             addSyncLog(`从飞书拉取完成 · 数据已是最新 · ${syncData.vehicleCount}条`,'green');
@@ -2023,6 +2254,18 @@ async function doSyncDownload(){
         if(typeof MediaLibrary !== 'undefined' && MediaLibrary && typeof MediaLibrary.mediaRegistryPull === 'function'){
           try{
             if(await MediaLibrary.mediaRegistryPull()) renderVehicleList();
+            /* V10.31.2: 拉取只做合并(云端∪本地), 本机若有"还没传上去"的删除墓碑,
+             * 云端下一次又会把它拉回来 → 出现"删了又复活"。合并后立刻补交一次,
+             * 让本地删除/新增的登记真正落到云端, 双向收敛而不是单向覆盖。 */
+            if(typeof MediaLibrary.flushRegistrySync === 'function'){
+              const okR=await MediaLibrary.flushRegistrySync();
+              if(okR)addSyncLog('媒体台账已双向合并上云','green');
+            }
+            /* V10.31.2 需求1: 记录"已看到"的媒体上云时间, 避免同一条媒体更新反复亮红点 */
+            try{
+              const _ca=(typeof MediaLibrary.mediaCloudAt==='function')?MediaLibrary.mediaCloudAt():Date.now();
+              localStorage.setItem('tcg_media_seen_at', String(_ca||Date.now()));
+            }catch(e){}
           }catch(e){ console.warn('[同步] 媒体登记表拉取失败', e); }
         }
       }
@@ -2035,6 +2278,21 @@ async function doSyncDownload(){
     // V10.15.6 账号级字段选项云同步: 车辆镜像完成后顺带拉取云端选项, 保证
     // 组长增删改的断电位置/钥匙/步骤选项跨设备一致; 无数据/网络失败静默保持本地。
     if(typeof syncFieldOptionsFromCloud==='function'){syncFieldOptionsFromCloud();}
+    /* V10.31.2 需求1/3【拉取后的反向传播】
+     * 拉取会保留"本机未上云改动"(新增/编辑/删除), 但这些改动如果不回传,
+     * 就永远只在组长这台机器上可见 —— 用户看到的现象是"我这边改了, 组员那边没有"。
+     * 因此: 有未上云改动 → 立即调度一次上传把它们传上去;
+     *       没有未上云改动 → 把当前媒体路径设为指纹基线, 避免每次拉取都误触发上传。 */
+    try{
+      const _dmd=(typeof localDirtyMap==='function')?localDirtyMap():{};
+      const _dn=_dmd?Object.keys(_dmd).length:0;
+      if(_dn>0&&typeof scheduleAutoSyncAfterSave==='function'){
+        addSyncLog('检测到本机未上云改动 '+_dn+' 条，已调度回传云端','blue');
+        scheduleAutoSyncAfterSave();
+      }else if(typeof _markMediaFingerprint==='function'){
+        _markMediaFingerprint();
+      }
+    }catch(e){ console.warn('[同步] 拉取后反向传播调度失败',e); }
     if(P){ if(!_fatal){P.stage('拉取媒体台账','done');P.success(_summaryOut||'数据已是最新');} }
     else if(_summaryOut&&!_fatal)showToast(_summaryOut);
   }catch(err){
@@ -2110,6 +2368,12 @@ async function checkCloudDataUpdate(force){
       const notice=await downloadJsonFromDataFeishu(noticeToken,'data_update_notice.json',cfg.syncSub);
       if(notice&&notice.type==='data_update_notice'&&notice.timestamp){
         const noticeTs=new Date(notice.timestamp).getTime();
+        /* V10.31.2 需求1【媒体台账独立感知】
+         * 组长在资源库新增/删除媒体时车型 payload 通常不变, 只比 timestamp 会漏,
+         * 组员端就永远不知道要去拉台账(现象: "我这边图删了/加了, 组员那边没动静")。 */
+        const _seenMedia=(function(){ try{ return parseInt(localStorage.getItem('tcg_media_seen_at')||'0',10)||0; }catch(e){ return 0; } })();
+        const cloudMediaAt=parseInt(notice.mediaAt||0,10)||0;
+        const mediaNew=cloudMediaAt>_seenMedia;
         if(noticeTs>localTs){
           _setSyncNewDot(true);
           const hint=document.getElementById('sync-new-hint-text');
@@ -2117,6 +2381,12 @@ async function checkCloudDataUpdate(force){
           const cv1=document.getElementById('sync-cloud-ver');
           if(cv1&&notice.version)cv1.textContent='有新数据 · '+notice.version;
           console.log('[同步] 通过更新通知感知到新数据:',notice.version,notice.timestamp);
+        }else if(mediaNew){
+          /* 车型数据没更新但媒体台账有更新 → 只提示拉取媒体, 不当成"车型新版本"。 */
+          _setSyncNewDot(true);
+          const hintM=document.getElementById('sync-new-hint-text');
+          if(hintM)hintM.textContent='云端资源库有更新(新增/删除媒体)，请拉取同步';
+          console.log('[同步] 感知到媒体台账更新 mediaAt=',cloudMediaAt);
         }else{
           _setSyncNewDot(false);
           const cv2=document.getElementById('sync-cloud-ver');
@@ -2219,8 +2489,53 @@ function triggerImportBackup(){
  * 策略: 智能合并——同ID覆盖,新增追加,导入前二次确认(防止误操作覆盖本地数据)
  * @param {HTMLInputElement} inputEl - 文件选择input元素
  */
+
+/**
+ * V10.31.2 需求1【恢复备份时的媒体合并】
+ * 备份里的路径是"备份那一刻"的事实, 但本机可能有备份时刻之后才拍、还没上云的照片
+ * (data: base64)。旧代码直接 `v.photoPaths=sv.photoPaths||[]` 把本地数组整体换掉,
+ * 这些待上传媒体当场丢失, 用户看到的是"恢复备份后刚拍的照片没了"。
+ * 规则: 备份路径在前(保持备份内的板块/标签顺序), 本地仍存在的非 base64 路径去重追加,
+ *       本地待上云 base64 一律追加到最后, 板块/标签同步补齐保证下标对齐。
+ */
+function _mergeRestoreMedia(target, src){
+  if(!target) return src;
+  const sv = src || {};
+  function merge(kind, secKey, labKey){
+    const fromBak = Array.isArray(sv[kind]) ? sv[kind] : [];
+    const localArr = Array.isArray(target[kind]) ? target[kind] : [];
+    const out = [];
+    const outSec = [];
+    const outLab = [];
+    fromBak.forEach(function(p, i){
+      if(!p || out.indexOf(p) >= 0) return;
+      out.push(p);
+      if(secKey) outSec.push((sv[secKey] || [])[i] || 'exterior');
+      if(labKey) outLab.push((sv[labKey] || [])[i] || '');
+    });
+    localArr.forEach(function(p, i){
+      if(!p || out.indexOf(p) >= 0) return;
+      out.push(p);
+      if(secKey) outSec.push((target[secKey] || [])[i] || 'exterior');
+      if(labKey) outLab.push((target[labKey] || [])[i] || '');
+    });
+    target[kind] = out;
+    if(secKey) target[secKey] = outSec;
+    if(labKey) target[labKey] = outLab;
+  }
+  merge('photoPaths', 'photoSections', 'photoLabels');
+  merge('videoPaths');
+  target.photos = (target.photoPaths || []).length;
+  target.videos = (target.videoPaths || []).length;
+  return target;
+}
+
 async function handleImportBackup(inputEl, presetData){
-  const file=inputEl.files&&inputEl.files[0];
+  /* V10.31.2 需求1 修复【云端备份恢复必崩】: 云端备份列表点"恢复"时传的是
+   * handleImportBackup(null, data) —— inputEl 为 null, 旧版第一行直接读
+   * inputEl.files 抛 "Cannot read properties of null (reading 'files')",
+   * 恢复按钮点了没任何反应, 只有控制台报错。改为空值安全读取。 */
+  const file=(inputEl&&inputEl.files)?inputEl.files[0]:null;
   if(!file&&!presetData){return;}
   if(file&&file.size>50*1024*1024){showToast('备份文件过大(>50MB),请检查文件');return;}
   showToast('正在读取备份文件...');
@@ -2251,6 +2566,12 @@ async function handleImportBackup(inputEl, presetData){
     }else if(Array.isArray(data)&&data.length>0&&data[0].id!==undefined){
       vehicles=data;
       sourceType='裸数组格式';
+    }else if(data&&Array.isArray(data.vehicles)&&data.vehicles.length&&data.vehicles[0]&&data.vehicles[0].id!==undefined){
+      /* V10.31.2 兜底: 早期 doBackup 写出的备份没有 type 字段, 只靠上面两个
+       * 精确匹配会全部落空 → "备份文件中没有车辆数据", 历史备份永远恢复不了。
+       * 只要 vehicles 是车型数组就按应用备份处理(只放宽识别, 不改合并语义)。 */
+      vehicles=data.vehicles;
+      sourceType='应用备份('+(data.version||data.appVersion||'v?')+')';
     }
     
     if(!vehicles||!vehicles.length){throw new Error('备份文件中没有车辆数据');}
@@ -2269,10 +2590,13 @@ async function handleImportBackup(inputEl, presetData){
       showConfirm('导入备份确认',msg,()=>resolve(true));
       confirmCancelCallback=()=>resolve(false);
     });
-    if(!ok){showToast('已取消导入');inputEl.value='';return;}
+    if(!ok){showToast('已取消导入');if(inputEl)inputEl.value='';return;}
     
     // 执行合并
     let added=0,updated=0;
+    /* V10.31.2 需求1: 记录本次恢复命中的车型 id 与意图(覆盖=edit / 新增=add),
+     * 恢复完统一标记"本机未上云改动", 否则下一次拉取会把刚恢复的数据冲掉 */
+    const _importMarks=[];
     vehicles.forEach(sv=>{
       const v=VEHICLES.find(x=>x.id===sv.id);
       if(v){
@@ -2280,45 +2604,83 @@ async function handleImportBackup(inputEl, presetData){
         v.display=sv.display;v.brand=sv.brand;v.series=sv.series;v.config=sv.config;
         v.powerType=sv.powerType;v.position=sv.position;v.steps=sv.steps;
         v.keyFrame=sv.keyFrame;v.keyContainer=sv.keyContainer;v.remarks=sv.remarks;
-        v.photoPaths=sv.photoPaths||[];v.photos=sv.photos||0;
-        v.photoSections=sv.photoSections;v.photoLabels=sv.photoLabels;v.keyPhotoRemark=sv.keyPhotoRemark;
-        v.videoPaths=sv.videoPaths||[];v.videos=sv.videos||0;
+        /* V10.31.2 需求1: 媒体改为"备份路径 + 本机待上传媒体"合并。
+         * 旧代码 `v.photoPaths=sv.photoPaths||[]` 会把本机在备份之后新拍、尚未上云的
+         * base64 照片整体抹掉, 并把 photoSections 写成 undefined, 恢复后照片板块全部
+         * 退回 exterior、标签丢失(用户看到的是"恢复备份后照片乱套了")。 */
+        _mergeRestoreMedia(v, sv);
+        v.keyPhotoRemark=sv.keyPhotoRemark;
         if(sv.size!==undefined)v.size=sv.size;
         if(sv.brandId!==undefined)v.brandId=sv.brandId;
         v.pinyin=getPinyin(sv.display);
         updated++;
+        _importMarks.push({id:sv.id,t:'edit'});
       }else{
         // 新增: 构造完整车辆对象
         const nv={
           id:sv.id,display:sv.display,brand:sv.brand,series:sv.series,
           config:sv.config,powerType:sv.powerType,position:sv.position,
           steps:sv.steps,keyFrame:sv.keyFrame,keyContainer:sv.keyContainer,
-          remarks:sv.remarks,photoPaths:sv.photoPaths||[],photos:sv.photos||0,
-          photoSections:sv.photoSections,photoLabels:sv.photoLabels,keyPhotoRemark:sv.keyPhotoRemark,
-          videoPaths:sv.videoPaths||[],videos:sv.videos||0
+          remarks:sv.remarks,photoPaths:(sv.photoPaths||[]).slice(),photos:(sv.photoPaths||[]).length,
+          photoSections:[],photoLabels:[],keyPhotoRemark:sv.keyPhotoRemark,
+          videoPaths:(sv.videoPaths||[]).slice(),videos:(sv.videoPaths||[]).length
         };
+        /* V10.31.2 需求1: 新增分支同样过一遍媒体合并 —— 保证 photoSections/photoLabels
+         * 与 photoPaths 等长对齐(备份里字段缺失时旧代码会留下 undefined, 渲染时越界) */
+        _mergeRestoreMedia(nv, sv);
         if(sv.size!==undefined)nv.size=sv.size;
         if(sv.brandId!==undefined)nv.brandId=sv.brandId;
         nv.pinyin=getPinyin(sv.display);
         State.pushVehicle(nv); // A3状态守卫: 追加预构建对象(持久化由下方统一persistVehicles一次)
         added++;
+        _importMarks.push({id:sv.id,t:'add'});
       }
     });
     
     // 保存到本地
     persistVehicles();
+    /* V10.31.2: 新版备份带媒体快照(登记表/回收站/删除队列), 恢复时一并合并,
+     * 否则恢复完登记表仍是当前状态, 备份时刻已删的图会被当成"存活"重新展示。 */
+    let _mediaImportText='';
+    try{
+      const _ML=(typeof MediaLibrary!=='undefined')?MediaLibrary:null;
+      if(data&&data.media&&_ML&&typeof _ML.applyBackupSnapshot==='function'){
+        const ap=_ML.applyBackupSnapshot(data.media);
+        _mediaImportText=` · 媒体台账${ap.registry}条/回收站${ap.trash}条/待清理${ap.queue}条`;
+      }
+    }catch(e){console.warn('[导入] 媒体快照应用跳过',e);}
+    /* V10.31.2 需求1【恢复备份必须登记为"本机未上云改动"】—— "恢复完又被拉取冲掉"的根因。
+     * doSyncDownload 镜像策略是"云端为唯一真源", 只有 State 里带 add/edit/del 意图的车型
+     * 才享有本地优先。旧代码恢复备份只写 VEHICLES 不写意图, 于是下一次拉取:
+     *   · 备份里有、云端没有的车 → 被当"云端已删除"直接删掉(用户: 恢复完同步一次全没了)
+     *   · 备份覆盖过的车          → 被云端旧值原样盖回(用户: 恢复了一个寂寞)
+     * 这里逐条标脏, 并在下面立即调度一次回传, 让恢复结果真正落到云端。 */
+    let _dirtyMarked=0;
+    try{
+      if(typeof markLocalDirty==='function'){
+        _importMarks.forEach(function(m){
+          try{ markLocalDirty(m.id,m.t); _dirtyMarked++; }catch(e){}
+        });
+      }
+    }catch(e){console.warn('[导入] 标记待上云失败',e);}
+    /* 恢复后媒体路径集合可能整体变化: 用恢复结果重建指纹基线, 否则紧接着的拉取会拿旧指纹
+     * 判定"媒体没变", 恢复出来的图一直不上云。 */
+    try{ if(typeof _markMediaFingerprint==='function')_markMediaFingerprint(); }catch(e){}
+    /* 组长端立刻把恢复结果回传云端(8 秒防抖); 组员端无权限时函数内部静默跳过,
+     * 但上面已写入 dirty, 组员本机数据不会再被云端覆盖。 */
+    try{ if(typeof scheduleAutoSyncAfterSave==='function')scheduleAutoSyncAfterSave(); }catch(e){}
     // 刷新界面
     if(typeof renderVehicleList==='function')renderVehicleList();
     if(typeof refreshVehicleCount==='function')refreshVehicleCount();
     
-    const result=`导入完成 · 新增${added}条 · 覆盖${updated}条`;
+    const result=`导入完成 · 新增${added}条 · 覆盖${updated}条${_mediaImportText}`+( _dirtyMarked?` · 待上云${_dirtyMarked}条`:'');
     showToast(result);
-    addSyncLog(`备份导入完成 · 来源:${sourceType} · 新增${added}条 · 覆盖${updated}条`,'green');
+    addSyncLog(`备份导入完成 · 来源:${sourceType} · 新增${added}条 · 覆盖${updated}条${_mediaImportText}`,'green');
   }catch(e){
     showToast('导入失败: '+e.message);
     addSyncLog('备份导入失败: '+e.message,'red');
   }finally{
-    inputEl.value='';
+    if(inputEl)inputEl.value='';
   }
 }
 
@@ -2348,7 +2710,16 @@ async function openCloudBackupList(){
     if(meta)meta.textContent='共 '+files.length+' 份备份（按时间倒序）';
     if(list)list.innerHTML=files.map(f=>{
       const ms=Number(f.modified_time||0)*1000;
-      const t=ms>0?new Date(ms).toISOString().slice(0,19).replace('T',' '):'时间未知';
+      /* V10.31.2 需求1: 备份时间必须按本机时区显示。
+       * 旧实现 toISOString() 是 UTC, 北京用户看到的备份时间比实际早 8 小时 ——
+       * "我 10 点的备份怎么显示 2 点" 会直接导致用户怀疑选错了备份。 */
+      /* helper 兜底: E2E 沙箱按命名块抽函数源码, 模块级 _fmtLocalDT 不在抽取范围内,
+         这里退化为等效内联格式化, 保证脚本单跑不 ReferenceError。 */
+      const t=ms>0?(typeof _fmtLocalDT==='function'?_fmtLocalDT(ms):(function(){
+        const d=new Date(ms), p=function(n){return (n<10?'0':'')+n;};
+        return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+
+          p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds());
+      })()):'时间未知';
       const kb=Number(f.size)>0?Math.round(Number(f.size)/1024)+'KB':'';
       const meta2=kb?(t+' · '+kb):t;
       /* 按 token 恢复: 同名多档(vehicle_backup_2026-10-03.json 两份)必须能选到较早的那份 */
@@ -2542,6 +2913,30 @@ async function syncSelfCheck(){
       });
     } catch (e) { /* ignore */ }
     add('本地待上云媒体', localPending === 0, localPending === 0 ? '无积压（全部媒体已上云或本就无媒体）' : ('积压 ' + localPending + ' 项 base64 媒体：每轮保存/上传都会自动重试，持续失败请看下方媒体目录结论'));
+
+    /* ---- 5.1 媒体台账待上云 + 本机未上云车型改动 + 待清理删除队列（V10.31.2 需求1/3）----
+     * 这三项以前完全没有可观测入口: 台账/改动/删除一旦某轮上传失败就静默留在本机,
+     * 用户看到的是"有同步按钮、也没报错, 但云端就是没变"。自检里补上并顺手补交。 */
+    try {
+      const _ML = (typeof MediaLibrary !== 'undefined') ? MediaLibrary : null;
+      const dirtyReg = !!(_ML && typeof _ML.mediaRegistryDirty === 'function' && _ML.mediaRegistryDirty());
+      if (dirtyReg && _ML && typeof _ML.flushRegistrySync === 'function') {
+        try { await _ML.flushRegistrySync(); } catch (e) { /* 保留标记, 下面按实际状态报告 */ }
+      }
+      const stillDirty = !!(_ML && typeof _ML.mediaRegistryDirty === 'function' && _ML.mediaRegistryDirty());
+      const regLive = (_ML && typeof _ML.registryRows === 'function') ? Object.keys(_ML.registryRows() || {}).length : 0;
+      add('媒体台账待上云', !stillDirty, stillDirty ? ('仍有变更未能写入云端（本地 ' + regLive + ' 条登记）：多为飞书限流/目录满，稍后会自动重试') : ('已与云端一致 · 本地 ' + regLive + ' 条登记'));
+
+      let dirtyVeh = 0;
+      try { const m = (typeof localDirtyMap === 'function') ? localDirtyMap() : {}; dirtyVeh = m ? Object.keys(m).length : 0; } catch (e) { dirtyVeh = 0; }
+      add('本机未上云车型改动', dirtyVeh === 0, dirtyVeh === 0 ? '无（本机数据已全部上云）' : ('有 ' + dirtyVeh + ' 条新增/修改/删除尚未上云：拉取时会保留本机版本并自动回传，也可点「上传数据至飞书」立即同步'));
+
+      let qPending = 0;
+      try { qPending = (_ML && typeof _ML.deleteQueuePending === 'function') ? (_ML.deleteQueuePending() || []).length : 0; } catch (e) { qPending = 0; }
+      add('云端待清理删除队列', qPending === 0, qPending === 0 ? '无待清理项' : ('有 ' + qPending + ' 项排队：GitHub Action 每 15 分钟消费一次（COS/飞书/GitHub 三处清理）'));
+    } catch (e) {
+      add('媒体台账待上云', false, '检查异常：' + (e && e.message ? e.message : String(e)));
+    }
     if (P) { P.set(80, '本地待上云媒体 ' + localPending + ' 项'); P.stage('本地待上云', 'done'); }
 
     /* ---- 6. 对象存储 COS（只读判断，不签发凭据）---- */

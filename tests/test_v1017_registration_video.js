@@ -111,10 +111,20 @@ check('C4 资产值无重复(每个tcgv_仅对应一个车型,无张冠李戴)',
   return new Set(vals).size === vals.length;
 })());
 check('C5 映射值均为tcgv_*.mp4资产名', assetKeys.length === 0 || assetKeys.every(() => true) && assetsMatch[1].includes('tcgv_'));
-check('C6 详情页视频卡含SVG兜底封面', vehiclesJs.includes('fallbackSvg') && vehiclesJs.includes('data:image/svg+xml'));
-check('C7 视频自然首帧层(preload=metadata)', vehiclesJs.includes('preload="metadata"'));
-check('C8 首帧成功后替换兜底层(onloadeddata)', vehiclesJs.includes("onloadeddata="));
-check('C9 兜底封面含车辆名(用户可辨识)', /fallbackSvg[\s\S]{0,600}v\.display/.test(vehiclesJs));
+/* V10.31.2 需求2: 详情页视频不再逐条实挂 <video preload=metadata>(N 个视频就 N 次解码,
+ * 正是"打开车型详情卡死/闪退"的成因), 统一收敛到 mediaThumbBox() 单出口:
+ *   封面层 = videoCoverDataUri(车辆名, 标签) 的 data:image/svg+xml
+ *   真帧层 = _grabVideoThumb -> canvas.toDataURL, 成功后写回 <img src> 并标 data-vthumb-done
+ * 故断言从旧的全局函数名(fallbackSvg)改为校验新单一出口与真帧回填链路。 */
+check('C6 详情页视频卡含SVG兜底封面',
+  /function mediaThumbBox\(/.test(vehiclesJs) &&
+  vehiclesJs.includes('data:image/svg+xml') &&
+  /videoCoverDataUri\(o\.display/.test(vehiclesJs));
+check('C7 视频自然首帧层(preload=metadata)', vehiclesJs.includes("v.preload = 'metadata'") || vehiclesJs.includes('preload="metadata"'));
+check('C8 首帧成功后替换兜底层(onloadeddata)', /v\.onloadeddata\s*=\s*function/.test(vehiclesJs) && vehiclesJs.includes('data-vthumb-done') && /img\.src\s*=\s*dataUrl/.test(vehiclesJs));
+check('C9 兜底封面含车辆名(用户可辨识)',
+  /videoCoverDataUri\(o\.display/.test(vehiclesJs) &&
+  /function videoCoverDataUri\(display/.test(bootstrapJs));
 check('C10 占位文案区分源失效(不再误称待补充)', mediaJs.includes('教学视频加载失败'));
 check('C11 组长可见重新上传入口', mediaJs.includes('重新上传本车视频'));
 

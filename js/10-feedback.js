@@ -281,7 +281,7 @@ function renderScreenshotGrid() {
   let html = '';
   _draftScreenshots.forEach((s, i) => {
     html += `<div class="aspect-square relative rounded-xl overflow-hidden">
-      <img src="${s.dataUrl}" class="w-full h-full object-cover">
+      <img loading="lazy" decoding="async" src="${s.dataUrl}" class="w-full h-full object-cover" alt="反馈截图">
       <button onclick="removeFeedbackScreenshot(${i})" class="absolute top-1 right-1 w-5 h-5 bg-black/60 rounded-full flex items-center justify-center">
         <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" class="w-3 h-3"><path d="M18 6L6 18M6 6l12 12"/></svg>
       </button>

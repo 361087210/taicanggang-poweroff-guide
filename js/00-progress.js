@@ -119,12 +119,46 @@
     }
   }
 
+  /* V10.31.2 崩溃/卡死治理: 无 DOM 时不能返回 null
+   * ------------------------------------------------------------
+   * 旧实现 `if(!_ensure()) return null;` —— 调用方普遍写成
+   *   const P = TCGProgress.open({...});  ... P.set(...) / P.success(...)
+   * 一旦 document/body 尚未就绪（WebView 冷启动、页面切换重建 body、
+   * 测试沙箱），open 返回 null，后面每一次 P.xxx() 都是 TypeError。这类错误
+   * 发生在 async 链里就变成 unhandledrejection，用户侧表现就是"点了同步，
+   * 弹窗都没出来，软件直接卡死/闪退"。此处改为永远返回一个可调用的 no-op 句柄。 */
+  var _NOOP = null;
+  function _noopHandle(){
+    if(_NOOP) return _NOOP;
+    var f = function(){ return _NOOP; };
+    _NOOP = {open:f, set:f, inc:f, stage:f, success:f, fail:f, close:f, isOpen:function(){return false;}, run:function(t,fn){return Promise.resolve().then(function(){return fn&&fn(_NOOP);});}, _snapshot:function(){return {open:false,percent:0,lastFail:''};}};
+    return _NOOP;
+  }
+
+  /* V10.31.2: 看门狗 —— 模态遮罩一旦残留，用户点不动任何按钮，只能杀进程，
+   * 体感等同"软件崩溃"。任何任务超时（默认 240s，可用 opts.timeoutMs 覆盖）
+   * 必须自动落到可关闭的失败态，绝不允许无限期占着屏幕。 */
+  function _armWatchdog(ms){
+    _clearWatchdog();
+    var t = Number(ms);
+    if(!isFinite(t) || t <= 0) t = 240000;
+    _state.watchdog = global.setTimeout(function(){
+      _state.watchdog = null;
+      if(!_state.open) return;
+      try{
+        fail('操作超时未完成', '超过 ' + Math.round(t/1000) + ' 秒没有进展，已自动停止等待。数据不会丢失，可关闭后重试；若反复出现，请把此提示截图反馈。');
+      }catch(e){ try{ close(); }catch(_e){} }
+    }, t);
+  }
+  function _clearWatchdog(){ if(_state.watchdog){ global.clearTimeout(_state.watchdog); _state.watchdog = null; } }
+
   function open(opts){
     opts = opts || {};
-    if(!_ensure()) return null;
+    if(!_ensure()) return _noopHandle();
     _state.open = true;
     _state.startAt = _now();
     _state.lastFail = '';
+    _state.onRetry = null;   // V10.31.2: 上一轮任务的重试回调不得残留到新任务
     _state.pendingPct = 0;
     _state.pendingText = opts.subtitle || '';
     _el.classList.remove('tcg-progress--ok', 'tcg-progress--fail', 'tcg-progress--hidden');
@@ -154,6 +188,18 @@
     _state.percent = 0;
     _paint();
     _timerStart();
+    _armWatchdog(opts.timeoutMs);
+    /* V10.31.2: 遮罩双击强制解除 —— 万一某个调用方在异常分支漏了 close，
+     * 模态遮罩会把整屏按钮全部吃掉，用户只能杀进程（体感=崩溃）。
+     * 双击遮罩空白处即关闭提示层；后台任务照常跑完，不会丢数据。 */
+    if(!opts.dock){
+      _el.ondblclick = function(ev){
+        if(ev && ev.target && ev.target.closest && ev.target.closest('.tcg-progress-card')) return;
+        try{ close(); showToastSafe('已收起进度提示，后台任务继续'); }catch(e){}
+      };
+    }else{
+      _el.ondblclick = null;
+    }
     return api;
   }
 
@@ -199,6 +245,7 @@
     _state.pendingPct = 100;
     _paint();
     _clearTimer();
+    _clearWatchdog();
     if(_el){
       _el.classList.add('tcg-progress--ok');
       var t = _q('tcg-progress-title');
@@ -214,8 +261,15 @@
   }
 
   function fail(text, detail){
-    if(!_state.open) return api;
+    /* V10.31.2: 旧实现 `if(!_state.open) return api;` 会把失败彻底吞掉——
+     * 例如 open 因 body 未就绪失败、或调用方提前 close，用户既看不到失败原因
+     * 也看不到任何出口，只剩"点了没反应"。改为失败态必须可见。 */
+    if(!_state.open){
+      open({title: '操作失败'});
+      if(!_state.open) return _noopHandle();
+    }
     _clearTimer();
+    _clearWatchdog();
     _state.lastFail = String(detail && detail.stack ? detail.stack : (detail || text || ''));
     if(_el){
       _el.classList.add('tcg-progress--fail');
@@ -266,6 +320,7 @@
 
   function close(){
     _clearTimer();
+    _clearWatchdog();
     _state.open = false;
     if(_el){
       _el.classList.remove('tcg-progress--show', 'tcg-progress--ok', 'tcg-progress--fail');
@@ -273,6 +328,15 @@
   }
 
   function isOpen(){ return !!_state.open; }
+
+  /* V10.31.2: toast 是其它模块的可选能力，沙箱/早期加载阶段可能不存在，
+   * 这里做绝对兜底，绝不让"提示组件"因为一句 toast 抛错。 */
+  function showToastSafe(msg){
+    try{
+      if(typeof global.showToast === 'function'){ global.showToast(msg); return; }
+      if(global.console) console.info('[ProgressHub]', msg);
+    }catch(e){}
+  }
 
   function _normText(v){
     if(v == null) return '';
@@ -290,11 +354,20 @@
    */
   function run(title, fn, opts){
     opts = opts || {};
+    /* V10.31.2: 失败默认不再向调用方 rethrow。
+     * 旧实现 catch 内 `throw e` 会让未挂 .catch 的调用方产生 unhandledrejection,
+     * App WebView 中表现为全局错误层甚至掉出应用(用户反馈的"弹窗/进度条崩溃")。
+     * 错误已在进度弹窗内展示, 故默认吞掉并返回 {ok:false,error};
+     * 确需向上传播的调用方显式传 {rethrow:true}。 */
+    function _failWith(e){
+      fail(_normText(e) || (opts.failText || '任务失败'), e);
+      if(opts.rethrow) throw e;
+      return {ok: false, error: e};
+    }
     if(opts.silent){
       return Promise.resolve().then(function(){ return fn && fn(api); }).catch(function(e){
         open({title: title, subtitle: '后台任务失败'});
-        fail(_normText(e) || (opts.failText || '任务失败'), e);
-        throw e;
+        return _failWith(e);
       });
     }
     open({title: title, subtitle: opts.subtitle || '', stages: opts.stages, cancelable: !!opts.cancelable, onCancel: opts.onCancel});
@@ -302,10 +375,7 @@
     return Promise.resolve().then(function(){ return fn && fn(api); }).then(function(r){
       success(opts.successText || '操作完成', null);
       return r;
-    }).catch(function(e){
-      fail(_normText(e) || (opts.failText || '任务失败'), e);
-      throw e;
-    });
+    }).catch(_failWith);
   }
 
   var api = {

@@ -134,6 +134,7 @@ const TEST_SUITES = [
   'test:v10310-feishu-overwrite',
   'test:v10311-feishu-limit',
   'test:v10311-progress',
+  'test:v10312-five',
   'test:media-source-bench',
   'test:cross'
 ];

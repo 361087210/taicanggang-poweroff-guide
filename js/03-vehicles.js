@@ -24,6 +24,164 @@ function mediaPhotoSrc(p){
   }catch(e){}
   return p;
 }
+/* ===========================================================
+ * V10.31.2 缩略图单一真源 (需求: 所有含图片/视频的页面都要有缩略图)
+ * -----------------------------------------------------------
+ * 旧状: 车型列表卡只在"有照片"时出缩略图; 最近查看完全没有缩略图; 资源库
+ * 视频一律是一个灰色 ▶ 方块。用户看到的就是"这个页面没有缩略图/黑块"。
+ * 现统一由 mediaThumbBox() 产出:
+ *   - 图片: 懒加载 <img>, 失败走 thumbImgError 的本地→COS→飞书→缺失链;
+ *   - 视频: 先给 SVG 封面(videoCoverDataUri, 永不黑屏), 再由
+ *     hydrateVideoThumbs() 在进入视口后异步抓真实首帧覆盖, 抓不到保持封面;
+ *   - 任何分支都不返回空容器, 布局永远不会塌陷。
+ * =========================================================== */
+var __vthumbCache = (typeof window!=='undefined' && window.__vthumbCache) ? window.__vthumbCache : (window.__vthumbCache = {});
+var __vthumbBusy = 0;
+var __vthumbQueue = [];
+
+function _isVideoPath(p){
+  if(!p) return false;
+  if(/^data:video\//i.test(p)) return true;
+  return /\.(mp4|mov|m4v|webm|avi|3gp|mkv)(\?|#|$)/i.test(String(p));
+}
+
+/** 视频真实首帧抓取(失败静默返回 null, 调用方保留 SVG 封面) */
+function _grabVideoThumb(src, cb){
+  var done = false;
+  function finish(v){ if(done) return; done = true; try{ cb(v || null); }catch(e){} }
+  var v;
+  try{
+    v = document.createElement('video');
+    v.preload = 'metadata';
+    v.muted = true;
+    v.playsInline = true;
+    v.crossOrigin = 'anonymous';
+    v.setAttribute('muted','');
+    v.style.position = 'absolute';
+    v.style.width = '1px';
+    v.style.height = '1px';
+    v.style.opacity = '0';
+    v.style.pointerEvents = 'none';
+    v.onloadeddata = function(){
+      try{ v.currentTime = Math.min(0.15, (isFinite(v.duration) && v.duration > 0) ? v.duration / 10 : 0.1); }
+      catch(e){ finish(null); }
+    };
+    v.onseeked = function(){
+      try{
+        var vw = v.videoWidth || 0, vh = v.videoHeight || 0;
+        if(!vw || !vh) return finish(null);
+        var w = Math.min(vw, 320);
+        var h = Math.max(1, Math.round(w * vh / vw));
+        var c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(v, 0, 0, w, h);
+        finish(c.toDataURL('image/jpeg', 0.72));
+      }catch(e){ finish(null); }
+    };
+    v.onerror = function(){ finish(null); };
+    setTimeout(function(){ finish(null); }, 8000);   // 兜底: 弱网/跨域受限不死等
+    if(document.body) document.body.appendChild(v);
+    v.src = src;
+    try{ v.load(); }catch(e){ finish(null); }
+  }catch(e){ finish(null); }
+  return { cancel: function(){ finish(null); try{ if(v && v.parentNode) v.parentNode.removeChild(v); }catch(e){} } };
+}
+
+function _vthumbPump(){
+  while(__vthumbBusy < 2 && __vthumbQueue.length){
+    (function(job){
+      __vthumbBusy++;
+      _grabVideoThumb(job.src, function(dataUrl){
+        __vthumbBusy--;
+        try{
+          if(dataUrl){
+            __vthumbCache[job.key] = dataUrl;
+            job.imgs.forEach(function(img){
+              if(img && img.isConnected){ img.src = dataUrl; img.setAttribute('data-vthumb-done','1'); }
+            });
+          }else{
+            job.imgs.forEach(function(img){ if(img) img.setAttribute('data-vthumb-failed','1'); });
+          }
+        }catch(e){}
+        _vthumbPump();
+      });
+    })(__vthumbQueue.shift());
+  }
+}
+
+/**
+ * 把 root 内所有 [data-vthumb] 占位图升级成真实首帧。
+ * 只在元素进入视口时才抓帧(IntersectionObserver), 避免一次渲染几百条视频
+ * 同时解码造成主线程卡死(这正是旧版"打开资源库就闪退"的成因之一)。
+ */
+function hydrateVideoThumbs(root){
+  var scope = root || document;
+  var nodes = [];
+  try{ nodes = Array.prototype.slice.call(scope.querySelectorAll('img[data-vthumb]:not([data-vthumb-done]):not([data-vthumb-failed])')); }catch(e){ return; }
+  if(!nodes.length) return;
+  var IO = (typeof window!=='undefined' && window.IntersectionObserver) ? window.IntersectionObserver : null;
+  nodes.forEach(function(img){
+    var src = img.getAttribute('data-vthumb');
+    if(!src) return;
+    var key = src.length > 400 ? ('h:' + src.slice(0, 120) + ':' + src.length) : src;
+    if(__vthumbCache[key]){ img.src = __vthumbCache[key]; img.setAttribute('data-vthumb-done','1'); return; }
+    function enqueue(){
+      var job = null;
+      for(var i=0;i<__vthumbQueue.length;i++){ if(__vthumbQueue[i].key === key){ job = __vthumbQueue[i]; break; } }
+      if(job){ job.imgs.push(img); }
+      else { __vthumbQueue.push({ key: key, src: src, imgs: [img] }); }
+      _vthumbPump();
+    }
+    if(IO){
+      try{
+        var obs = new IO(function(entries){
+          entries.forEach(function(en){
+            if(en.isIntersecting){ obs.disconnect(); enqueue(); }
+          });
+        }, { rootMargin: '120px' });
+        obs.observe(img);
+      }catch(e){ enqueue(); }
+    }else{ enqueue(); }
+  });
+}
+
+/**
+ * 缩略图唯一出口。
+ * @param {string} path 媒体路径(相对路径/COS key/data URI 均可)
+ * @param {Object} [o] {display,label,boxCls,imgCls,title}
+ * @returns {string} 容器 HTML(始终非空)
+ */
+function mediaThumbBox(path, o){
+  o = o || {};
+  var boxCls = o.boxCls || 'w-16 h-12 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100 relative';
+  var imgCls = o.imgCls || 'w-full h-full object-cover';
+  var title = o.title || o.label || '';
+  if(!path){
+    // 无媒体的车型也必须占位, 否则卡片左右错位
+    return '<div class="' + boxCls + ' flex items-center justify-center text-gray-300 text-[10px]">无图</div>';
+  }
+  if(_isVideoPath(path)){
+    var cover = (typeof videoCoverDataUri === 'function')
+      ? videoCoverDataUri(o.display || '', o.label || '视频')
+      : 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120"><rect width="160" height="120" fill="#1e293b"/><polygon points="70,45 70,75 95,60" fill="#fff"/></svg>');
+    var real = path;
+    try{
+      if(typeof mediaPhotoSrc === 'function') real = mediaPhotoSrc(path) || path;
+    }catch(e){}
+    if(/^data:video\//i.test(real)) real = '';   // 未上云的 base64 视频不喂给 video 标签(会整段解码)
+    var attr = real ? (' data-vthumb="' + esc(real) + '"') : '';
+    return '<div class="' + boxCls + '">' +
+      '<img src="' + cover + '" alt="' + esc(title || '视频封面') + '" class="' + imgCls + '"' + attr + ' loading="lazy" decoding="async">' +
+      '<span class="absolute inset-0 flex items-center justify-center"><svg viewBox="0 0 24 24" class="w-5 h-5 text-white drop-shadow" fill="currentColor"><polygon points="9,6 19,12 9,18"/></svg></span>' +
+      '</div>';
+  }
+  var src = path;
+  try{ if(typeof mediaPhotoSrc === 'function') src = mediaPhotoSrc(path) || path; }catch(e){}
+  return '<div class="' + boxCls + '">' +
+    '<img src="' + esc(src) + '" data-src="' + esc(path) + '" alt="' + esc(title || '图片') + '" class="' + imgCls + '" loading="lazy" decoding="async" onerror="thumbImgError(this)">' +
+    '</div>';
+}
+
 function _mediaViewMeta(v,kind){
   if(typeof mediaViewMeta==='function')return mediaViewMeta(v,kind);
   const paths=_mediaViewPaths(v,kind);
@@ -156,13 +314,21 @@ function renderVehicleList(){
   document.getElementById('vehicle-count-label').textContent=`共${list.length}条`;
   // Recent section
   const rs=document.getElementById('recent-section');
-  if(state.searchQuery||state.brandFilter!=='all'){rs.style.display='none';}else{rs.style.display='';const rl=document.getElementById('recent-list');rl.innerHTML=state.recentVehicles.map(id=>{const v=VEHICLES.find(x=>x.id===id);if(!v)return'';return`<div onclick="openVehicleDetail(${v.id})" class="bg-white rounded-xl p-2 shadow-sm border border-gray-100 flex-shrink-0" style="width:160px;"><div class="text-xs font-medium text-gray-900 truncate">${esc(v.display)}</div><div class="text-xs text-gray-400 mt-0.5 truncate">${esc(v.position)}</div></div>`;}).join('');}
+  if(state.searchQuery||state.brandFilter!=='all'){rs.style.display='none';}else{rs.style.display='';const rl=document.getElementById('recent-list');rl.innerHTML=state.recentVehicles.map(id=>{const v=VEHICLES.find(x=>x.id===id);if(!v)return'';
+    /* V10.31.2: 最近查看此前只有文字, 是全站唯一完全没有缩略图的媒体载体页 */
+    const _rp=_mediaViewPaths(v,'photo'),_rv=_mediaViewPaths(v,'video');
+    const _rc=_rp.length?mediaThumbBox(_rp[0],{display:v.display,label:'照片',boxCls:'w-full h-20 rounded-lg overflow-hidden bg-gray-100 relative',imgCls:'w-full h-full object-cover'})
+      :(_rv.length?mediaThumbBox(_rv[0],{display:v.display,label:'视频',boxCls:'w-full h-20 rounded-lg overflow-hidden bg-gray-100 relative',imgCls:'w-full h-full object-cover'}):'<div class="w-full h-20 rounded-lg bg-gray-100 flex items-center justify-center text-gray-300 text-[10px]">无素材</div>');
+    return`<div onclick="openVehicleDetail(${v.id})" class="bg-white rounded-xl p-2 shadow-sm border border-gray-100 flex-shrink-0" style="width:160px;">${_rc}<div class="text-xs font-medium text-gray-900 truncate mt-1">${esc(v.display)}</div><div class="text-xs text-gray-400 mt-0.5 truncate">${esc(v.position)}</div></div>`;}).join('');
+    if(typeof hydrateVideoThumbs==='function')hydrateVideoThumbs(rl);}
 
   const c=document.getElementById('vehicle-list-container');
   if(list.length===0){c.innerHTML='<div class="text-center py-20 text-gray-400 text-sm">未找到匹配的车型</div>';return;}
 
   // A3渲染/业务分离: 过滤已在filterVehicles完成, 这里只委托纯DOM拼装
   c.innerHTML=renderVehicleCards(list);
+  // V10.31.2: 列表里的视频封面进入视口后再抓真实首帧(不阻塞渲染)
+  if(typeof hydrateVideoThumbs==='function')hydrateVideoThumbs(c);
 }
 
 /**
@@ -263,8 +429,14 @@ function renderVehicleCard(v,i,ml){
   const statusText=v.id%5===0?'已完成':'未开始';
   const photoPaths=_mediaViewPaths(v,'photo'); // V10.28.2: 基线 + 资源库登记表
   const hasPhoto=photoPaths.length>0;
-  // V10.12: 用户可编辑字段全部 esc(); 资源 src= 保持原文
-  const thumbHtml=hasPhoto?`<div class="w-16 h-12 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100"><img src="${mediaPhotoSrc(photoPaths[0])}" data-src="${photoPaths[0]}" class="w-full h-full object-cover" alt="${esc(v.display)}" onerror="thumbImgError(this)"></div>`:'';
+  const videoPaths=_mediaViewPaths(v,'video');
+  /* V10.31.2: 只有视频没有照片的车型, 旧实现整块缩略图消失(卡片只剩文字)。
+   * 现统一走 mediaThumbBox: 有照片出照片, 没照片出视频封面, 都没有出"无图"占位。 */
+  const _thumbSrc=hasPhoto?photoPaths[0]:(videoPaths.length?videoPaths[0]:'');
+  const _thumbKind=hasPhoto?'照片':'视频';
+  const thumbHtml=_thumbSrc
+    ?mediaThumbBox(_thumbSrc,{display:v.display,label:_thumbKind,title:v.display,boxCls:'w-16 h-12 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100 relative',imgCls:'w-full h-full object-cover'})
+    :'<div class="w-16 h-12 rounded-lg flex-shrink-0 bg-gray-100 flex items-center justify-center text-gray-300 text-[10px]">无图</div>';
   return `<div onclick="openVehicleDetail(${v.id})" class="${ml} bg-white rounded-xl p-3 shadow-sm border border-gray-100 active:scale-98 transition-transform cursor-pointer mb-1.5 anim-up" style="animation-delay:${i*0.03}s">
     <div class="flex items-start gap-2">
       ${thumbHtml}
@@ -309,7 +481,7 @@ function _renderVehicleDetail(id){
   const ptClass='pt-'+v.powerType;
   const photoMeta=_mediaViewMeta(v,'photo');
   const photoPaths=photoMeta.paths;
-  const photosHtml=(photoPaths.length)?photoPaths.map((src,i)=>`<div data-media-path="${esc(src)}" onclick="openPhotoViewer(${i})" class="aspect-square rounded-xl overflow-hidden cursor-pointer relative bg-gray-100"><img src="${mediaPhotoSrc(src)}" class="w-full h-full object-cover" alt="车辆照片${i+1}" onerror="imgLoadError(this)"><span class="absolute bottom-1 left-1 text-xs text-white bg-black/50 px-1.5 rounded">${esc(_photoLabel(v,i))}</span></div>`).join(''):Array.from({length:v.photos},(_,i)=>`<div onclick="openPhotoViewer(${i})" class="aspect-square rounded-xl bg-gradient-to-br from-blue-100 to-indigo-100 flex items-center justify-center cursor-pointer relative"><svg viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="1" class="w-8 h-8"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg><span class="absolute bottom-1 left-1 text-xs text-indigo-600 bg-white/70 px-1.5 rounded">${esc(_photoLabel(v,i))}</span></div>`).join('');
+  const photosHtml=(photoPaths.length)?photoPaths.map((src,i)=>`<div data-media-path="${esc(src)}" onclick="openPhotoViewer(${i})" class="aspect-square rounded-xl overflow-hidden cursor-pointer relative bg-gray-100"><img loading="lazy" decoding="async" src="${mediaPhotoSrc(src)}" class="w-full h-full object-cover" alt="车辆照片${i+1}" onerror="imgLoadError(this)"><span class="absolute bottom-1 left-1 text-xs text-white bg-black/50 px-1.5 rounded">${esc(_photoLabel(v,i))}</span></div>`).join(''):Array.from({length:v.photos},(_,i)=>`<div onclick="openPhotoViewer(${i})" class="aspect-square rounded-xl bg-gradient-to-br from-blue-100 to-indigo-100 flex items-center justify-center cursor-pointer relative"><svg viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="1" class="w-8 h-8"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg><span class="absolute bottom-1 left-1 text-xs text-indigo-600 bg-white/70 px-1.5 rounded">${esc(_photoLabel(v,i))}</span></div>`).join('');
   // V10.14.2: 多视频支持——详情页视频区域从单视频改为多视频列表展示
   // V10.17.0 视频封面修复(反馈问题3): 旧版首帧无图且本地/CDN源失效时卡片全黑,
   // 仅剩播放键+纯色背景,用户误以为“视频坏了”。现双层封面策略:
@@ -318,23 +490,17 @@ function _renderVehicleDetail(id){
   //  ②SVG兜底封面(车辆名+播放标识): 源不可达时展示友车专属封面,
   //    不再黑屏;点击仍触发openVideoPlayer走四源回退链(App端可达时照常播放)。
   const videoPaths=_mediaViewPaths(v,'video');
+  /* V10.31.2: 视频区统一走 mediaThumbBox 缩略图, 不再逐条实挂 <video preload="metadata">。
+   * 旧版每个视频都挂 video 标签, 车型媒体数量放开后一次渲染 N 路元数据/首帧解码,
+   * 已是详情页卡顿与"打开就闪退"的主要成因之一。
+   * 现在仅渲染 SVG 封面 + [data-vthumb] 占位, 进视口后由 hydrateVideoThumbs()
+   * 限并发换真实首帧; 点按仍走 openVideoPlayer 的四源回退播放。 */
   const videoHtml=videoPaths.length?`
     <div class="space-y-2">
       ${videoPaths.map((vp,i)=>{
-        const fileName=vp.split('/').pop();
         const label=i===0?'断电教学视频':`补充视频${i}`;
-        // V10.17.1: 封面首帧层src走Release直链——有真实资产的车显示真实首帧,
-        // 无直链的车仍走相对路径(404→onerror静默,保留SVG兜底封面)
-        const direct=typeof mediaDirectUrl==='function'?mediaDirectUrl(fileName):null;
-        // V10.19.0: 封面生成收敛到 videoCoverDataUri(与播放器 poster 同一真源,
-        // 杜绝两处内联SVG文案/样式漂移);未加载时退化为简易车型名封面,绝不黑屏
-        const fallbackSvg=(typeof videoCoverDataUri==='function')
-          ?videoCoverDataUri(v.display,label)
-          :('data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="#1e293b"/><circle cx="320" cy="160" r="46" fill="rgba(255,255,255,0.12)"/><polygon points="310,142 310,178 342,160" fill="#ffffff"/><text x="320" y="248" text-anchor="middle" fill="#94a3b8" font-size="18" font-family="sans-serif">'+String(v.display||'').replace(/[<>&'"]/g,'')+'</text><text x="320" y="276" text-anchor="middle" fill="#64748b" font-size="13" font-family="sans-serif">'+esc(label)+' · 点按播放</text></svg>'));
-        return `<div data-media-path="${esc(vp)}" onclick="openVideoPlayer(${i})" class="aspect-video rounded-xl bg-gradient-to-br from-gray-800 to-gray-900 flex items-center justify-center cursor-pointer relative overflow-hidden">
-          <img src="${fallbackSvg}" class="absolute inset-0 w-full h-full object-cover" alt="${esc(label)}封面" onerror="this.style.display='none'">
-          <video src="${esc(direct||vp)}" preload="metadata" muted playsinline controlslist="nodownload" class="absolute inset-0 w-full h-full object-cover" style="opacity:0;transition:opacity .3s;" onloadeddata="this.style.opacity=1;this.previousElementSibling&&(this.previousElementSibling.style.display='none')" onerror="this.style.display='none'"></video>
-          <svg viewBox="0 0 24 24" fill="white" class="w-10 h-10 absolute drop-shadow"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+        return `<div data-media-path="${esc(vp)}" onclick="openVideoPlayer(${i})" class="aspect-video rounded-xl overflow-hidden cursor-pointer relative">
+          ${mediaThumbBox(vp,{display:v.display,label:label,boxCls:'absolute inset-0 bg-gradient-to-br from-gray-800 to-gray-900',imgCls:'w-full h-full object-cover'})}
           <span class="absolute bottom-2 left-2 text-xs text-white drop-shadow">${esc(label)}</span>
           ${videoPaths.length>1?`<span class="absolute top-2 right-2 text-xs text-white bg-black/50 px-1.5 rounded">${i+1}/${videoPaths.length}</span>`:''}
         </div>`;
@@ -402,6 +568,8 @@ function _renderVehicleDetail(id){
   if(typeof MediaLibrary!=='undefined'&&MediaLibrary&&typeof MediaLibrary.decorateVehicleMedia==='function'){
     MediaLibrary.decorateVehicleMedia(v);
   }
+  /* V10.31.2: 视频封面进视口再抓真实首帧(限并发 2), 不随渲染同步解码 */
+  try{ if(typeof hydrateVideoThumbs==='function') hydrateVideoThumbs(document.getElementById('detail-content')); }catch(e){}
 }
 
 function openVehicleDetail(id){
@@ -657,7 +825,7 @@ function openEditVehicle(id){
         <div class="text-sm font-bold text-gray-700 mb-3">媒体资源</div>
         <div class="space-y-4">
           <div>
-            <label class="text-xs text-gray-500 mb-1 block">车辆外观（车头/车尾/侧面/尾标，最多5张）</label>
+            <label class="text-xs text-gray-500 mb-1 block">车辆外观（车头/车尾/侧面/尾标，数量不限）</label>
             <div class="flex gap-2 flex-wrap">
               <label class="px-3 py-2 bg-blue-50 text-blue-600 rounded-lg text-xs font-medium cursor-pointer flex items-center gap-1">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>
@@ -674,7 +842,7 @@ function openEditVehicle(id){
             <div id="photo-preview-exterior" class="grid grid-cols-3 gap-2 mt-2"></div>
           </div>
           <div>
-            <label class="text-xs text-gray-500 mb-1 block">车钥匙照片（最多5张）</label>
+            <label class="text-xs text-gray-500 mb-1 block">车钥匙照片（数量不限）</label>
             <div class="flex gap-2 flex-wrap">
               <label class="px-3 py-2 bg-blue-50 text-blue-600 rounded-lg text-xs font-medium cursor-pointer flex items-center gap-1">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>
@@ -691,7 +859,7 @@ function openEditVehicle(id){
             <div id="photo-preview-key" class="grid grid-cols-3 gap-2 mt-2"></div>
           </div>
           <div>
-            <label class="text-xs text-gray-500 mb-1 block">断电位置照片（最多5张）</label>
+            <label class="text-xs text-gray-500 mb-1 block">断电位置照片（数量不限）</label>
             <div class="flex gap-2 flex-wrap">
               <label class="px-3 py-2 bg-blue-50 text-blue-600 rounded-lg text-xs font-medium cursor-pointer flex items-center gap-1">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>
@@ -713,7 +881,7 @@ function openEditVehicle(id){
               <label class="px-3 py-2 bg-purple-50 text-purple-600 rounded-lg text-xs font-medium cursor-pointer flex items-center gap-1">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M23 7l-7 5 7 5V7zM1 5h15v14H1z"/></svg>
                 选择视频
-                <input type="file" accept="video/*" class="hidden" onchange="handleVideoSelect(this)">
+                <input type="file" accept="video/*" multiple class="hidden" onchange="handleVideoSelect(this)">
               </label>
               <label class="px-3 py-2 bg-gray-50 text-gray-600 rounded-lg text-xs font-medium cursor-pointer flex items-center gap-1">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M15 10l4.76-2.06a1 1 0 011.24.5v7.12a1 1 0 01-1.24.5L15 14"/><rect x="1" y="5" width="14" height="14" rx="2"/></svg>
@@ -749,34 +917,52 @@ function addStep(){
 }
 
 // ===================== PHOTO/VIDEO HANDLING =====================
-// V10.15.5 反馈2-2: 照片分板块上传(车辆外观/车钥匙/断电位置), 每块≤5张,高清压缩不损分辨率。
+// V10.15.5 反馈2-2: 照片分板块上传(车辆外观/车钥匙/断电位置), 高清压缩不损分辨率。
 // 保持 photoPaths 为扁平数组向后兼容(列表/详情/导出/同步均依赖), 新增 photoSections/photoLabels 元数据。
+/* V10.31.2 需求4: 新增车型不再限制媒体数量。
+ * 旧实现每板块硬编码 limit:5, 第 6 张起直接 toast 拒绝 —— 现场补拍(多角度/多钥匙/
+ * 多个断电点)根本传不进去。现 limit 语义改为 0 = 不限, 保留字段只为兼容旧调用;
+ * 真正需要的保护是"分批压缩 + 让出主线程", 由 handlePhotoSelect 负责, 而不是砍数量。 */
 const PHOTO_SECTIONS=[
-  {key:'exterior',label:'车辆外观',limit:5,slots:['车头','车尾','侧面','尾标']},
-  {key:'key',label:'车钥匙',limit:5},
-  {key:'position',label:'断电位置',limit:5}
+  {key:'exterior',label:'车辆外观',limit:0,slots:['车头','车尾','侧面','尾标']},
+  {key:'key',label:'车钥匙',limit:0},
+  {key:'position',label:'断电位置',limit:0}
 ];
 let editPhotos=[];
 let editVideos=[];
 
+/* V10.31.2 需求4: 不再按板块截断数量; 改为逐张串行压缩, 每张之间让出主线程。
+ * 旧实现 forEach 里并发发起 N 个 compressImage(2400px canvas), 一次选 20 张就是
+ * 20 个 2400×1800 canvas 同时驻留, 低配平板直接 OOM 白屏 —— 这也是"弹窗/进度条
+ * 之后软件崩溃"的常见诱因之一。串行 + 让位后, 数量不设上限也不会把内存打爆。 */
 function handlePhotoSelect(input,source,section){
-  const files=Array.from(input.files);
+  const files=Array.from(input.files||[]);
   if(!files.length)return;
   const sec=PHOTO_SECTIONS.find(s=>s.key===section)||PHOTO_SECTIONS[0];
-  const cur=editPhotos.filter(p=>p.section===sec.key).length;
-  const remaining=sec.limit-cur;
-  if(remaining<=0){showToast(`${sec.label}最多添加${sec.limit}张`);input.value='';return;}
-  const toProcess=files.slice(0,remaining);
-  if(files.length>remaining){showToast(`${sec.label}仅添加前${remaining}张，最多${sec.limit}张`);}
-  toProcess.forEach(file=>{
-    if(!file.type.startsWith('image/'))return;
+  const imgs=files.filter(f=>f&&f.type&&f.type.startsWith('image/'));
+  input.value='';   // 先清空, 避免用户再次点选同一批文件时 onchange 不触发
+  if(!imgs.length){showToast('请选择图片文件');return;}
+  if(imgs.length>12)showToast(`${sec.label}：共 ${imgs.length} 张，正在分批处理…`);
+  let done=0;
+  function next(){
+    if(done>=imgs.length){ renderPhotoPreview(sec.key); return; }
+    const file=imgs[done];
     // V10.15.5 反馈2-2: 提高压缩尺寸/质量(1280/0.8→1600/0.9),避免分辨率损耗过重
-    compressImage(file,2400,0.92).then(dataUrl=>{
+    compressImage(file,2400,0.92).then(function(dataUrl){
       editPhotos.push({name:file.name,data:dataUrl,section:sec.key,label:''});
-      renderPhotoPreview(sec.key);
+      done++;
+      /* V10.31.2 需求4/5: 数量不限后, 逐张全量重排 DOM 是 O(n²),
+       * 几十张现场补拍会让编辑页卡到像死机; 改为每 4 张刷一次 + 收尾必刷。 */
+      if(done%4===0||done===imgs.length)renderPhotoPreview(sec.key);
+      // 每张之间让出一次宏任务, 让浏览器有机会回收 canvas 与 GC 上一张 dataURL
+      setTimeout(next, 0);
+    }).catch(function(e){
+      console.warn('[照片] 压缩失败, 跳过:',file&&file.name,e);
+      done++;
+      setTimeout(next, 0);
     });
-  });
-  input.value='';
+  }
+  next();
 }
 
 function compressImage(file,maxSize,quality){
@@ -827,7 +1013,7 @@ function renderPhotoPreview(section){
   c.innerHTML=items.length?items.map(({p,i})=>{
     const slotHtml=(slots&&slots.length)?`<button onclick="cyclePhotoLabel(${i})" class="absolute bottom-1 left-1 text-[10px] px-1.5 rounded bg-black/60 text-white">${esc(p.label||'标记部位')}</button>`:'';
     return `<div class="relative aspect-square rounded-lg overflow-hidden bg-gray-100">
-      <img src="${p.data}" class="w-full h-full object-cover" onclick="viewPhoto(${i})">
+      <img src="${p.data}" loading="lazy" decoding="async" class="w-full h-full object-cover" onclick="viewPhoto(${i})">
       <button onclick="removePhoto(${i})" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/60 text-white text-xs flex items-center justify-center">&times;</button>
       ${slotHtml}
     </div>`;
@@ -849,31 +1035,49 @@ function viewPhoto(idx){
   viewer.classList.add('show');
 }
 
+/* V10.31.2 需求4: 视频同样不限制数量(旧实现只取 files[0], 一次只能加 1 个)。
+ * 逐个 FileReader 串行读取, 读完立刻让位; 单文件 200MB 上限保留为"防爆内存"的
+ * 技术护栏(与数量无关), 超限给出明确提示而不是静默丢弃。 */
 function handleVideoSelect(input){
-  const files=Array.from(input.files);
+  const files=Array.from(input.files||[]);
   if(!files.length)return;
-  const file=files[0];
-  if(!file.type.startsWith('video/')){showToast('请选择视频文件');return;}
-  if(file.size>100*1024*1024){showToast('视频不能超过100MB');input.value='';return;}
-  const reader=new FileReader();
-  reader.onload=(e)=>{
-    editVideos.push({name:file.name,data:e.target.result,size:file.size});
-    renderVideoPreview();
-  };
-  reader.readAsDataURL(file);
   input.value='';
+  const vids=files.filter(f=>f&&f.type&&f.type.startsWith('video/'));
+  if(!vids.length){showToast('请选择视频文件');return;}
+  const HARD_MAX=200*1024*1024;
+  let i=0;
+  function next(){
+    while(i<vids.length && vids[i].size>HARD_MAX){ i++; showToast('「'+vids[i-1].name+'」超过 200MB，已跳过'); }
+    if(i>=vids.length){ renderVideoPreview(); return; }
+    const file=vids[i++];
+    const reader=new FileReader();
+    reader.onload=function(e){
+      editVideos.push({name:file.name,data:e.target.result,size:file.size});
+      renderVideoPreview();
+      setTimeout(next, 0);   // 让出主线程, 避免连续大文件 base64 常驻
+    };
+    reader.onerror=function(){ showToast('「'+file.name+'」读取失败，已跳过'); setTimeout(next,0); };
+    reader.readAsDataURL(file);
+  }
+  next();
 }
 
 function renderVideoPreview(){
   const c=document.getElementById('video-preview');
   if(!c)return;
+  /* V10.31.2 需求2/5: 编辑页视频预览改用统一缩略图。
+   * 旧实现每个视频挂一个 <video src=dataURI>, 数量不再限制后等于同时解码 N 个视频,
+   * 是"进度条/弹窗阶段直接崩掉"的内存来源之一; 现在只出 1 张缩略图(首帧或兜底封面)。 */
   c.innerHTML=editVideos.map((v,i)=>`
     <div class="relative bg-gray-100 rounded-lg p-2 flex items-center gap-2">
-      <video src="${v.data}" class="w-20 h-14 object-cover rounded" muted></video>
-      <div class="flex-1 min-w-0"><div class="text-xs text-gray-700 truncate">${v.name}</div><div class="text-xs text-gray-400">${(v.size/1024/1024).toFixed(1)}MB</div></div>
+      ${(typeof mediaThumbBox==='function')
+        ? mediaThumbBox(v.data,{display:v.name||'视频',label:'视频',boxCls:'w-20 h-14 rounded overflow-hidden bg-gray-200 shrink-0 relative',imgCls:'w-full h-full object-cover'})
+        : '<div class="w-20 h-14 rounded bg-gray-200 shrink-0 flex items-center justify-center text-gray-400 text-[10px]">视频</div>'}
+      <div class="flex-1 min-w-0"><div class="text-xs text-gray-700 truncate">${esc(v.name)}</div><div class="text-xs text-gray-400">${v.size?((v.size/1024/1024).toFixed(1)+'MB'):'已上云'}</div></div>
       <button onclick="removeVideo(${i})" class="w-6 h-6 rounded-full bg-red-50 text-red-500 text-xs flex items-center justify-center">&times;</button>
     </div>
   `).join('');
+  if(typeof hydrateVideoThumbs==='function')hydrateVideoThumbs(c);
 }
 
 function removeVideo(idx){
@@ -930,6 +1134,10 @@ function saveVehicle(){
   const P=window.TCGProgress||null;
   if(P)P.open({title:state.isEditing?'保存车型修改':'新增车型',subtitle:display,stages:['写入本地数据','调度云端同步']});
   try{
+  /* V10.31.2 需求3: 保存前快照旧媒体集合, 用于识别"被移除"的已上云媒体 */
+  const _oldMedia=(state.isEditing&&state.editingVehicle)
+    ? [].concat(state.editingVehicle.photoPaths||[], state.editingVehicle.videoPaths||[])
+    : [];
   if(state.isEditing&&state.editingVehicle){
     const v=state.editingVehicle;
     const brandObj=BRANDS.find(b=>b.name===brand);
@@ -947,6 +1155,19 @@ function saveVehicle(){
     // A3状态守卫: 新增走State API(id自增+兜底+拼音+入列+持久化)
     State.addVehicle({brand,series,config,display,powerType,size,position,steps,keyFrame,keyContainer,remarks,photoPaths,videoPaths,photoSections,photoLabels,keyPhotoRemark});
   }
+    /* V10.31.2 需求3: 被移除的已上云媒体 → 墓碑 + 回收站 + 云端删除队列,
+     * 否则云端文件与资源库条目永久残留(用户感知就是"删了没同步到云端")。 */
+    try{
+      if(!(state.isEditing&&state.editingVehicle)) throw 0;   // 新增车型无"被移除"语义
+      const _newSet=new Set([].concat(photoPaths||[], videoPaths||[]).map(String));
+      const _removed=_oldMedia.filter(function(p){
+        return typeof p==='string' && p && p.indexOf('data:')!==0 && !_newSet.has(p);
+      });
+      if(_removed.length && window.MediaLibrary && typeof MediaLibrary.onVehicleMediaRemoved==='function'){
+        const _q=MediaLibrary.onVehicleMediaRemoved(state.editingVehicle.id, _removed);
+        if(_q) showToast('已移除的 '+_q+' 项媒体将同步清理云端');
+      }
+    }catch(_rmErr){ console.warn('[车型] 移除媒体同步失败(不影响保存)',_rmErr); }
   }catch(_saveErr){
     console.error('[车型] 保存失败:',_saveErr);
     showToast('保存失败: '+(_saveErr&&_saveErr.message?_saveErr.message:'未知错误'));

@@ -178,7 +178,13 @@ async function testProgress() {
   const emptySb = makeSandbox();
   emptySb.document.body = null;
   load(emptySb, 'js/00-progress.js');
-  check('A3 无 DOM 时 open 返回 null 且不抛错', emptySb.TCGProgress.open({ title: 'x' }) === null);
+  /* V10.31.2 需求5: 无 DOM 时不再返回 null —— 调用方普遍写 P.open().set(...) / P?P.set(),
+   * 返回 null 会在 WebView 早期直接 TypeError 崩掉整个同步流程;
+   * 改为返回"降级句柄"(方法齐全、全部空转), 断言句柄可用且 isOpen 为 false。 */
+  const _emptyHandle = emptySb.TCGProgress.open({ title: 'x' });
+  check('A3 无 DOM 时 open 返回安全降级句柄且不抛错',
+    !!_emptyHandle && typeof _emptyHandle.set === 'function' && typeof _emptyHandle.stage === 'function'
+    && emptySb.TCGProgress.isOpen() === false);
 
   const el = P.open({ title: '正在同步', subtitle: '准备中', stages: ['读取', '上传', '核对'], cancelable: true, onCancel: () => { P.close(); } });
   check('A4 open 返回句柄并置 isOpen', el === P && P.isOpen() === true);
@@ -264,13 +270,28 @@ async function testProgress() {
   /* run：成功 / 失败 / 静默失败 */
   const okRes = await P.run('任务', async () => 'value', { successText: '完成啦' });
   check('A30 run 成功返回原值并弹成功', okRes === 'value' && sb.document.getElementById('tcg-progress-title').textContent === '已完成');
-  let threw = false;
-  await P.run('任务', async () => { throw new Error('失败原因'); }).catch(() => { threw = true; });
-  check('A31 run 失败向上抛错且弹失败', threw && sb.document.getElementById('tcg-progress-title').textContent === '操作失败');
+  /* V10.31.2 需求5 语义变更: run 失败默认不外抛。
+   * 旧断言要求"失败必须 throw" —— 但调用方普遍不挂 .catch, 一旦抛出就是
+   * unhandledrejection, App WebView 会掉全局错误层(即用户说的"进度条一失败就崩")。
+   * 现约定: 默认吞错并返回 {ok:false,error}, 弹窗照常报失败; 需要传播的显式传 rethrow:true。 */
+  let threw = false, failRes = null;
+  await P.run('任务', async () => { throw new Error('失败原因'); })
+    .then(r => { failRes = r; }).catch(() => { threw = true; });
+  check('A31 run 失败默认不外抛, 返回 ok:false 且弹失败',
+    threw === false && failRes && failRes.ok === false
+    && failRes.error instanceof Error && failRes.error.message === '失败原因'
+    && sb.document.getElementById('tcg-progress-title').textContent === '操作失败');
   P.close();
-  let silentThrew = false;
-  await P.run('后台同步', () => { throw new Error('silent boom'); }, { silent: true }).catch(() => { silentThrew = true; });
-  check('A32 silent 模式失败才弹窗', silentThrew && P.isOpen() === true
+  /* rethrow:true 保留原向上抛能力(少数需要调用方自己兜错的场景) */
+  let rethrew = false;
+  await P.run('任务', async () => { throw new Error('需要传播'); }, { rethrow: true }).catch(() => { rethrew = true; });
+  check('A31b run 显式 rethrow:true 仍向上抛错', rethrew === true);
+  P.close();
+  let silentThrew = false, silentRes = null;
+  await P.run('后台同步', () => { throw new Error('silent boom'); }, { silent: true })
+    .then(r => { silentRes = r; }).catch(() => { silentThrew = true; });
+  check('A32 silent 模式失败才弹窗(且不外抛)',
+    silentThrew === false && silentRes && silentRes.ok === false && P.isOpen() === true
     && sb.document.getElementById('tcg-progress-title').textContent === '操作失败'
     && /silent boom/.test(sb.document.getElementById('tcg-progress-detail-text').textContent));
   P.close();

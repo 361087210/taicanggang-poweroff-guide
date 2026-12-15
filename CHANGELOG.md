@@ -2,6 +2,64 @@
 
 本文件记录太仓港商品车断电操作标准化指导平台的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [10.31.2] - 2026-12-16
+
+### 五项整改：双向同步与备份恢复、缩略图全覆盖、媒体增删改上云、媒体数量解限、弹窗稳定性
+
+用户提的五件事，逐条落到根因上：本地改了云端看不到、恢复备份把本机新拍的照片吃掉、
+下一次拉取又把恢复的内容覆盖回去、有些页面只有灰方块、媒体删了云端还有、
+视频一多详情页就闪退、进度弹窗偶尔把应用带崩。
+
+#### 🐞 修复（需求一 · 双向同步与备份拉取）:
+- **上传先删后传**：`uploadJsonToFolder()` 旧逻辑先删云端同名旧档再传新档，传一半失败就只剩空目录；
+  改为先传后删，失败保留旧档，新增 `pruneDuplicateCloudFiles()` 清理残留
+- **本机改动被云端覆盖**：`js/01-state.js` 新增未上云意图台账 `tcg_local_dirty_vehicles`
+  （`markLocalDirty` / `localDirtyMap` / `clearLocalDirty`）；`doSyncDownload()` 按意图合并：
+  `del` 防复活、`add`/`edit` 本地优先、`_keepPendingLocalMedia()` 保住待上云 base64 媒体
+- **纯文字改动不上云**：`_runAutoSyncAfterSave()` 触发条件补上意图台账，新建无媒体车型、
+  删除车型、只改备注都会上云
+- **恢复备份吃掉本机媒体**：新增 `_mergeRestoreMedia()`，按「备份路径 + 本机仍存在路径」合并，
+  `photoSections`/`photoLabels` 与 `photoPaths` 下标对齐，重算计数
+- **恢复后被下一次拉取覆盖**：恢复后登记 `_importMarks`（覆盖=edit / 新增=add）、
+  `_markMediaFingerprint()` 重建基线、`scheduleAutoSyncAfterSave()` 立即调度回传；组员端无权限时
+  静默跳过但意图保留，toast 提示"待上云 N 条"
+- **备份列表"恢复"按钮必崩**：`handleImportBackup(null, data)` 首行 `inputEl.files` 抛
+  `Cannot read properties of null`；全路径空值安全，`inputEl.value` 清理改为 `if (inputEl)`
+- **备份时间早 8 小时**：新增 `_fmtLocalDT(ms)`，云端备份列表按本机时区分秒显示（E2E 沙箱内联兜底）
+- **备份不含媒体状态**：`doBackup()` 写入 `media` 快照（registry/trash/deleteQueue），
+  `applyBackupSnapshot()` 按合并语义还原
+
+#### ✨ 新增（需求二 · 缩略图全覆盖）:
+- `mediaThumbBox()` 统一缩略图：图片 `loading="lazy" decoding="async"` + `thumbImgError` 降级；
+  视频先出 SVG 封面，再由 `hydrateVideoThumbs()` 用 `IntersectionObserver` + 并发队列抓真实首帧
+  （`preload='metadata'` → `onloadeddata` → `onseeked` → canvas JPEG 0.72）
+- 覆盖首页车型卡、最近查看、车型详情、资源库、编辑页、反馈截图网格；资源库不再出现灰色 ▶ 占位；
+  详情页不再逐条挂 `<video>`（多视频同时解码是闪退主因）
+
+#### ✨ 新增（需求三 · 媒体增删改同步）:
+- `MediaLibrary.onVehicleMediaRemoved(id, paths)`：保存时移除且无其它引用的媒体进入
+  trash/tombstone/hard-delete 队列并清理云端
+- `trashVehicleMedia(id, display)` 车型删除时级联回收媒体
+- `registryMerge()` 按 `at` 取新、同时刻删除优先，已删媒体不会复活；
+  `mediaRegistrySync()` / `mediaRegistryPull()` / `flushRegistrySync()` 防重入 + 脏标记重试
+- `data_update_notice.json` 增加 `mediaAt`，媒体变化也能点亮红点
+
+#### 🔧 变更（需求四 · 媒体数量解限）:
+- `js/03-vehicles.js` 的 `PHOTO_SECTIONS` 三个板块 `limit` 统一改为 `0`，删除"最多添加 5 张"截断
+
+#### 🐞 修复（需求五 · 弹窗与进度条崩溃）:
+- `TCGProgress.run()` 失败默认不再外抛，返回 `{ok:false,error}` 并弹失败原因，仅 `{rethrow:true}` 才抛
+- `silent` 后台任务同样走 `_failWith()`，不再产生未捕获 Promise rejection（App WebView 全局错误层/掉出应用根因）
+- `_showDetail()` 支持 string/Error/对象，超长截断 4000 字符；异常参数、高频 set、重复 open、关闭重开加固
+
+#### ✅ 测试:
+- 新增 `tests/test_v10312_five_requirements.js`（75 项，五项需求逐条静态契约）
+- 新增 `scripts/e2e/thumb_coverage_check.py`（`npm run e2e:thumb`，19 项，Chromium 真实渲染）
+- 新增 `scripts/e2e/restore_sync_check.py`（`npm run e2e:restore`，14 项，恢复备份 → 下一次拉取 → 回传全链路）
+- 全量测试 101/101，UI 审计 0 问题，密钥扫描通过
+- 同步更新 `tests/test_v1017_registration_video.js` / `test_v10286_rollback.js` / `test_v10310_exec_coverage.js`
+  中落后于新实现的旧断言（`fallbackSvg`、`slice(0,19)`、失败必抛）
+
 ## [10.31.1] - 2026-12-15
 
 ### 进度弹窗全量覆盖：把"数据变动必有进度与成败通知"补齐

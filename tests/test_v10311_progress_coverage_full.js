@@ -130,7 +130,13 @@ check('E8 fail() 不影响后续 open', !!P && (function () {
 /* ---------- F. 版本 ---------- */
 section('F 版本一致性');
 const pkg = JSON.parse(src('package.json'));
-check('F1 package.json 版本 10.31.1', pkg.version === '10.31.1', pkg.version);
+/* V10.31.2: 原先硬编码 '10.31.1', 每次发版都会把门禁打断(假失败)。
+   改为校验「package.json / version.json / APP_VERSION 三处一致」——这才是真正的版本一致性契约。 */
+const _vj = (() => { try { return JSON.parse(src('version.json')); } catch (e) { return {}; } })();
+const _appVer = (src('js/00-bootstrap.js').match(/const APP_VERSION='([\d.]+)'/) || [])[1] || '';
+check('F1 package.json 版本与 version.json / APP_VERSION 一致',
+  !!pkg.version && pkg.version === _vj.version && pkg.version === _appVer,
+  `pkg=${pkg.version} version.json=${_vj.version} APP_VERSION=${_appVer}`);
 check('F2 CHANGELOG 有 10.31.1 段落', /10\.31\.1/.test(src('CHANGELOG.md')));
 
 console.log('\n===== V10.31.1 进度覆盖: 通过 ' + pass + ' / 失败 ' + fail + ' =====');

@@ -180,6 +180,64 @@ function goBack(){
  * 持久化约定: 单条增改删 API 内部调用 persistVehicles()/由调用方 saveUsers(USERS),
  * 批量/同步场景(pushVehicle/replaceVehicles/addUser)由调用方统一持久化一次。
  */
+/* ===========================================================
+ * V10.31.2 需求1: 本机"未上云改动"台账（双向同步的正确性前提）
+ * -----------------------------------------------------------
+ * 拉取走的是"云端为唯一真源"的镜像合并: 云端有则覆盖, 云端没有则删除本地。
+ * 问题在于本地可能存在还没上传的改动 ——
+ *   ① 现场断网新增的车型: 云端没有 → 反向差集把刚录的车删掉(直接丢数据)
+ *   ② 本地刚删掉的车: 云端还在 → 又被拉回来"复活"
+ *   ③ 本地改过的车: 云端旧值覆盖本地新值(返回列表发现改动没了)
+ * 旧版没有任何"本机有未上传改动"的标记, 只能靠 timestamp 撞运气, 所以
+ * "本地改完再去拉一次就白改"长期无法根治。这里记 add/edit/del 三种意图,
+ * 拉取时按意图决定谁优先; 上云成功后整表清空(上传是全量镜像, 云端==本地)。
+ * =========================================================== */
+const LOCAL_DIRTY_KEY = 'tcg_local_dirty_vehicles';
+let _localDirtyCache = null;
+function _localDirtyStore(){
+  if(_localDirtyCache) return _localDirtyCache;
+  try{
+    const raw = (typeof localStorage !== 'undefined') ? localStorage.getItem(LOCAL_DIRTY_KEY) : null;
+    const obj = raw ? JSON.parse(raw) : {};
+    _localDirtyCache = (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj : {};
+  }catch(e){ _localDirtyCache = {}; }
+  return _localDirtyCache;
+}
+function _localDirtySave(){
+  try{
+    if(typeof localStorage !== 'undefined') localStorage.setItem(LOCAL_DIRTY_KEY, JSON.stringify(_localDirtyStore()));
+  }catch(e){ /* 配额满/隐私模式: 退化为内存态, 不阻断主流程 */ }
+}
+/**
+ * 标记本机改动意图。同一条车 record 后写覆盖前写: 新增后再删 → del 优先于 add,
+ * 避免"删了又被当成待新增的"重新塞回云端。
+ * @param {number|string} id 车辆 id
+ * @param {'add'|'edit'|'del'} type 意图
+ */
+function markLocalDirty(id, type){
+  if(id===undefined||id===null) return;
+  const st=_localDirtyStore();
+  const key=String(id);
+  const prev=st[key]&&st[key].t;
+  let t=type;
+  if(prev==='add'&&type==='del') t='del';
+  else if(prev==='del'&&type==='add') t='add';
+  st[key]={t:t,at:Date.now()};
+  _localDirtySave();
+}
+/** 读取全部未上云意图: {id:{t,at}} */
+function localDirtyMap(){ return _localDirtyStore(); }
+/** 清空: 不传参=全清(上云成功后调用); 传 id 数组=只清这些 id */
+function clearLocalDirty(ids){
+  const st=_localDirtyStore();
+  if(Array.isArray(ids)&&ids.length){
+    ids.forEach(function(id){ delete st[String(id)]; });
+  }else{
+    Object.keys(st).forEach(function(k){ delete st[k]; });
+  }
+  _localDirtySave();
+}
+
 const State={
   /** 只读副本: 修改副本不影响内部数组(替代直接引用VEHICLES的读侧用法) */
   get vehicles(){return VEHICLES.slice();},
@@ -218,6 +276,7 @@ const State={
     Object.keys(data).forEach(k=>{ if(!(k in v)) v[k]=data[k]; });
     VEHICLES.push(v);
     persistVehicles(); // V10.6.0 问题4: 车辆数据(含文字图片照片)立即持久化,重启不丢,可同步飞书
+    if(typeof markLocalDirty==='function')markLocalDirty(v.id,'add');   // V10.31.2: 未上云前禁止被云端镜像反删
     if(window.Audit&&window.Audit.track)window.Audit.track('vehicle.create','vehicle',v.id,{brand:v.brand,series:v.series,display:v.display});
     return v;
   },
@@ -242,6 +301,7 @@ const State={
     if(!v)return null;
     Object.assign(v,patch);
     persistVehicles(); // V10.6.0 问题4: 同上
+    if(typeof markLocalDirty==='function')markLocalDirty(id,'edit');   // V10.31.2: 未上云前禁止被云端旧值覆盖
     if(window.Audit&&window.Audit.track)window.Audit.track('vehicle.update','vehicle',id,{detail:Object.keys(patch||{}).join(',')});
     return v;
   },
@@ -292,7 +352,9 @@ const State={
    */
   removeVehicle(id){
     const idx=VEHICLES.findIndex(v=>v.id===id);
-    if(idx>-1){const removed=VEHICLES[idx];VEHICLES.splice(idx,1);persistVehicles();if(window.Audit&&window.Audit.track)window.Audit.track('vehicle.delete','vehicle',id,{brand:removed.brand,display:removed.display});return true;} // V10.6.0 问题4: 删除同步持久化
+    if(idx>-1){const removed=VEHICLES[idx];VEHICLES.splice(idx,1);persistVehicles();
+      if(typeof markLocalDirty==='function')markLocalDirty(id,'del');   // V10.31.2: 未上云前禁止被云端记录"复活"
+      if(window.Audit&&window.Audit.track)window.Audit.track('vehicle.delete','vehicle',id,{brand:removed.brand,display:removed.display});return true;} // V10.6.0 问题4: 删除同步持久化
     return false;
   },
   /**

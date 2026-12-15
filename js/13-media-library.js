@@ -278,6 +278,18 @@ const REGISTRY_KEY = 'tcg_media_registry';
 const REGISTRY_CLOUD_FILE = 'media_registry.json';
 let _regCache = null;
 let _regSyncTimer = null;
+let _regSyncing = false;   // V10.31.2: 登记表同步防重入
+/* V10.31.2 需求1【组员端感知媒体变化】
+ * data_update_notice.json 只反映车型 payload 的变化; 组长只在资源库里加/删图时
+ * payload 完全没变, 组员端的红点永远不亮, 拉取也就不会想起去拉台账。
+ * 这里把"媒体台账最近一次上云时间"落到本地, 由上传侧写进通知文件, 组员端比对。 */
+const MEDIA_CLOUD_AT_KEY = 'tcg_media_cloud_at';
+function _markMediaCloudAt(){
+  try{ if(typeof localStorage !== 'undefined') localStorage.setItem(MEDIA_CLOUD_AT_KEY, String(Date.now())); }catch(e){}
+}
+function mediaCloudAt(){
+  try{ return parseInt(localStorage.getItem(MEDIA_CLOUD_AT_KEY) || '0', 10) || 0; }catch(e){ return 0; }
+}
 
 function _regStore(){
   if(_regCache) return _regCache;
@@ -291,13 +303,33 @@ function _regStore(){
   return _regCache;
 }
 
-function _regSave(){
+function _regSave(markDirty){
   try{
     if(typeof localStorage === 'undefined') return false;
     localStorage.setItem(REGISTRY_KEY, JSON.stringify({ version: 1, updatedAt: Date.now(), rows: _regStore() }));
+    /* V10.31.2: 任何本地写入都置"待上云"脏标记。
+     * 旧代码本地改完就只靠 3 秒防抖的那一次上传, 一旦那次失败(弱网/目录满/
+     * 权限), 增删改就永久留在本机, 云端台账回滚, 其他设备拉回去还是旧状态——
+     * 这正是"媒体增删改没同步到云端""拉取后删除的图又回来"的根因。
+     * 现在脏标记持久化, 由资源库打开/自动同步/手动同步/自检多点补交。
+     * V10.31.2: markDirty===false 用于"这段写入来自云端拉取/合并", 不该置脏,
+     * 否则每次拉取都会把自己标成待上云, 反复触发无意义的补交上传。 */
+    if(markDirty !== false) _regSetDirty(true);
     return true;
   }catch(e){ return false; }
 }
+
+/* 登记表待上云标记(持久化, 跨重启有效) */
+const REGISTRY_DIRTY_KEY = 'tcg_media_registry_dirty';
+function _regSetDirty(v){
+  try{
+    if(typeof localStorage === 'undefined') return;
+    if(v) localStorage.setItem(REGISTRY_DIRTY_KEY, '1');
+    else localStorage.removeItem(REGISTRY_DIRTY_KEY);
+  }catch(e){}
+}
+/** 登记表是否有尚未上云成功的本地改动(供 05-sync 自动同步判定) */
+function mediaRegistryDirty(){ try{ return localStorage.getItem(REGISTRY_DIRTY_KEY) === '1'; }catch(e){ return false; } }
 
 /** 全部登记行(含墓碑); 兼容单测直接读取 */
 function registryRows(){ return _regStore(); }
@@ -469,17 +501,37 @@ function registryAssets(rows, vehicles){
 async function mediaRegistrySync(){
   if(typeof downloadJsonFromDataFeishu !== 'function' || typeof uploadJsonToDataFeishu !== 'function') return false;
   if(!window.FeishuAPI || typeof window.FeishuAPI.getTenantToken !== 'function') return false;
-  const token = await window.FeishuAPI.getTenantToken();
-  let remote = null;
-  try{ remote = await downloadJsonFromDataFeishu(token, REGISTRY_CLOUD_FILE); }catch(e){ remote = null; }
-  const remoteRows = (remote && remote.rows) ? remote.rows : {};
-  _regCache = registryMerge(_regStore(), remoteRows);
-  _regSave();
-  if(JSON.stringify(_regCache) !== JSON.stringify(remoteRows)){
-    await uploadJsonToDataFeishu(token, REGISTRY_CLOUD_FILE,
-      JSON.stringify({ version: 1, updatedAt: Date.now(), rows: _regCache }));
+  /* V10.31.2: 防重入 —— 打开资源库 + 防抖 + 手动同步会并发打同一条台账,
+   * 并发下后到的一次可能拿着过期的本地快照覆盖先到的合并结果。 */
+  if(_regSyncing) return false;
+  _regSyncing = true;
+  try{
+    const token = await window.FeishuAPI.getTenantToken();
+    let remote = null;
+    let downloadOk = true;
+    try{ remote = await downloadJsonFromDataFeishu(token, REGISTRY_CLOUD_FILE); }
+    catch(e){ downloadOk = false; remote = null; }
+    /* 云端读取失败时不要拿空对象当"云端就是空的"直接推本地全量:
+     * 那会在remote 临时读不到(限流/网络抖动)时把云端补齐任务误判成覆盖写,
+     * 且脏标记也被错误清除。改为本次直接失败返回, 保留脏标记等下次重试。 */
+    if(!downloadOk){
+      console.warn('[资源库] 登记表云端读取失败, 保留待同步标记待重试');
+      return false;
+    }
+    const remoteRows = (remote && remote.rows) ? remote.rows : {};
+    _regCache = registryMerge(_regStore(), remoteRows);
+    _regSave(false);   // 合并结果本身不算"本地新操作", 不置脏
+    if(JSON.stringify(_regCache) !== JSON.stringify(remoteRows)){
+      await uploadJsonToDataFeishu(token, REGISTRY_CLOUD_FILE,
+        JSON.stringify({ version: 1, updatedAt: Date.now(), rows: _regCache }));
+      _markMediaCloudAt();   // V10.31.2 需求1: 供组员端感知"资源库有更新"
+    }
+    /* 上传(或云端已一致)成功后才清脏标记; 抛错时标记保留, 由下次补交 */
+    _regSetDirty(false);
+    return true;
+  }finally{
+    _regSyncing = false;
   }
-  return true;
 }
 
 /** 拉取云端登记表(与车型同步同一时机调用); 有变化返回 true */
@@ -492,7 +544,9 @@ async function mediaRegistryPull(){
   if(!remote || !remote.rows) return false;
   const before = JSON.stringify(_regStore());
   _regCache = registryMerge(_regStore(), remote.rows);
-  _regSave();
+  /* V10.31.2: 拉取触发的本地写入不能置脏, 否则"拉取"会被误判成"本地有未上云改动",
+   * 进而每次打开同步页都做一次补交上传(用户看到的是同步按钮/自动同步莫名反复跑)。 */
+  _regSave(false);
   return JSON.stringify(_regCache) !== before;
 }
 
@@ -505,6 +559,18 @@ function _scheduleRegistrySync(){
     _regSyncTimer = null;
     mediaRegistrySync().catch(function(e){ console.warn('[资源库] 媒体登记表同步失败', e); });
   }, 3000);
+}
+
+/**
+ * V10.31.2: 补交未上云的登记表改动。
+ * 打开资源库、同步中心自检、手动上传、应用回到前台时调用 —— 保证"一次失败"
+ * 不会变成"永久不同步"。返回是否已与云端一致。
+ */
+async function flushRegistrySync(){
+  if(!_canEdit()) return false;
+  if(!mediaRegistryDirty()) return true;
+  try{ return await mediaRegistrySync(); }
+  catch(e){ console.warn('[资源库] 补交登记表失败(保留待同步标记)', e); return false; }
 }
 
 /* ---------------- 云端实测与资源管理 (V10.26.0) ---------------- */
@@ -1240,6 +1306,41 @@ function purgeFromTrash(path){
 }
 
 /** 车型删除级联: 独享媒体入回收站, 共享媒体保持不动 */
+/**
+ * V10.31.2 需求3【编辑页移除媒体 → 云端必须同步删除】
+ * 旧行为: 编辑车型时删掉一张已上云照片, 只是把它从 photoPaths 里去掉;
+ *   云端文件、media_registry 记录、资源库条目全都还在, 于是
+ *   ① 云盘越用越满(残留文件没人清) ② 资源库里出现"无归属"的幽灵图
+ *   ③ 组员端拉到旧 payload 仍能显示该图 —— 表现就是"删了没同步到云端"。
+ * 本函数在车型保存后对比新旧媒体集合, 对"被移除且已无任何车型引用"的路径
+ *   写墓碑 + 入回收站 + 投递云端硬删除队列(COS/飞书/GitHub 由后台工作流清理)。
+ * 仍被其它车型引用的共享媒体只解除本车引用, 绝不删文件。
+ * @param {number|string} id 车型 id
+ * @param {Array<string>} removedPaths 本次保存中被移除的旧媒体路径
+ * @returns {number} 已投递云端清理的条数
+ */
+function onVehicleMediaRemoved(id, removedPaths){
+  if(!Array.isArray(removedPaths) || !removedPaths.length) return 0;
+  const v = _vehicles().find(function(x){ return String(x.id) === String(id); });
+  const owner = v ? [{ id: v.id, display: v.display }] : [{ id: id, display: '' }];
+  let queued = 0, sharedKept = 0;
+  removedPaths.forEach(function(p){
+    if(!_isMediaPath(p)) return;                 // base64 新图/空值: 从未上云, 无需处理
+    const kind = _videoLike(p) ? 'video' : 'photo';
+    const owners = _ownersOf(p);                 // 车型已更新, 这里反映的是"剩余引用"
+    if(owners.length > 0){ sharedKept++; return; }  // 共享媒体: 只解除本车引用
+    moveToTrash(p, 'vehicle_edit_remove', kind, owner);
+    registryTombstone(p, 'vehicle_edit_remove', owner, kind);
+    enqueueHardDelete(p, kind, owner);           // 云端对象交给后台删除队列(15分钟内)
+    queued++;
+  });
+  if(queued){
+    try{ _scheduleRegistrySync(); _scheduleDeleteQueueSync(); }catch(e){ console.warn('[媒体] 移除同步调度失败', e); }
+  }
+  if(sharedKept) console.info('[媒体] '+sharedKept+' 项为共享媒体, 仅解除本车引用');
+  return queued;
+}
+
 function trashVehicleMedia(id, display){
   const v = _vehicles().find(function(x){ return String(x.id) === String(id); });
   if(!v) return 0;
@@ -1268,7 +1369,14 @@ function trashRowHtml(t){
   const reason = t.reason === 'vehicle_cascade' ? '车型删除级联' : '手动删除';
   const vs = (t.vehicles || []).map(function(x){ return x && (x.display || x.id); }).filter(Boolean).join('、');
   const when = new Date(t.at || Date.now());
+  /* V10.31.2 需求2: 回收站每一行也带缩略图 —— 之前只有文件名+路径文字,
+   * 现场根本认不出是哪张图; 软删除只解除引用不删文件, 所以这里仍可出图,
+   * 真读不到时由 mediaThumbBox 的 onerror 降级为"无图"占位, 不会留破图。 */
+  const _tb = (typeof mediaThumbBox === 'function')
+    ? mediaThumbBox(t.path, {boxCls:'w-11 h-11 rounded-lg overflow-hidden bg-gray-100 shrink-0 relative', imgCls:'w-full h-full object-cover'})
+    : '';
   return '<div class="bg-white rounded-xl p-3 flex items-start gap-2">' +
+    _tb +
     '<div class="flex-1 min-w-0">' +
       '<div class="text-[13px] font-medium text-gray-800 truncate">' + esc(t.name || t.path) + '</div>' +
       '<div class="text-[11px] text-gray-400 mt-0.5 truncate">' + esc(t.path) + '</div>' +
@@ -1316,6 +1424,7 @@ const DELETE_QUEUE_KEY = 'tcg_media_delete_queue';
 const DELETE_QUEUE_CLOUD_FILE = 'media_delete_queue.json';
 let _delQCache = null;
 let _delQTimer = null;
+let _delQSyncing = false;   // V10.31.2: 删除队列同步防重入
 let _delChoicePath = '';
 let _delChoiceName = '';
 
@@ -1408,18 +1517,33 @@ function enqueueHardDelete(path, kind, owners){
 async function deleteQueueSync(){
   if(typeof downloadJsonFromDataFeishu !== 'function' || typeof uploadJsonToDataFeishu !== 'function') return false;
   if(!window.FeishuAPI || typeof window.FeishuAPI.getTenantToken !== 'function') return false;
-  const token = await window.FeishuAPI.getTenantToken();
-  let remote = null;
-  try{ remote = await downloadJsonFromDataFeishu(token, DELETE_QUEUE_CLOUD_FILE); }catch(e){ remote = null; }
-  const remoteItems = (remote && Array.isArray(remote.items)) ? remote.items : [];
-  const merged = deleteQueueMerge(_delQStore(), remoteItems);
-  _delQCache = merged;
-  _delQSave();
-  if(JSON.stringify(merged) !== JSON.stringify(remoteItems)){
-    await uploadJsonToDataFeishu(token, DELETE_QUEUE_CLOUD_FILE,
-      JSON.stringify({ version: 1, updatedAt: Date.now(), items: merged }));
+  if(_delQSyncing) return false;   // V10.31.2: 防重入, 避免并发互相覆盖队列
+  _delQSyncing = true;
+  try{
+    const token = await window.FeishuAPI.getTenantToken();
+    let remote = null;
+    let downloadOk = true;
+    try{ remote = await downloadJsonFromDataFeishu(token, DELETE_QUEUE_CLOUD_FILE); }
+    catch(e){ downloadOk = false; remote = null; }
+    /* V10.31.2: 云端队列读不到(限流/网络抖动)时不得当成空队列覆盖上传 ——
+     * 那会把其他设备排队中的删除请求冲掉, 那些云端对象就永远清不掉。 */
+    if(!downloadOk){
+      console.warn('[资源库] 删除队列云端读取失败, 保留本地队列待重试');
+      return false;
+    }
+    const remoteItems = (remote && Array.isArray(remote.items)) ? remote.items : [];
+    const merged = deleteQueueMerge(_delQStore(), remoteItems);
+    _delQCache = merged;
+    _delQSave();
+    if(JSON.stringify(merged) !== JSON.stringify(remoteItems)){
+      await uploadJsonToDataFeishu(token, DELETE_QUEUE_CLOUD_FILE,
+        JSON.stringify({ version: 1, updatedAt: Date.now(), items: merged }));
+      _markMediaCloudAt();   // 云端清理队列变化同样属于"媒体状态变化"
+    }
+    return true;
+  }finally{
+    _delQSyncing = false;
   }
-  return true;
 }
 
 /** 硬删除后合并上云(3 秒防抖); 离线/非组长静默跳过 */
@@ -1439,6 +1563,48 @@ function flushDeleteQueue(){
     console.warn('[资源库] 删除队列补交失败', e);
     return false;
   });
+}
+
+/**
+ * V10.31.2: 应用备份文件里的媒体台账快照。
+ * 备份此前只存车型 payload, 恢复后登记表/回收站/删除队列与备份时刻不一致:
+ * 备份时已删的图会因登记表墓碑丢失而"复活", 回收站里能恢复的条目消失,
+ * 排队中的云端清理请求也没了。这里按 LWW 合并(不用旧快照覆盖新操作)。
+ * @param {{registry?:Object,trash?:Array,deleteQueue?:Array}} snap
+ */
+function applyBackupSnapshot(snap){
+  const out = { registry: 0, trash: 0, queue: 0 };
+  if(!snap || typeof snap !== 'object') return out;
+  try{
+    if(snap.registry && typeof snap.registry === 'object'){
+      _regCache = registryMerge(_regStore(), snap.registry);
+      _regSave();
+      out.registry = Object.keys(snap.registry).length;
+    }
+  }catch(e){ console.warn('[备份] 登记表合并失败', e); }
+  try{
+    if(Array.isArray(snap.trash) && snap.trash.length){
+      const byPath = {};
+      _trashStore().concat(snap.trash).forEach(function(it){
+        if(!it || !it.path) return;
+        const prev = byPath[it.path];
+        if(!prev || (Number(it.at) || 0) >= (Number(prev.at) || 0)) byPath[it.path] = it;
+      });
+      _trashStoreCache = Object.keys(byPath).map(function(k){ return byPath[k]; });
+      _trashSave();
+      out.trash = snap.trash.length;
+    }
+  }catch(e){ console.warn('[备份] 回收站合并失败', e); }
+  try{
+    if(Array.isArray(snap.deleteQueue) && snap.deleteQueue.length){
+      _delQCache = deleteQueueMerge(_delQStore(), snap.deleteQueue);
+      _delQSave();
+      out.queue = snap.deleteQueue.length;
+    }
+  }catch(e){ console.warn('[备份] 删除队列合并失败', e); }
+  try{ refresh(false); }catch(e){}
+  try{ _scheduleRegistrySync(); _scheduleDeleteQueueSync(); }catch(e){}
+  return out;
 }
 
 /* ---------------- 软/硬删除选择弹层 ---------------- */
@@ -1540,7 +1706,7 @@ async function loadCloudPreview(path){
     const url = URL.createObjectURL(blob);
     box.innerHTML = (isVideo
         ? '<video src="' + url + '" controls autoplay playsinline class="w-full rounded-lg bg-black"></video>'
-        : '<img src="' + url + '" class="w-full rounded-lg" alt="">') +
+        : '<img loading="lazy" decoding="async" src="' + url + '" class="w-full rounded-lg" alt="">') +
       '<div class="mt-3 text-xs text-gray-500 break-all">路径：' + esc(path) + '</div>' +
       '<div class="mt-3"><button onclick="MediaLibrary.openDeleteChoice(\'' + esc(path) + '\')" ' +
         'class="w-full py-2 rounded-xl bg-red-50 text-sm text-red-600">移出资源库（软删除 / 硬删除）</button></div>';
@@ -1600,9 +1766,25 @@ function thumbHtml(a){
     return '<div class="w-14 h-14 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-[10px] shrink-0">' + txt + '</div>';
   }
   if(a.kind === 'video'){
+    /* V10.31.2: 资源库视频此前只有一个灰色 ▶ 方块, 等于没有缩略图。
+     * 统一走 mediaThumbBox: 立即出 SVG 封面, 进视口后异步换真实首帧。 */
+    if(typeof mediaThumbBox === 'function'){
+      var _vs = '';
+      try{ _vs = _assetUrl(a.path); }catch(e){ _vs = a.path; }
+      return mediaThumbBox(_vs, {display: (a.vehicles && a.vehicles[0] && a.vehicles[0].display) || '', label: '视频',
+        title: a.title || '', boxCls: 'w-14 h-14 rounded-lg overflow-hidden bg-gray-100 shrink-0 relative', imgCls: 'w-full h-full object-cover'});
+    }
     return '<div class="w-14 h-14 rounded-lg bg-gradient-to-br from-slate-700 to-slate-500 flex items-center justify-center text-white text-lg shrink-0">▶</div>';
   }
   if(a.status === 'missing' || a.status === 'orphan'){
+    /* V10.31.2: 台账标记"缺失/无主"的行, 只要还带 path 就先尝试渲染缩略图。
+     * 典型场景: 刚拉取下来的媒体尚未回填台账指纹, 文件其实在, 旧版直接显示
+     * "无图"等于丢缩略图; 只有真的加载失败才由 onerror 换成文字占位。 */
+    if(a.path){
+      return '<img loading="lazy" decoding="async" src="' + esc(_assetUrl(a.path)) + '" alt="" ' +
+        'class="w-14 h-14 rounded-lg object-cover bg-gray-100 shrink-0" ' +
+        'onerror="this.replaceWith(Object.assign(document.createElement(\'div\'),{className:\'w-14 h-14 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-xs shrink-0\',textContent:\'无图\'}))">';
+    }
     return '<div class="w-14 h-14 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-xs shrink-0">无图</div>';
   }
   return '<img loading="lazy" decoding="async" src="' + esc(_assetUrl(a.path)) + '" alt="" ' +
@@ -1955,6 +2137,8 @@ function render(){
     '<div class="flex-1 scroll-y min-h-0 pb-24">' + bodyHtml() + '</div>';
   /* 详情页跳转过来时, 把目标行滚到视口中间(高亮已在 rowHtml 里) */
   if(_focusPath) setTimeout(_scrollToFocus, 0);
+  /* V10.31.2: 资源库视频缩略图延迟补真实首帧(进视口才抓, 限并发 2) */
+  if(typeof hydrateVideoThumbs === 'function') setTimeout(function(){ hydrateVideoThumbs(el); }, 0);
 }
 
 /* ---------------- 预览弹层 ---------------- */
@@ -2001,7 +2185,7 @@ function preview(path){
         ? '<div class="text-center text-sm text-gray-500 py-8">' +
             (a.status === 'missing' ? '台账标记缺失' : '未归类孤儿') +
             (cf ? '，但云端实测存在该文件' : '，本地与云端均无此文件（需补拍/补传）') + '</div>'
-        : '<img src="' + esc(_assetUrl(a.path)) + '" class="w-full rounded-lg" alt="" ' +
+        : '<img loading="lazy" decoding="async" src="' + esc(_assetUrl(a.path)) + '" class="w-full rounded-lg" alt="" ' +
           'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'block\'">' +
           _mediaFallback('图片无法加载（本地与云端均缺失，车型信息本身不受影响）'));
   document.getElementById('ml-preview-body').innerHTML = media +
@@ -2195,6 +2379,8 @@ function open(){
   refresh(false);
   /* 上次离线/失败的硬删除请求, 进入资源库时补交一次 */
   flushDeleteQueue();
+  /* V10.31.2: 登记表(媒体增删改)同样补交, 避免"上次没传上去就永久不同步" */
+  flushRegistrySync();
 }
 
 /* ============================================================
@@ -2319,6 +2505,13 @@ window.MediaLibrary = {
   mediaMetaFor: mediaMetaFor,
   mediaRegistrySync: mediaRegistrySync,
   mediaRegistryPull: mediaRegistryPull,
+  /* V10.31.2: 备份恢复 / 补交同步 */
+  mediaRegistryDirty: mediaRegistryDirty,
+  flushRegistrySync: flushRegistrySync,
+  applyBackupSnapshot: applyBackupSnapshot,
+  onVehicleMediaRemoved: onVehicleMediaRemoved,   // V10.31.2 需求3: 编辑页移除媒体 → 云端删除
+  mediaCloudAt: mediaCloudAt,                     // V10.31.2 需求1: 媒体台账最近上云时间
+  trashAll: function(){ return _trashStore().slice(); },
   /* 纯函数: 供单测直接引用 */
   filterAssets: filterAssets,
   statsOf: statsOf,
