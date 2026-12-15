@@ -1,4 +1,4 @@
-// 飞书云端同步于 2026-12-14T05:32:33.509Z
+// 飞书云端同步于 2026-12-15T01:04:49.370Z
 window.VEHICLES = [
   {
     "id": 1,
@@ -2887,16 +2887,17 @@ window.VEHICLES = [
     "brandId": "chery",
     "brand": "奇瑞",
     "series": "捷途JETOUR",
-    "config": "G700-GAIA",
+    "config": "PHEV",
     "display": "奇瑞捷途JETOUR(G700-GAIA)",
     "size": "",
     "powerType": "混动",
     "position": "后备箱右后方",
     "steps": [
-      "1.打开车门，确保四个车窗关闭，取出车钥匙。",
+      "1.打开车门，踩住刹车按电源启动键再关闭，确保四个车窗关闭，取出车钥匙。",
       "2.短按钥匙锁车键锁住车门，长按后备箱键打开后备箱。",
-      "2.用10号扳手逆时针松动电池负极线束夹，拔掉负极线束夹并套上珍珠套管避免接触。",
-      "4.拔掉负极线束，套上珍珠套管避免接触"
+      "3.后备箱左侧座椅调节按钮，按动两次，座椅调节到最前方。",
+      "4.打开后备箱盖板和电池盖板，10号扳手松动螺丝，拔掉负极线束，套上珍珠套管避免接触",
+      "5.关闭后备箱，断电结束"
     ],
     "keyFrame": [
       "1.所有车辆钥匙数量，绑扎及框架检查完。",
@@ -2907,14 +2908,18 @@ window.VEHICLES = [
       "1.车辆钥匙数量及绑扎检查完。",
       "2.确认断电无误后放置于车内中控台。"
     ],
-    "remarks": "",
-    "photos": 3,
+    "remarks": "必须先上车启动车辆再关闭电源，否则无法进行断电操作",
+    "photos": 5,
     "photoPaths": [
-      "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/image143.jpeg",
-      "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/image144.jpeg",
-      "vehicle_images/_共享/image73.jpeg"
+      "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_p1_5484a3d1.jpeg",
+      "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_p2_d8f56fb.jpeg",
+      "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_p3_4b34a8a7.jpeg",
+      "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_p4_11a4ac55.jpeg",
+      "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_p5_cc1a90de.jpeg"
     ],
     "photoSections": [
+      "exterior",
+      "exterior",
       "exterior",
       "exterior",
       "exterior"
@@ -2922,13 +2927,13 @@ window.VEHICLES = [
     "photoLabels": [
       "",
       "",
+      "",
+      "",
       ""
     ],
     "keyPhotoRemark": "",
-    "videos": 1,
-    "videoPaths": [
-      "vehicle_videos/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_v1_fce9c2a6.mp4"
-    ]
+    "videos": 0,
+    "videoPaths": []
   },
   {
     "id": 67,

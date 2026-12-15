@@ -21,9 +21,18 @@
     {
       "fields": {},
       "record_id": "reczz28ffcjrPyVG"
+    },
+    {
+      "fields": {
+        "反馈ID": "fb_1797299178595_8mf4e4",
+        "问题板块": "数据同步-更新下载",
+        "问题描述": "资源数据同步到云端异常\n\n[截图1张,已上传云盘]",
+        "状态": "已修复"
+      },
+      "record_id": "reczz28leG2kzySC"
     }
   ],
-  "timestamp": "2026-12-14T05:32:33.509Z",
+  "timestamp": "2026-12-15T01:04:49.370Z",
   "sanitized": true,
   "fieldAllowlist": [
     "反馈ID",
