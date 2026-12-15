@@ -88,8 +88,13 @@
     if(!stages || !stages.length){ box.innerHTML = ''; box.style.display = 'none'; return; }
     box.style.display = '';
     box.innerHTML = stages.map(function(s){
-      return '<div class="tcg-stage" data-stage="' + _escAttr(s.name) + '">'
-        +   '<span class="tcg-stage-dot"></span><span class="tcg-stage-name">' + _esc(s.name) + '</span>'
+      /* V10.31.0 修复: 全部调用方(js/05-sync.js、js/13-media-library.js)传的是字符串数组
+       * ['判重','上传','登记'], 旧实现读 s.name 得到 undefined, 阶段名渲染成空白、
+       * data-stage 也是空串, 导致 stage(name,state) 永远匹配不上, 圆点始终不动。
+       * 这里同时兼容字符串与 {name} 两种写法。 */
+      var nm = (s && typeof s === 'object') ? (s.name == null ? '' : s.name) : (s == null ? '' : s);
+      return '<div class="tcg-stage" data-stage="' + _escAttr(nm) + '">'
+        +   '<span class="tcg-stage-dot"></span><span class="tcg-stage-name">' + _esc(nm) + '</span>'
         + '</div>';
     }).join('');
   }
@@ -154,7 +159,13 @@
 
   function set(percent, text){
     if(!_state.open) return api;
-    if(typeof percent === 'number' && !isNaN(percent)) _state.pendingPct = percent;
+    if(typeof percent === 'number' && !isNaN(percent)){
+      _state.pendingPct = percent;
+      /* V10.31.0 修复: _state.percent 是 inc() 的累加基数, 旧实现只有 inc/success 维护它,
+       * set(40) 之后调 inc(10) 会从 0 起算并掉回 10%, 进度条倒退。这里让 set 同步基数,
+       * 仍封顶 99 以保留"success() 前不显示 100%"的约束。 */
+      _state.percent = Math.max(0, Math.min(99, percent));
+    }
     if(text != null) _state.pendingText = text;
     if(_state.rafPending) return api;
     _state.rafPending = true;

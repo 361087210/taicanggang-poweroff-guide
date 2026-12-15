@@ -82,7 +82,12 @@
 
 | 项目 | 结果 |
 | --- | --- |
-| `npm run test:all` | 94 / 94 通过（跨网络飞书用例因缺 App Secret 按设计跳过，计为通过） |
+| `npm run test:all` | 98 / 98 通过（跨网络飞书用例因缺 App Secret 按设计跳过，计为通过） |
+| `npm run test:coverage` + `test:coverage-gate` | 可归因行覆盖率 95.87%（≥95%），门禁 PASS |
+| `npm run test:ci-coverage` | 测试文件 99 / 已覆盖 98 / 未覆盖 0，PASS |
+| `python3 scripts/e2e/ui_audit.py` | 13 个页面/状态溢出与裁切 0 处 |
+| `node scripts/check_media_ownership.js` | 100 车型 / 100 目录，归属与命名一致 |
+| `npm run scan:secrets` | 未发现密钥泄露 |
 | `npm run test:version` | version=10.31.0, versionCode=103100 一致 |
 | 比亚迪鲨鱼皮卡 E2E（3 照片 + 2 视频，含 21MB 大视频） | 照片 3/3、视频 2/2 上传成功，`prepare 1 / part 6 / finish 1` 全通，待重试 0 |
 | 视频幂等复跑 | 二次同步跳过已存在项，不重复上传 |
@@ -99,3 +104,22 @@
 - 飞书单层目录 1500 文件上限未做自动分桶，超限时错误码已能定位（1062507），需人工整理目录。
 - 跨网络飞书真实凭据用例需 `TCG_FEISHU_APP_SECRET` 才执行。
 - 进度弹窗的取消能力仅用于资源库上传，同步/备份链路为保证一致性不提供中途取消。
+
+## 10. 发布后补充修复（同属 V10.31.0）
+
+在 main 提交后按 CI 结果追加了两项修复，均无行为破坏性：
+
+1. **进度弹窗阶段文案与阶段状态失效（真实缺陷）**
+   - 现象：`TCGProgress.open({stages:[...]})` 的所有调用方（`js/05-sync.js`、`js/13-media-library.js`）传的是字符串数组，而 `_renderStages()` 读 `s.name`，导致阶段名渲染为空白、`data-stage` 为 `""`，`stage(name,state)` 永远匹配不到节点，阶段圆点全程不动。
+   - 修复：`_renderStages()` 兼容字符串与 `{name}` 两种写法。
+   - 实证（Chromium 打开 `demo.html`）：阶段名 `整理数据/获取飞书凭据/上传备份` 正常显示，`stage('整理数据','done')`、`stage('获取飞书凭据','active')` 生效，页面 0 报错。
+2. **进度条可能倒退**
+   - 现象：`_state.percent` 只由 `inc()/success()` 维护，`set(40)` 之后调用 `inc(10)` 会从 0 起算显示 10%。
+   - 修复：`set()` 同步累加基数（封顶 99，保留“success 前不显示 100%”）。
+   - 实证：`set(40)` → `inc(10)` 显示 50%。
+3. **CI 媒体归属门禁长期红灯（存量问题，非本版引入）**
+   - `vehicle_images/_共享/image73.jpeg` 只被 id=38 东风风神使用，按门禁规则移入该车型目录并同步 `vehicles_data.js`、`web-data/vehicle_sync_data.json` 引用，重生成 `docs/vehicle_media_library.json`。
+   - 结果：`[归属门禁] 通过: 100 车型 / 100 目录`，`check:media-library` 索引一致。
+4. **新增可执行覆盖率测试**
+   - `tests/test_v10310_exec_coverage.js`（111 项断言）在 vm 沙箱内真实执行 `js/00-progress.js`、`js/00-upload-center.js`、`js/17-error-report.js`，把三者行覆盖率从 0% 提升到 98.43% / 99.23% / 100%，整体可归因覆盖率回到 95% 门禁之上。
+   - 已登记到 `package.json` 与 `scripts/run_all_tests.js` 的套件清单，`test:ci-coverage` 可达性 PASS。

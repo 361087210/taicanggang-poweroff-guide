@@ -1652,7 +1652,7 @@ window.VEHICLES = [
     "photoPaths": [
       "vehicle_images/东风风神(风神HUGEMHD500T_MAGEMHD500T)/image71.jpeg",
       "vehicle_images/东风风神(风神HUGEMHD500T_MAGEMHD500T)/image72.jpeg",
-      "vehicle_images/_共享/image73.jpeg"
+      "vehicle_images/东风风神(风神HUGEMHD500T_MAGEMHD500T)/image73.jpeg"
     ],
     "photoSections": [
       "exterior",
