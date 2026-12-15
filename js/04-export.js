@@ -1244,8 +1244,12 @@ async function exportData(format){
     showToast(names[format]+'库加载失败，正在使用降级方案...');
   }
   const selectedVehicles=VEHICLES.filter(v=>state.selectedVehicles.has(v.id));
+  /* V10.31.1 需求13.3: 导出属数据变动, 统一走 ProgressHub 进度+结果弹窗 */
+  const P=window.TCGProgress||null;
+  if(P)P.open({title:'导出 '+(names[format]||format),subtitle:'共 '+n+' 个车型',stages:['准备数据','生成文件','保存/分享']});
   setExportLoading('batch',format);
   try{
+    if(P){P.stage('准备数据','done');P.stage('生成文件','active');P.set(35,'正在生成'+(names[format]||'')+'文件…');}
     if(format==='json'){
       // 对齐APK: JSON导出为带元信息的结构(非裸数组),接收方可识别来源与时间
       const payload={appVersion:APP_VERSION,backupAt:new Date().toISOString(),vehicles:selectedVehicles,users:USERS};
@@ -1266,7 +1270,7 @@ async function exportData(format){
       const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
       await shareFile(blob,`vehicle_poweroff_export_${n}_${Date.now()}.xlsx`,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     }else if(format==='pdf'){
-      if(!window.jspdf){showToast('PDF组件未打包,请更新至新版安装包');return;}
+      if(!window.jspdf){showToast('PDF组件未打包,请更新至新版安装包');if(P)P.fail('PDF组件未打包，请更新至新版安装包');return;}
       showToast('正在生成PDF...');
       // V10.15.8: 批量导出PDF不含图片,跳过照片预取
       const blob=await generatePDF(selectedVehicles,{});
@@ -1280,11 +1284,14 @@ async function exportData(format){
       await shareFile(blob,`车辆断电指南_批量_${n}_${Date.now()}.${ext}`,mimeType);
     }
     // 对齐APK: 导出成功后清空选择,避免二次导出重复携带旧选择集
+    if(P)P.set(90,'正在完成导出…');
     state.selectedVehicles.clear();
     renderDataList();
+    if(P)P.success('导出完成','已生成 '+(names[format]||format)+' 文件');
   }catch(err){
     console.error('批量导出失败:',err);
     showToast(`导出 ${names[format]} 失败: `+(err&&err.message?err.message:'未知错误'));
+    if(P)P.fail('导出失败: '+(err&&err.message?err.message:'未知错误'),err);
   }finally{
     setExportLoading('batch',null);
   }
@@ -1308,7 +1315,11 @@ async function exportSingle(format){
   }
   setExportLoading('detail',format);
   let shared=false; // shareFile返回值: true=系统分享面板已调起
+  /* V10.31.1 需求13.3: 单车导出同样接入进度/结果弹窗 */
+  const P=window.TCGProgress||null;
+  if(P)P.open({title:'导出 '+names[format],subtitle:v.display,stages:['生成文件','保存/分享']});
   try{
+    if(P){P.stage('生成文件','active');P.set(30,'正在生成'+(names[format]||'')+'文件…');}
     if(format==='excel'){
       showToast('正在生成含照片Excel...');
       const rawMap=await preparePhotoMapSafe([v]);
@@ -1317,7 +1328,7 @@ async function exportSingle(format){
       const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
       shared=await shareFile(blob,`${v.display}_断电指南.xlsx`,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     }else if(format==='pdf'){
-      if(!window.jspdf){showToast('PDF组件未打包,请更新至新版安装包');return;}
+      if(!window.jspdf){showToast('PDF组件未打包,请更新至新版安装包');if(P)P.fail('PDF组件未打包，请更新至新版安装包');return;}
       showToast('正在生成含照片PDF...');
       const photoMap=await preparePhotoMapSafe([v]);
       const blob=await generatePDF([v],photoMap); // V10.6.0: 异步canvas中文渲染
@@ -1334,9 +1345,11 @@ async function exportSingle(format){
     if(!shared){
       console.log('[导出] '+names[format]+'系统分享未调起(已在shareFile内提示)');
     }
+    if(P)P.success('导出完成','已生成 '+v.display+' 的 '+(names[format]||format)+' 文件');
   }catch(err){
     console.error('单车导出失败:',err);
     showToast(`导出 ${names[format]} 失败: `+(err&&err.message?err.message:'未知错误'));
+    if(P)P.fail('导出失败: '+(err&&err.message?err.message:'未知错误'),err);
   }finally{
     setExportLoading('detail',null);
   }

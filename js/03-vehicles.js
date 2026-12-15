@@ -926,6 +926,10 @@ function saveVehicle(){
   const photoLabels=editPhotos.map(p=>p.label||_defaultPhotoLabel(p.section));
   const keyPhotoRemark=document.getElementById('edit-key-photo-remark').value.trim();
   const videoPaths=editVideos.map(v=>v.data);
+  /* V10.31.1 需求13.3: 车型新增/编辑属数据变动, 统一进度弹窗 + 成功/失败通知 */
+  const P=window.TCGProgress||null;
+  if(P)P.open({title:state.isEditing?'保存车型修改':'新增车型',subtitle:display,stages:['写入本地数据','调度云端同步']});
+  try{
   if(state.isEditing&&state.editingVehicle){
     const v=state.editingVehicle;
     const brandObj=BRANDS.find(b=>b.name===brand);
@@ -943,13 +947,22 @@ function saveVehicle(){
     // A3状态守卫: 新增走State API(id自增+兜底+拼音+入列+持久化)
     State.addVehicle({brand,series,config,display,powerType,size,position,steps,keyFrame,keyContainer,remarks,photoPaths,videoPaths,photoSections,photoLabels,keyPhotoRemark});
   }
+  }catch(_saveErr){
+    console.error('[车型] 保存失败:',_saveErr);
+    showToast('保存失败: '+(_saveErr&&_saveErr.message?_saveErr.message:'未知错误'));
+    if(P)P.fail('保存失败',_saveErr);
+    return;
+  }
   editPhotos=[];editVideos=[];
+  if(P){P.stage('写入本地数据','done');P.stage('调度云端同步','active');P.set(70,'本地已写入，正在调度云端同步…');}
   /* V10.7.0 问题2: 保存即调度自动同步——8秒防抖窗口合并连续保存,
    * 检出未上云的base64照片/视频才执行完整上传管线(照片降采样→分离上传→
    * 路径替换→JSON上云→更新通知落云),组长无需再手动点"上传同步"。
    * 组员端无上传权限/飞书未配置时函数内部静默跳过,不产生任何干扰。 */
   scheduleAutoSyncAfterSave();
   showToast('保存成功');
+  /* V10.31.1 需求13.3: 成功结局放在 toast 之后, 保持 "调度自动同步 → 保存成功" 的原有可断言顺序 */
+  if(P){P.stage('调度云端同步','done');P.success('保存成功','「'+display+'」已保存');}
   renderBrandTags();
   renderVehicleList();
   if(state.isEditing&&state.currentVehicleId){
@@ -987,7 +1000,16 @@ function confirmDeleteVehicle(id){
       }
     }catch(e){ console.warn('[车型] 媒体入回收站失败:',e&&e.message); }
     // A3状态守卫: 删除走State API(splice+持久化), 返回bool保持原idx>-1卫语句语义
-    if(State.removeVehicle(id)){showToast('删除成功');renderBrandTags();renderVehicleList();goBack();}
+    const _P=window.TCGProgress||null;
+    const _delV=VEHICLES.find(x=>String(x.id)===String(id));
+    if(_P)_P.open({title:'删除车型',subtitle:(_delV&&_delV.display)||'',stages:['移除车型信息','刷新列表']});
+    if(State.removeVehicle(id)){
+      showToast('删除成功');
+      if(_P){_P.stage('移除车型信息','done');_P.stage('刷新列表','done');_P.success('删除成功','车型信息已删除，媒体文件保留（可在资源库清理）');}
+      renderBrandTags();renderVehicleList();goBack();
+    }else{
+      if(_P)_P.fail('删除失败','未找到该车型或已被删除');
+    }
   });
 }
 

@@ -517,6 +517,8 @@ let _cloudErr = '';
 let _uploadTarget = null;
 
 function _toast(msg){ if(typeof showToast === 'function') showToast(msg); }
+/* V10.31.1 需求13.3: 回收站(恢复/彻底删除)同属数据变动, 统一进度与结果弹窗 */
+function _prog(){ return (typeof window !== 'undefined' && window.TCGProgress) ? window.TCGProgress : null; }
 
 function _canEdit(){
   try { return typeof canEdit === 'function' && !!canEdit(); } catch(e){ return false; }
@@ -1116,11 +1118,14 @@ function markPurged(path){
 function restoreFromTrash(path){
   const rec = trashRecord(path);
   if(!rec){ _toast('回收站中没有该文件'); return false; }
+  const P = _prog();
+  if(P) P.open({ title: '恢复媒体', subtitle: rec.name || String(path).split('/').pop(), stages: ['摘除墓碑', '刷新资源库'] });
   registryRestore(path);
   dropTrash(path);
   _scheduleRegistrySync();
   render();
   _toast('已恢复');
+  if(P){ P.stage('摘除墓碑', 'done'); P.stage('刷新资源库', 'done'); P.success('已恢复', '「' + (rec.name || String(path).split('/').pop()) + '」已回到资源库'); }
   return true;
 }
 
@@ -1152,7 +1157,11 @@ function hardDelete(path){
 function runHardDelete(path, kind){
   const owners = _ownersOf(path);
   const cf = _cloud && _cloud.byPath && _cloud.byPath[path];
+  const _name = (cf && cf.name) || String(path).split('/').pop();
+  const P = _prog();
+  if(P) P.open({ title: '彻底删除媒体', subtitle: _name, stages: ['写入删除队列', '本地隐藏', '云端清理'] });
   enqueueHardDelete(path, kind, owners);
+  if(P){ P.stage('写入删除队列', 'done'); P.stage('本地隐藏', 'active'); P.set(50, '正在从资源库移除…'); }
   /* 审计: 回收站保留一条 purged 记录(不可恢复, 但能看到"谁在何时彻底删了什么") */
   moveToTrash(path, 'hard_delete', kind, owners);
   markPurged(path);
@@ -1162,8 +1171,10 @@ function runHardDelete(path, kind){
   closePreview();
   render();
   _toast('已彻底删除，云端清理任务已排队');
+  if(P){ P.stage('本地隐藏', 'done'); P.stage('云端清理', 'active'); P.set(75, '正在提交云端清理任务…'); }
   _scheduleRegistrySync();
   _scheduleDeleteQueueSync();
+  if(P){ P.stage('云端清理', 'done'); P.success('已彻底删除', '「' + _name + '」已移除，云端清理任务已排队（约15分钟内完成）'); }
   /* V10.29.2: COS 托管资产 → 尽力而为立即删对象; 失败不影响流程(队列兜底) */
   if(_cosManaged(path) && window.TCG_COS && typeof window.TCG_COS.remove === 'function'){
     window.TCG_COS.remove(path).catch(function(e){
@@ -1198,12 +1209,16 @@ function purgeFromTrash(path){
   if(!cosManaged && (!cf || !cf.token)){ _toast('请先点「核对云端」取得文件句柄，再彻底删除'); return; }
   const name = (cf && cf.name) || rec.name || path;
   const doPurge = async function(){
+    const P = _prog();
+    if(P) P.open({ title: '彻底删除云端文件', subtitle: name, stages: ['删除云端对象', '写入墓碑', '刷新资源库'] });
     try{
+      if(P){ P.stage('删除云端对象', 'active'); P.set(20, '正在删除云端对象…'); }
       if(cosManaged && window.TCG_COS && typeof window.TCG_COS.remove === 'function'){
         await window.TCG_COS.remove(path);
       }else{
         await window.FeishuAPI.driveDeleteFile(cf.token);
       }
+      if(P){ P.stage('删除云端对象', 'done'); P.stage('写入墓碑', 'active'); P.set(70, '正在写入墓碑并刷新…'); }
       markPurged(path);
       /* 保留一条"已清理"墓碑, 防止旧设备的快照把它合并回来 */
       registryPurge(path);
@@ -1211,8 +1226,10 @@ function purgeFromTrash(path){
       render();
       _scheduleRegistrySync();
       _toast('已彻底删除云端文件');
+      if(P){ P.stage('写入墓碑', 'done'); P.stage('刷新资源库', 'done'); P.success('已彻底删除', '「' + name + '」云端文件已永久删除'); }
     }catch(e){
       _toast('彻底删除失败: ' + ((e && e.message) || e));
+      if(P) P.fail('彻底删除失败: ' + ((e && e.message) || e), e);
     }
   };
   if(typeof showConfirm === 'function'){

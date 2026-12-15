@@ -1,8 +1,8 @@
 {
-  "version": "10.28.6",
-  "versionCode": 102806,
+  "version": "10.31.1",
+  "versionCode": 103101,
   "apkSize": "16.7MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.28.6/tcg_poweroff_v10.28.6.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.31.1/tcg_poweroff_v10.31.1.apk",
   "releaseNotes": [
     "V10.28.6 登录/注册按钮可见性修复版。一句话总结: 修复 Tailwind 预编译产物头部注释提前闭合, 导致登录、注册等渐变主按钮白底白字“隐形”的问题。",
     "修复(UI): 登录页「登 录」、注册页「提交注册」、重置密码「确认重置」等主按钮恢复显示与点击; 根因是注释中的 js 通配路径构成注释结束符, 使 Tailwind 的 --tw-gradient-* 变量规则被浏览器整条丢弃, bg-gradient-to-r 计算为 background-image:none",

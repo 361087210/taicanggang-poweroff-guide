@@ -313,7 +313,12 @@ window.submitFeedback = async function() {
   btn.disabled = true;
   btn.textContent = '提交中...';
 
-  try {
+  /* V10.31.1 需求13.3: 反馈提交属数据变动, 统一进度弹窗 + 成败通知 */
+  const P = window.TCGProgress || null;
+  if (P) P.open({ title: '提交反馈', subtitle: category, stages: ['上传截图', '本地入库', '写入云端'] });
+
+  try{
+    if (P) { P.stage('上传截图', 'active'); P.set(10, '正在准备反馈内容…'); }
     const user = state && state.currentUser;
     const deviceInfo = getDeviceInfoStr();
     const id = 'fb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
@@ -322,6 +327,7 @@ window.submitFeedback = async function() {
     let screenshotTokens = [];
     if (_draftScreenshots.length > 0 && window.FeedbackBase && window.FeedbackBase.isAvailable()) {
       try {
+        if (P) P.set(20, '正在上传 ' + _draftScreenshots.length + ' 张截图…');
         for (const s of _draftScreenshots) {
           const result = await window.FeedbackBase.uploadScreenshot(s.blob, s.name);
           screenshotTokens.push(result);
@@ -330,6 +336,7 @@ window.submitFeedback = async function() {
         console.warn('截图上传失败,先存本地:', e);
       }
     }
+    if (P) { P.stage('上传截图', 'done'); P.stage('本地入库', 'active'); P.set(45, '正在写入本地记录…'); }
 
     const feedback = {
       id,
@@ -350,6 +357,7 @@ window.submitFeedback = async function() {
 
     // 保存本地
     saveFeedbackLocal(feedback);
+    if (P) { P.stage('本地入库', 'done'); P.stage('写入云端', 'active'); P.set(60, '正在写入飞书云端…'); }
 
     // 尝试上传到多维表格
     if (window.FeedbackBase && window.FeedbackBase.isAvailable()) {
@@ -376,6 +384,7 @@ window.submitFeedback = async function() {
         });
         feedback.synced = true;
         showToast('反馈提交成功，飞书端AI分析中...');
+        if (P) { P.stage('写入云端', 'done'); P.success('提交成功', '反馈已提交，飞书端AI分析中'); }
         resetFeedbackForm();
       } catch (e) {
         console.warn('写入飞书失败,本地缓存待同步:', e);
@@ -383,6 +392,7 @@ window.submitFeedback = async function() {
         showToast(window.__TCG_WEB_MIRROR__
           ? '已保存在本浏览器；网页版暂无法上报云端，请通过安卓APP提交以便组长审核'
           : '云端提交失败，反馈已存本机待同步，请检查网络或稍后重进本页自动重试');
+        if (P) P.fail('云端提交失败，反馈已存本机待同步', e);
         resetFeedbackForm();
       }
     } else {
@@ -391,11 +401,13 @@ window.submitFeedback = async function() {
       showToast(window.__TCG_WEB_MIRROR__
         ? '已保存在本浏览器；网页版暂无法上报云端，请通过安卓APP提交以便组长审核'
         : '未连接飞书云端，反馈已存本机；请更新至官方安装包或联系组长配置后再提交');
+      if (P) P.fail('未连接飞书云端，反馈已存本机');
       resetFeedbackForm();
     }
   } catch (e) {
     console.error('提交反馈失败:', e);
     showToast('提交失败，请重试');
+    if (P) P.fail('提交失败，请重试', e);
   } finally {
     btn.disabled = false;
     btn.textContent = '提交反馈';

@@ -127,12 +127,19 @@ check('F7 存在自检结果容器', /id="sync-diag-box"/.test(html));
 
 /* ---------- G. 版本 ---------- */
 section('G 版本一致性');
+/* V10.31.1: 本套件原把 10.31.0 写死, 每次升版必红, 现改为"以 version.json 为唯一基准"的
+ * 联动校验——version.json / 00-bootstrap / sw.js 缓存名 / 发布说明四者必须同版本,
+ * 才能既在当版有效、又不会因为升版本身误报。 */
 const ver = JSON.parse(src('version.json'));
-check('G1 version.json 为 10.31.0', ver.version === '10.31.0', ver.version);
-check('G2 versionCode 为 103100', String(ver.versionCode) === '103100', String(ver.versionCode));
-check('G3 APP_VERSION 同步', bootstrap.indexOf("APP_VERSION='10.31.0'") >= 0);
-check('G4 sw 缓存名同步', /tcg-poweroff-v10\.31\.0/.test(sw));
-check('G5 发布说明存在', fs.existsSync(path.join(ROOT, 'docs/RELEASE_V10.31.0.md')));
+check('G1 version.json 版本号形如 x.y.z', /^\d+\.\d+\.\d+$/.test(String(ver.version)), ver.version);
+check('G2 versionCode 与版本号规则一致(major+minor2+patch2)', (function(){
+  const p = String(ver.version).split('.');
+  const expect = p[0] + String(p[1]).padStart(2,'0') + String(p[2]).padStart(2,'0');
+  return String(ver.versionCode) === expect;
+})(), String(ver.versionCode));
+check('G3 APP_VERSION 与 version.json 同步', bootstrap.indexOf("APP_VERSION='" + ver.version + "'") >= 0, ver.version);
+check('G4 sw 缓存名与 version.json 同步', sw.indexOf('tcg-poweroff-v' + ver.version) >= 0, ver.version);
+check('G5 发布说明存在', fs.existsSync(path.join(ROOT, 'docs/RELEASE_V' + ver.version + '.md')), 'docs/RELEASE_V' + ver.version + '.md');
 
 /* ---------- H. 运行时冒烟: UploadCenter 纯逻辑 ---------- */
 section('H UploadCenter 运行时冒烟');

@@ -133,6 +133,7 @@ const TEST_SUITES = [
   'test:v10310-exec-coverage',
   'test:v10310-feishu-overwrite',
   'test:v10311-feishu-limit',
+  'test:v10311-progress',
   'test:media-source-bench',
   'test:cross'
 ];
