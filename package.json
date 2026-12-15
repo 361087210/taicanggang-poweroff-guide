@@ -140,6 +140,7 @@
     "test:v10310-exec-coverage": "node tests/test_v10310_exec_coverage.js",
     "test:v10310-feishu-overwrite": "node tests/test_v10310_feishu_overwrite_retry.js",
     "test:v10311-feishu-limit": "node tests/test_v10311_feishu_limit.js",
-    "test:v10311-progress": "node tests/test_v10311_progress_coverage_full.js"
+    "test:v10311-progress": "node tests/test_v10311_progress_coverage_full.js",
+    "sync:docs": "python3 scripts/sync_docs_to_feishu.py"
   }
 }
