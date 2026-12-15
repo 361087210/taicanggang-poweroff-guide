@@ -256,4 +256,19 @@ jobs:
           git config user.email "actions@github.com"
           git add version.json
           git commit -m "ci: update version.json for ${TAG} [skip ci]" || true
-          git push || true
+          # V10.31.2: tag 构建期间照片回流/发布清单同步也在写 main, 裸 `git push || true`
+          #   会被拒且静默吞错, 导致 apkSize 长期停在旧值(2026-12-15 实测 16.8MB vs 真实 18.8MB)。
+          #   改为 rebase 后重试推送, 仍失败则显式报错, 不再静默。
+          pushed=0
+          for i in 1 2 3; do
+            git fetch origin main
+            git rebase origin/main || git rebase --abort || true
+            if git push origin HEAD:main; then pushed=1; break; fi
+            echo "::warning::version.json 推送第 ${i} 次失败, 重试"
+            sleep 5
+          done
+          if [ "$pushed" -ne 1 ]; then
+            echo "::error::version.json 回写推送失败, apkSize/downloadUrl 可能滞后"
+            exit 1
+          fi
+          git log --oneline -1
