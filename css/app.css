@@ -26,6 +26,18 @@ body{margin:0;background:#f5f6fa;display:block;min-height:100vh;}
  * 解析为auto,允许横向滑动露出留白(同步中心从右往左滑有大片空白) */
 .scroll-y{overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;}
 .scroll-y::-webkit-scrollbar{display:none;}
+/* V10.31.0 修复「横向控件只能点击、不能左右滑动查看」
+ * 根因: app.css 在 tailwind.build.css 之后加载, 上面的 .scroll-y 把 overflow-x
+ *       写成 hidden, 覆盖了元素自身的 .overflow-x-auto(Tailwind 工具类), 于是
+ *       品牌标签/最近查看/资源库筛选 chips 等横向容器退化成裁剪容器, 只能看到
+ *       首屏几个控件, 手指横滑被 overflow:hidden 吃掉。
+ * 方案: 提供专用 .scroll-x(必须与 .scroll-y 互斥使用), 并强制子项 flex:0 0 auto,
+ *       避免 flex 收缩把按钮压扁——否则即便能滚, 也会看到一排被挤小的残缺控件。 */
+.scroll-x{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-x;}
+.scroll-x::-webkit-scrollbar{display:none;}
+.scroll-x>*{flex:0 0 auto;}
+/* 防御: 万一历史代码同时挂了 scroll-y + overflow-x-auto, 以横向意图为准 */
+.scroll-y.overflow-x-auto{overflow-x:auto;-webkit-overflow-scrolling:touch;}
 /* V10.4.0 问题4: 修复"数据同步显示不完全,无法下滑到最底端"
  * 根因: .screen是flex列容器,滚动区是flex-1子项(flex:1 1 0%)。CSS规范规定
  * 滚动容器子项的min-height:auto解析为0,但港口现场的老旧WebView(Android 5/6
@@ -357,3 +369,113 @@ html.web-env img{
 @media (max-width:360px){
   .key-textarea{padding:10px 12px;font-size:13px;}
 }
+
+/* ============================================================
+ * V10.31.0 统一任务进度/结果弹窗(TCGProgress)
+ * 为什么不用已有的 .modal-overlay: 那是底部弹层, 语义是"选择/确认";
+ *   进度反馈需要居中卡片 + 不可误触背景关闭, 故独立一套轻量样式。
+ * ============================================================ */
+.tcg-progress{
+  position:fixed;inset:0;z-index:80;display:none;
+  align-items:center;justify-content:center;
+  background:rgba(17,24,39,.45);backdrop-filter:blur(2px);
+  padding:24px;
+}
+.tcg-progress.tcg-progress--show{display:flex;}
+/* V10.31.0 dock 模式: 保存后自动同步等"非用户主动发起"的任务, 只在右下角浮一条,
+ * 不遮罩、不锁点击, 避免每次落盘都弹模态打断录入; 失败仍会高亮红色等用户处理。 */
+.tcg-progress--dock{background:transparent;backdrop-filter:none;align-items:flex-end;justify-content:flex-end;pointer-events:none;padding:0;}
+.tcg-progress--dock .tcg-progress-card{
+  pointer-events:auto;width:min(360px,92vw);max-width:none;margin:0 14px 78px 0;
+  padding:14px 14px 10px;border:1px solid #e5e7eb;
+  box-shadow:0 10px 32px rgba(15,23,42,.18);
+}
+.tcg-progress--dock .tcg-progress-stages{display:none!important;}
+.tcg-progress--dock .tcg-progress-head{gap:8px;}
+.tcg-progress--dock .tcg-progress-icon{width:28px;height:28px;border-radius:8px;}
+.tcg-progress--dock .tcg-progress-icon svg{width:16px;height:16px;}
+.tcg-progress--dock .tcg-progress-bar{margin-top:10px;}
+.tcg-progress--dock .tcg-progress-actions{margin-top:10px;}
+.tcg-progress-card{
+  width:100%;max-width:340px;background:#fff;border-radius:16px;
+  padding:20px 18px 16px;box-shadow:0 16px 48px rgba(0,0,0,.22);
+  animation:tcgPop .18s ease-out;
+}
+@keyframes tcgPop{from{transform:scale(.96);opacity:.6}to{transform:scale(1);opacity:1}}
+.tcg-progress-head{display:flex;align-items:center;gap:10px;}
+.tcg-progress-icon{
+  width:36px;height:36px;border-radius:10px;flex:0 0 auto;
+  display:flex;align-items:center;justify-content:center;
+  background:#eff6ff;color:#2563eb;
+}
+.tcg-progress-icon svg{width:20px;height:20px;}
+.tcg-progress--ok .tcg-progress-icon{background:#ecfdf5;color:#059669;}
+.tcg-progress--fail .tcg-progress-icon{background:#fef2f2;color:#dc2626;}
+.tcg-progress-titles{min-width:0;flex:1;}
+.tcg-progress-title{font-size:14px;font-weight:700;color:#111827;line-height:1.3;}
+.tcg-progress-sub{font-size:11px;color:#6b7280;margin-top:2px;line-height:1.5;word-break:break-all;}
+.tcg-progress-bar{
+  height:6px;border-radius:999px;background:#eef2f7;margin-top:14px;overflow:hidden;
+}
+.tcg-progress-fill{
+  height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#3b82f6,#2563eb);
+  transition:width .18s ease-out;
+}
+.tcg-progress--ok .tcg-progress-fill{background:linear-gradient(90deg,#34d399,#059669);}
+.tcg-progress--fail .tcg-progress-fill{background:linear-gradient(90deg,#f87171,#dc2626);}
+.tcg-progress-meta{
+  display:flex;justify-content:space-between;font-size:10px;color:#9ca3af;margin-top:6px;
+}
+.tcg-progress-stages{margin-top:10px;display:flex;flex-direction:column;gap:6px;}
+.tcg-stage{display:flex;align-items:center;gap:8px;font-size:11px;color:#9ca3af;}
+.tcg-stage-dot{
+  width:7px;height:7px;border-radius:50%;background:#d1d5db;flex:0 0 auto;
+}
+.tcg-stage--active{color:#2563eb;}
+.tcg-stage--active .tcg-stage-dot{background:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.15);}
+.tcg-stage--done{color:#374151;}
+.tcg-stage--done .tcg-stage-dot{background:#10b981;}
+.tcg-stage--fail{color:#dc2626;}
+.tcg-stage--fail .tcg-stage-dot{background:#dc2626;}
+.tcg-progress-detail{margin-top:10px;}
+.tcg-progress-detail.hidden{display:none;}
+.tcg-progress-detail summary{
+  font-size:10px;color:#9ca3af;cursor:pointer;outline:none;
+}
+.tcg-progress-detail pre{
+  margin-top:6px;max-height:120px;overflow:auto;font-size:10px;line-height:1.5;
+  color:#7f1d1d;background:#fff7f7;border-radius:8px;padding:8px;
+  white-space:pre-wrap;word-break:break-all;
+}
+.tcg-progress-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;}
+.tcg-btn{
+  border:none;border-radius:999px;padding:7px 16px;font-size:12px;font-weight:500;
+  cursor:pointer;background:#f3f4f6;color:#374151;
+}
+.tcg-btn-primary{background:#2563eb;color:#fff;}
+.tcg-btn-ghost{background:#f3f4f6;color:#4b5563;}
+.tcg-btn:active{opacity:.85;}
+
+/* ===== V10.31.1 触控目标与横滑可用性(用户第14/16条) =====
+ * 依据: scripts/e2e/ui_audit.py 在 390x844 等效机型上实测 —— 品牌筛选 chip 高 24px、
+ *       成员管理「刷新申请」16px、资源库工具条 24~27px、详情页「上一辆」24px。
+ *       港口现场戴手套/车辆颠簸时, 这类文字按钮命中率很低(表现为"点了没反应")。
+ *       统一抬高可点击区域, 只加 padding/min-height, 不改字号配色, 不影响功能。
+ * 阈值: 主要操作 32px(≈Material 最小触控), 次级文字操作 28px。 */
+#brand-tags button,
+#recent-list > *,
+.scroll-x button,
+.screen button.px-2.py-1,
+.screen button.px-3.py-1{
+  min-height:32px;display:inline-flex;align-items:center;justify-content:center;
+}
+#btn-select-all,
+#btn-refresh-pending{
+  min-height:28px;padding:4px 8px;border-radius:8px;
+}
+/* 资源库卡片「查看」等极小按钮: 保持视觉紧凑, 仅扩大可点区域 */
+#screen-media-library button{min-height:30px;}
+/* 横滑容器边缘留白, 避免最后一枚 chip 贴边无法完全滑出 */
+.scroll-x{padding-right:4px;scroll-padding-left:4px;}
+/* 可点击元素统一去除 300ms 点击高亮块, 减少"看起来点中了"的误判 */
+button,[onclick]{-webkit-tap-highlight-color:rgba(37,99,235,.08);}

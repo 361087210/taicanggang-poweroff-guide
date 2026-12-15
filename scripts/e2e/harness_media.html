@@ -43,6 +43,10 @@ window.__prepare = function () { try { window.MediaLibrary.refresh && window.Med
 <script src="../../js/00-config.js"></script>
 <script src="../../js/00-media-paths.js"></script>
 <script src="../../js/14-cos-transport.js"></script>
+<!-- V10.31.0: 资源库上传收敛到统一通道 UploadCenter, 进度提示用 TCGProgress。
+     真机 demo.html 已加载这两个模块, harness 必须同构加载, 否则测到的是"缺依赖"而不是真实链路。 -->
+<script src="../../js/00-progress.js"></script>
+<script src="../../js/00-upload-center.js"></script>
 <script src="../../js/13-media-library.js"></script>
 
 <script>
@@ -58,8 +62,15 @@ window.__feed = function (files) {
   input.dispatchEvent(new Event('change'));
   return input.files.length;
 };
+/* V10.31.0: 统一进度组件 TCGProgress 接管了上传过程文案(不再逐条 showToast),
+   E2E 需要读弹窗文本才能断言"重复文件已跳过"这类用户可见反馈。 */
+window.__progressText = function () {
+  var el = document.querySelector('.tcg-progress');
+  return el ? String(el.textContent || '') : '';
+};
 window.__ready = function () {
-  return { cos: !!(window.TCG_COS && window.TCG_COS.upload), media: !!(window.MediaLibrary && window.MediaLibrary.onUploadFiles) };
+  return { cos: !!(window.TCG_COS && window.TCG_COS.upload), media: !!(window.MediaLibrary && window.MediaLibrary.onUploadFiles),
+           uploadCenter: !!(window.UploadCenter && window.UploadCenter.upload), progress: !!window.TCGProgress };
 };
 </script>
 </body>

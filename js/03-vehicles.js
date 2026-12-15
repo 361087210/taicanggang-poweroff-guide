@@ -60,7 +60,9 @@ function setBrandFilter(bid){state.brandFilter=bid;renderBrandTags();renderVehic
 
 function setViewMode(mode){
   state.viewMode=mode;
-  const btnBase='text-sm font-medium flex items-center gap-1 px-3 py-2 rounded-full ';
+  // V10.31.0: 与 demo.html 初始 class 对齐(text-xs/px-2.5/whitespace-nowrap),
+  // 否则切换视图后按钮被改回大尺寸, 再次撑破窄屏容器导致"点得到滑不动"
+  const btnBase='text-xs font-medium flex items-center gap-1 px-2.5 py-1.5 rounded-full whitespace-nowrap ';
   document.getElementById('btn-tree').className=btnBase+(mode==='tree'?'text-blue-600 bg-blue-50':'text-gray-500');
   document.getElementById('btn-flat').className=btnBase+(mode==='flat'?'text-blue-600 bg-blue-50':'text-gray-500');
   renderVehicleList();
@@ -378,9 +380,9 @@ function _renderVehicleDetail(id){
       ${v.keyPhotoRemark?`<div class="mt-2 text-xs text-gray-500 bg-gray-50 rounded-lg px-2.5 py-1.5">车钥匙备注：${esc(v.keyPhotoRemark)}</div>`:''}
     </div></div>
     <!-- Photos -->
-    ${(photoPaths.length||v.photos>0)?`<div class="px-4 mt-3"><div class="bg-white rounded-2xl p-4 shadow-sm"><div class="flex items-center justify-between mb-3"><div class="flex items-center gap-2 min-w-0"><span class="text-sm font-bold text-gray-700 shrink-0">车辆照片</span><span data-media-summary="photo" class="text-[11px] text-gray-400 truncate"></span></div><button onclick="MediaLibrary.openForVehicle(${v.id})" class="text-[11px] text-blue-600 shrink-0">资源库 ›</button></div><div class="grid grid-cols-2 gap-2">${photosHtml}</div></div></div>`:''}
+    ${(photoPaths.length||v.photos>0)?`<div class="px-4 mt-3"><div class="bg-white rounded-2xl p-4 shadow-sm"><div class="flex items-center justify-between mb-3"><div class="flex items-center gap-2 min-w-0"><span class="text-sm font-bold text-gray-700 shrink-0">车辆照片</span><span data-media-summary="photo" class="text-[11px] text-gray-400 truncate"></span></div><button onclick="MediaLibrary.openForVehicle(${v.id})" class="text-[11px] text-blue-600 shrink-0 px-1.5 py-1 -my-1 rounded active:bg-blue-50">资源库 ›</button></div><div class="grid grid-cols-2 gap-2">${photosHtml}</div></div></div>`:''}
     <!-- Video -->
-    <div class="px-4 mt-3"><div class="bg-white rounded-2xl p-4 shadow-sm"><div class="flex items-center justify-between mb-3"><div class="flex items-center gap-2 min-w-0"><span class="text-sm font-bold text-gray-700 shrink-0">${videoPaths.length>1?`视频演示(${videoPaths.length}个)`:videoPaths.length===1?'视频演示':'视频演示'}</span><span data-media-summary="video" class="text-[11px] text-gray-400 truncate"></span></div><button onclick="MediaLibrary.openForVehicle(${v.id})" class="text-[11px] text-blue-600 shrink-0">资源库 ›</button></div>${videoHtml}</div></div>
+    <div class="px-4 mt-3"><div class="bg-white rounded-2xl p-4 shadow-sm"><div class="flex items-center justify-between mb-3"><div class="flex items-center gap-2 min-w-0"><span class="text-sm font-bold text-gray-700 shrink-0">${videoPaths.length>1?`视频演示(${videoPaths.length}个)`:videoPaths.length===1?'视频演示':'视频演示'}</span><span data-media-summary="video" class="text-[11px] text-gray-400 truncate"></span></div><button onclick="MediaLibrary.openForVehicle(${v.id})" class="text-[11px] text-blue-600 shrink-0 px-1.5 py-1 -my-1 rounded active:bg-blue-50">资源库 ›</button></div>${videoHtml}</div></div>
     <!-- Remarks -->
     ${v.remarks?`<div class="px-4 mt-3"><div class="bg-amber-50 rounded-2xl p-4 border border-amber-100"><div class="flex items-center gap-2"><svg viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2" class="w-5 h-5"><path d="M12 9v4M12 17h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg><span class="font-bold text-amber-900 text-sm">备注</span></div><div class="text-sm text-amber-800 mt-1">${esc(v.remarks)}</div></div></div>`:''}
     <!-- Export buttons -->

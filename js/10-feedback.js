@@ -165,7 +165,7 @@ function renderFeedbackForm() {
 
       <!-- 列表视图 -->
       <div id="fb-list-view" class="space-y-3 hidden">
-        <div class="flex gap-2 overflow-x-auto pb-1 scroll-y">
+        <div class="flex gap-2 scroll-x pb-1">
           <button class="fb-filter-btn px-3 py-1.5 rounded-full text-xs bg-blue-500 text-white whitespace-nowrap" data-filter="all" onclick="filterFeedback('all')">全部</button>
           <button class="fb-filter-btn px-3 py-1.5 rounded-full text-xs bg-gray-100 text-gray-600 whitespace-nowrap" data-filter="待处理" onclick="filterFeedback('待处理')">待处理</button>
           <button class="fb-filter-btn px-3 py-1.5 rounded-full text-xs bg-gray-100 text-gray-600 whitespace-nowrap" data-filter="修复中" onclick="filterFeedback('修复中')">修复中</button>

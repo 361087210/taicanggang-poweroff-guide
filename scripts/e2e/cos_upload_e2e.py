@@ -204,8 +204,13 @@ def main():
         time.sleep(6)
         n3 = reg_count(page)
         toasts = page.evaluate('window.__toasts')
+        # V10.31.0: 上传过程文案统一收敛到 TCGProgress 进度弹窗(不再逐条 toast),
+        # 因此"重复已跳过"既可能出现在 toast(无进度组件降级路径), 也可能在弹窗里。
+        ptext = page.evaluate('window.__progressText ? window.__progressText() : ""')
         check('T3.1 重复内容不新增登记', n3 == n2, '%s -> %s' % (n2, n3))
-        check('T3.2 给出“已上传过”提示', any('已上传过' in t or '跳过' in t for t in toasts), toasts[-3:])
+        check('T3.2 给出“已上传过/已跳过”提示',
+              any('已上传过' in t or '跳过' in t for t in toasts) or ('跳过' in (ptext or '')),
+              {'toasts': toasts[-3:], 'progress': (ptext or '')[:120]})
 
         # --- T4 无页面级 JS 错误 ---
         print('\n== T4 运行健康 ==')

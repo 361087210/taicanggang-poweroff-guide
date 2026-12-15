@@ -1,0 +1,309 @@
+/* ============================================================================
+ * V10.31.0 统一任务进度与结果反馈(ProgressHub)
+ * ----------------------------------------------------------------------------
+ * 需求来源: 用户第13条第3点「所有数据更新和变动, 增加更新进度条弹窗和成功失败弹窗通知」。
+ *
+ * 设计约束(为什么这么写):
+ *   1. 单一弹窗实例: 同步/备份/上传往往首尾相接, 若各自 new 一个弹窗会叠成一摞,
+ *      故全局只保留一个节点, 新任务 open() 时复用并重置状态。
+ *   2. 只做"呈现", 不做"业务": 进度值由调用方 set(), 组件不猜测阶段耗时,
+ *      避免出现假进度条(例如上传卡住时进度条自己跑到 99% 骗用户)。
+ *   3. 必须可关闭且不吞错: 成功/失败态都留手动关闭; 失败态展示可复制的错误详情,
+ *      便于把「媒体同步崩溃」的真实堆栈反馈出来(V10.30.x 崩溃排查依赖此信息)。
+ *   4. 降级安全: 任何 DOM 缺失(Cordova WebView 早期、jsdom 测试)都不得抛错,
+ *      全部走 optional chaining + try/catch, 绝不让"提示组件"变成新的崩溃源。
+ *   5. 节流: 高频 set() 用 rAF 合并, 避免一次批量上传几十个文件时反复重排。
+ *
+ * 对外 API:
+ *   TCGProgress.open({title, subtitle, stages:[...]})  -> 打开并返回 handle
+ *   TCGProgress.stage(name, state)                     -> 标记阶段 pending/active/done/fail
+ *   TCGProgress.set(percent, text)                     -> 0~100 进度 + 副标题
+ *   TCGProgress.inc(percent, text)                     -> 相对增量, 防超过 99 直到 success()
+ *   TCGProgress.success(text, detail)                   -> 成功弹窗(自动 100%)
+ *   TCGProgress.fail(text, detail)                      -> 失败弹窗(红色 + 详情)
+ *   TCGProgress.close()                                 -> 立即关闭
+ *   TCGProgress.run(title, fn, opts)                    -> 包裹 async 任务, 自动 open/success/fail
+ *   TCGProgress.isOpen()
+ * ==========================================================================*/
+(function(global){
+  'use strict';
+
+  var ID = 'tcg-progress';
+  var _el = null;          // 根节点
+  var _state = {open:false, percent:0, rafPending:false, pendingPct:0, pendingText:'', startAt:0, lastFail:''};
+
+  function _now(){ return (global.performance && performance.now) ? performance.now() : Date.now(); }
+
+  function _ensure(){
+    if(_el && _el.parentNode) return _el;
+    var doc = global.document;
+    if(!doc || !doc.body) return null;
+    _el = doc.getElementById(ID);
+    if(_el) return _el;
+    _el = doc.createElement('div');
+    _el.id = ID;
+    _el.className = 'tcg-progress';
+    _el.setAttribute('role', 'dialog');
+    _el.setAttribute('aria-modal', 'true');
+    _el.setAttribute('aria-live', 'polite');
+    _el.innerHTML = ''
+      + '<div class="tcg-progress-card">'
+      +   '<div class="tcg-progress-head">'
+      +     '<div class="tcg-progress-icon" id="tcg-progress-icon">'
+      +       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v9l6 3"/><circle cx="12" cy="12" r="9"/></svg>'
+      +     '</div>'
+      +     '<div class="tcg-progress-titles">'
+      +       '<div class="tcg-progress-title" id="tcg-progress-title">处理中</div>'
+      +       '<div class="tcg-progress-sub" id="tcg-progress-sub"></div>'
+      +     '</div>'
+      +   '</div>'
+      +   '<div class="tcg-progress-bar"><div class="tcg-progress-fill" id="tcg-progress-fill"></div></div>'
+      +   '<div class="tcg-progress-meta"><span id="tcg-progress-pct">0%</span><span id="tcg-progress-timer"></span></div>'
+      +   '<div class="tcg-progress-stages" id="tcg-progress-stages"></div>'
+      +   '<details class="tcg-progress-detail" id="tcg-progress-detail">'
+      +     '<summary>错误详情</summary><pre id="tcg-progress-detail-text"></pre>'
+      +   '</details>'
+      +   '<div class="tcg-progress-actions" id="tcg-progress-actions"></div>'
+      + '</div>';
+    doc.body.appendChild(_el);
+    return _el;
+  }
+
+  function _q(id){ return _el ? _el.querySelector('#' + id) : null; }
+
+  function _timerStart(){
+    _clearTimer();
+    _state.timer = global.setInterval(function(){
+      if(!_state.open) return;
+      var t = Math.round((_now() - _state.startAt) / 1000);
+      var n = _q('tcg-progress-timer');
+      if(n) n.textContent = t >= 60 ? (Math.floor(t / 60) + '分' + (t % 60) + '秒') : (t + '秒');
+    }, 1000);
+  }
+  function _clearTimer(){ if(_state.timer){ global.clearInterval(_state.timer); _state.timer = null; } }
+
+  function _renderStages(stages){
+    var box = _q('tcg-progress-stages');
+    if(!box) return;
+    if(!stages || !stages.length){ box.innerHTML = ''; box.style.display = 'none'; return; }
+    box.style.display = '';
+    box.innerHTML = stages.map(function(s){
+      return '<div class="tcg-stage" data-stage="' + _escAttr(s.name) + '">'
+        +   '<span class="tcg-stage-dot"></span><span class="tcg-stage-name">' + _esc(s.name) + '</span>'
+        + '</div>';
+    }).join('');
+  }
+
+  function _esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
+    });
+  }
+  function _escAttr(s){ return _esc(s).replace(/"/g, '&quot;'); }
+
+  function _paint(){
+    if(!_el) return;
+    var pct = Math.max(0, Math.min(100, Math.round(_state.pendingPct)));
+    var fill = _q('tcg-progress-fill');
+    if(fill) fill.style.width = pct + '%';
+    var lab = _q('tcg-progress-pct');
+    if(lab) lab.textContent = pct + '%';
+    if(_state.pendingText){
+      var sub = _q('tcg-progress-sub');
+      if(sub) sub.textContent = _state.pendingText;
+    }
+  }
+
+  function open(opts){
+    opts = opts || {};
+    if(!_ensure()) return null;
+    _state.open = true;
+    _state.startAt = _now();
+    _state.lastFail = '';
+    _state.pendingPct = 0;
+    _state.pendingText = opts.subtitle || '';
+    _el.classList.remove('tcg-progress--ok', 'tcg-progress--fail', 'tcg-progress--hidden');
+    /* V10.31.0: dock 模式=右下角浮层(不遮罩/不阻断操作), 供"保存后自动同步"这类
+     * 用户没主动发起、却又必须让其看见进度的后台任务使用; 手动同步仍走居中模态。 */
+    if(_el.classList) _el.classList.toggle('tcg-progress--dock', !!opts.dock);
+    _el.setAttribute('aria-modal', opts.dock ? 'false' : 'true');
+    _el.classList.add('tcg-progress--show');
+    var t = _q('tcg-progress-title');
+    if(t) t.textContent = opts.title || '处理中';
+    var sub = _q('tcg-progress-sub');
+    if(sub) sub.textContent = opts.subtitle || '';
+    var det = _q('tcg-progress-detail');
+    if(det) det.classList.add('hidden');
+    var dtx = _q('tcg-progress-detail-text');
+    if(dtx) dtx.textContent = '';
+    var acts = _q('tcg-progress-actions');
+    if(acts) acts.innerHTML = opts.cancelable
+      ? '<button class="tcg-btn tcg-btn-ghost" id="tcg-progress-cancel">取消</button>'
+      : '';
+    if(opts.cancelable && acts){
+      var cb = acts.querySelector('#tcg-progress-cancel');
+      if(cb) cb.onclick = function(){ if(typeof opts.onCancel === 'function') opts.onCancel(); else close(); };
+    }
+    /* 阶段圆点重置 */
+    _renderStages(opts.stages);
+    _state.percent = 0;
+    _paint();
+    _timerStart();
+    return api;
+  }
+
+  function set(percent, text){
+    if(!_state.open) return api;
+    if(typeof percent === 'number' && !isNaN(percent)) _state.pendingPct = percent;
+    if(text != null) _state.pendingText = text;
+    if(_state.rafPending) return api;
+    _state.rafPending = true;
+    var raf = global.requestAnimationFrame || function(fn){ return global.setTimeout(fn, 16); };
+    raf(function(){ _state.rafPending = false; _paint(); });
+    return api;
+  }
+
+  function inc(delta, text){
+    if(!_state.open) return api;
+    var next = Math.min(99, _state.percent + (Number(delta) || 0));
+    _state.percent = next;
+    return set(next, text);
+  }
+
+  function stage(name, st){
+    if(!_state.open || !_el) return api;
+    var nodes = _el.querySelectorAll('.tcg-stage');
+    for(var i = 0; i < nodes.length; i++){
+      if(nodes[i].getAttribute('data-stage') === String(name)){
+        nodes[i].className = 'tcg-stage tcg-stage--' + (st || 'done');
+        break;
+      }
+    }
+    return api;
+  }
+
+  function success(text, detail){
+    if(!_state.open) return api;
+    _state.percent = 100;
+    _state.pendingPct = 100;
+    _paint();
+    _clearTimer();
+    if(_el){
+      _el.classList.add('tcg-progress--ok');
+      var t = _q('tcg-progress-title');
+      if(t) t.textContent = '已完成';
+      var sub = _q('tcg-progress-sub');
+      if(sub) sub.textContent = text || '操作成功';
+      var icon = _q('tcg-progress-icon');
+      if(icon) icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg>';
+      _showDetail(detail);
+      _setActions([{label:'知道了', cls:'tcg-btn-primary', fn: close}], true);
+    }
+    return api;
+  }
+
+  function fail(text, detail){
+    if(!_state.open) return api;
+    _clearTimer();
+    _state.lastFail = String(detail && detail.stack ? detail.stack : (detail || text || ''));
+    if(_el){
+      _el.classList.add('tcg-progress--fail');
+      var t = _q('tcg-progress-title');
+      if(t) t.textContent = '操作失败';
+      var sub = _q('tcg-progress-sub');
+      if(sub) sub.textContent = text || '请稍后重试';
+      var icon = _q('tcg-progress-icon');
+      if(icon) icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 8v5M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>';
+      _showDetail(detail);
+      var acts = [{label:'关闭', cls:'tcg-btn-ghost', fn: close}];
+      if(_state.onRetry) acts.push({label:'重试', cls:'tcg-btn-primary', fn: function(){
+        var f = _state.onRetry; close(); try{ f(); }catch(e){ console.warn('[ProgressHub] retry 失败:', e && e.message); }
+      }});
+      _setActions(acts, false);
+    }
+    return api;
+  }
+
+  function _showDetail(detail){
+    var det = _q('tcg-progress-detail');
+    var txt = _q('tcg-progress-detail-text');
+    if(!det || !txt) return;
+    var s = '';
+    if(detail){
+      if(typeof detail === 'string') s = detail;
+      else if(detail.message) s = detail.message + (detail.stack ? ('\n' + detail.stack) : '');
+      else { try{ s = JSON.stringify(detail, null, 2); }catch(e){ s = String(detail); } }
+    }
+    if(!s){ det.classList.add('hidden'); return; }
+    det.classList.remove('hidden');
+    txt.textContent = s.length > 4000 ? (s.slice(0, 4000) + '\n…(已截断)') : s;
+  }
+
+  function _setActions(list, hideAnyway){
+    var acts = _q('tcg-progress-actions');
+    if(!acts) return;
+    acts.innerHTML = '';
+    (list || []).forEach(function(a){
+      var b = global.document.createElement('button');
+      b.className = 'tcg-btn ' + (a.cls || '');
+      b.textContent = a.label;
+      b.onclick = function(){ try{ a.fn && a.fn(); }catch(e){ console.warn('[ProgressHub] action 失败:', e && e.message); } };
+      acts.appendChild(b);
+    });
+    if(hideAnyway){ /* 成功后不自动关, 交用户确认(避免错过结果) */ }
+  }
+
+  function close(){
+    _clearTimer();
+    _state.open = false;
+    if(_el){
+      _el.classList.remove('tcg-progress--show', 'tcg-progress--ok', 'tcg-progress--fail');
+    }
+  }
+
+  function isOpen(){ return !!_state.open; }
+
+  function _normText(v){
+    if(v == null) return '';
+    if(typeof v === 'string') return v;
+    if(v && v.message) return v.message;
+    try{ return JSON.stringify(v); }catch(e){ return String(v); }
+  }
+
+  /**
+   * 包裹一次异步任务, 自动管理弹窗生命周期。
+   * @param {string} title 标题
+   * @param {Function} fn async (api) => any, 抛错即视为失败
+   * @param {Object} opts {subtitle, stages, successText, failText, onRetry, silent}
+   *    silent=true 时仅在失败时弹窗(用于后台静默同步, 避免正常流程打扰用户)
+   */
+  function run(title, fn, opts){
+    opts = opts || {};
+    if(opts.silent){
+      return Promise.resolve().then(function(){ return fn && fn(api); }).catch(function(e){
+        open({title: title, subtitle: '后台任务失败'});
+        fail(_normText(e) || (opts.failText || '任务失败'), e);
+        throw e;
+      });
+    }
+    open({title: title, subtitle: opts.subtitle || '', stages: opts.stages, cancelable: !!opts.cancelable, onCancel: opts.onCancel});
+    _state.onRetry = opts.onRetry || null;
+    return Promise.resolve().then(function(){ return fn && fn(api); }).then(function(r){
+      success(opts.successText || '操作完成', null);
+      return r;
+    }).catch(function(e){
+      fail(_normText(e) || (opts.failText || '任务失败'), e);
+      throw e;
+    });
+  }
+
+  var api = {
+    open: open, set: set, inc: inc, stage: stage,
+    success: success, fail: fail, close: close, isOpen: isOpen, run: run,
+    /* 测试用: 暴露内部状态只读快照 */
+    _snapshot: function(){ return {open:_state.open, percent:_state.percent, lastFail:_state.lastFail}; }
+  };
+
+  global.TCGProgress = api;
+  if(typeof module !== 'undefined' && module.exports){ module.exports = api; }
+})(typeof window !== 'undefined' ? window : this);

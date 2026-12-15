@@ -64,8 +64,9 @@ check('A7 问题2(V10.8.0修复): sendRequest+serializer multipart替代uploadFi
 check('A8 问题2: 原生调用同步抛错走reject(不静默吞掉)',
   /reject\(syncErr instanceof Error\?syncErr:new Error\(String\(syncErr\)\)\);/.test(html));
 check('A9 问题2: 同步管线单一事实源(手动/自动共用零分叉)',
-  /async function _syncUploadPipeline\(\)/.test(html)
-  && (html.match(/await _syncUploadPipeline\(\)/g)||[]).length >= 2);
+  /* V10.31.0: 管线新增可选进度回调 onProgress, 手动/自动仍共用同一函数(单一事实源不变) */
+  /async function _syncUploadPipeline\((?:\w+)?\)/.test(html)
+  && (html.match(/await _syncUploadPipeline\(/g)||[]).length >= 2);
 check('A10 问题2: 上传成功写轻量data_update_notice(组员感知通道)',
   /data_update_notice\.json/.test(html) && /type:'data_update_notice'/.test(html));
 check('A11 问题2: 保存车型即调度自动同步(8秒防抖)',

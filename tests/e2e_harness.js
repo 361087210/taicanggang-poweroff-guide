@@ -256,6 +256,10 @@ const DEMO_BLOCKS = [
   '_FEISHU_RATE_LIMIT_CODES', '_feishuGate', '_feishuListCache', 'feishuGateEnter', 'feishuGateExit', '_feishuBackoff',
   '_httpSendOnce', 'httpFetch', 'httpUploadFile',
   'FEISHU_UPLOAD_ALL_LIMIT', 'FEISHU_MULTIPART_THRESHOLD', 'FEISHU_MULTIPART_MAX',
+  // V10.31.1: 飞书真实单文件上限(实测 20MB, 分片不放行更大)与判定/文案 helper
+  'FEISHU_MAX_FILE_BYTES', 'feishuTooLarge', 'feishuTooLargeText',
+  // V10.31.1: 官方错误码中文翻译(媒体上传失败原因可见化, 沙箱内 sync 依赖)
+  'FEISHU_UPLOAD_ERR_HINTS', 'feishuErrText', 'FEISHU_RETRYABLE_CODES', 'feishuErrRetryable',
   '_feishuUploadLastTs', '_feishuQpsGate', '_adler32', '_sanitizeFeishuFileName',
   '_uploadPartOnce', 'httpUploadFileMultipart', 'httpUploadFileSmart',
   'feishuListFiles', 'getDataFolderToken', 'getDataSubFolderToken', 'invalidateDataFolderCache',
@@ -265,6 +269,8 @@ const DEMO_BLOCKS = [
   'uploadJsonToDataFeishu', 'downloadJsonFromDataFeishu', 'downloadSyncDataMigrated',
   '_strHashDjb2', '_normalizePhotoForUpload',
   'State', // V10.13 A3状态守卫: doSyncDownload/_syncUploadPipeline经State API写VEHICLES/USERS
+  // V10.31.0: 媒体上传项间让位 helper(照片/视频上传 finally 依赖), 缺失会导致沙箱内 ReferenceError
+  '_mediaYield',
   'syncUploadVehiclePhotos', 'syncUploadVehicleVideos', '_syncUploadPipeline', 'doSyncDownload',
 ];
 

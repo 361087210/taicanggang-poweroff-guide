@@ -113,14 +113,18 @@ section('M6 接线(demo.html / goBack / sw.js)');
 const demo = src('demo.html');
 check('M6a 屏幕容器存在', demo.indexOf('id="screen-media-library"') > 0);
 check('M6b 脚本已加载', demo.indexOf('js/13-media-library.js') > 0);
-check('M6c 我的页入口存在', demo.indexOf('id="menu-media-library"') > 0);
+/* V10.31.0: 资源库提权为底部一级导航, 入口从“我的”页迁到 #bottom-nav 的 data-tab="media-library" */
+check('M6c 资源库一级导航入口存在', demo.indexOf('data-tab="media-library"') > 0 &&
+  /data-tab="media-library"[^>]*MediaLibrary\.open\(\)/.test(demo));
+check('M6c2 我的页不再保留重复二级入口', demo.indexOf('id="menu-media-library"') < 0);
 /* V10.29.3: “我的”页曾同时渲染 menu-media-library 与 side-menu-media-library 两个
    文案/图标/跳转完全相同的“资源库”行。入口必须唯一, 否则用户看到重复项。 */
 check('M6d 资源库入口唯一(无重复项)',
   demo.indexOf('id="side-menu-media-library"') < 0 &&
   (demo.match(/MediaLibrary\.open\(\)/g) || []).length === 1);
-check('M6e 返回键映射到 screen-my', /screen-media-library'\)\{[^}]*screen-my/.test(src('js/01-state.js').replace(/\s+/g, '')) ||
-  src('js/01-state.js').indexOf("screen==='screen-media-library'") > 0);
+check('M6e 资源库作为主Tab(进栈重置+底部导航常显)',
+  src('js/01-state.js').indexOf("MAIN_TAB_SCREENS=['screen-vehicles','screen-data','screen-media-library','screen-my']") >= 0 &&
+  src('js/01-state.js').indexOf("'screen-media-library','screen-my'].includes(id)") > 0);
 check('M6f sw.js 预缓存新模块', src('sw.js').indexOf("'./js/13-media-library.js'") > 0);
 check('M6g 索引文件随仓库发布(非 gitignore)', !fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8').includes('media_library'));
 

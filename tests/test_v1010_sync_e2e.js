@@ -150,19 +150,40 @@ test('B2 17MB文件自动路由分片上传(5片)+字节级回环校验', async 
   assert.ok(saved && bufEqual(saved.buffer, data), '分片合并后字节不一致');
 });
 
-test('B3 21MB视频(旧版必败场景)分片上传成功——根因修复核心验证', async () => {
+/* V10.31.1 事实修正（2026-12 实测，务必先读）：
+ *  本用例原断言「21MB 可走分片成功」，建立在「分片不受 upload_all 20MB 限制」的假设上。
+ *  用同一 AppID 直接调 /drive/v1/files/upload_prepare 做 size 扫描的结果是：
+ *    5/6/10/15/18/19/20MB -> code=0；21/22/25/30MB -> 1061043 file size beyond limit.
+ *  即飞书云盘对单文件存在 20MB 硬上限，分片流程也不放行 >20MB。
+ *  因此这里把"分片能力验证"收敛到上限内的 20MB（仍覆盖多片+finish 回环），
+ *  >20MB 的正确行为改为"上传前拦截 + 引导改走 COS"，由 B3b 守护。 */
+test('B3 20MB视频(上限内最大)分片上传成功——分片能力核心验证', async () => {
   const mock = new MockFeishuServer();
   const box = createAppSandbox({ mock, vehicles: [] });
-  const data = randBytes(21 * MB);
+  const data = randBytes(20 * MB);
   box.ctx.__d = data;
   const token = await box.run(`getFeishuToken({appId:'cli_mock',appSecret:'secret_mock'},1)`);
   box.ctx.__tk = token;
-  const res = await box.run(`httpUploadFileSmart({token:__tk,fileName:'video21.mp4',folderToken:${JSON.stringify(mock.ROOT)},blob:new Blob([__d],{type:'video/mp4'})})`);
-  assert.strictEqual(res.code, 0, '21MB上传失败: ' + JSON.stringify(res));
-  assert.strictEqual(mock.stats.part, 6, '21MB应传6片');
+  const res = await box.run(`httpUploadFileSmart({token:__tk,fileName:'video20.mp4',folderToken:${JSON.stringify(mock.ROOT)},blob:new Blob([__d],{type:'video/mp4'})})`);
+  assert.strictEqual(res.code, 0, '20MB上传失败: ' + JSON.stringify(res));
+  assert.strictEqual(mock.stats.part, 5, '20MB应传5片(4MB×5)');
   assert.strictEqual(mock.stats.uploadAllRejected, 0, '智能路由不应触碰20MB红线');
-  const saved = mock.findFile('video21.mp4');
+  const saved = mock.findFile('video20.mp4');
   assert.ok(saved && bufEqual(saved.buffer, data), '字节内容不一致');
+});
+
+test('B3b 21MB视频超真实上限: 前置拦截(1061043+COS提示), 不发起任何上传请求', async () => {
+  const mock = new MockFeishuServer();
+  const box = createAppSandbox({ mock, vehicles: [] });
+  box.ctx.__d = randBytes(21 * MB);
+  const token = await box.run(`getFeishuToken({appId:'cli_mock',appSecret:'secret_mock'},1)`);
+  box.ctx.__tk = token;
+  const before = JSON.stringify(mock.stats);
+  const res = await box.run(`httpUploadFileSmart({token:__tk,fileName:'video21.mp4',folderToken:${JSON.stringify(mock.ROOT)},blob:new Blob([__d],{type:'video/mp4'})})`);
+  assert.strictEqual(res.code, 1061043, '21MB 应被前置拦截: ' + JSON.stringify(res));
+  assert.strictEqual(res.__tooLarge, true, '应标记 __tooLarge 供调用方改走 COS');
+  assert.ok(/COS/.test(res.__hint || ''), '提示应引导启用 COS 主源: ' + res.__hint);
+  assert.strictEqual(JSON.stringify(mock.stats), before, '超限文件不应发起任何上传请求(避免白传)');
 });
 
 test('B4 旧版回归对照: upload_all直传21MB必被拒(1061043)——根因复现', async () => {
@@ -240,7 +261,7 @@ test('B8 恶意文件名上传: 智能入口统一清洗,云端落盘为合法�
 // ============================================================
 let cMock, cVehicles, cBox; // 跨C1-C3共享的组长端状态
 
-test('C1 组长端全管线: 随机名称新车型+3照片+2视频(含21MB)一次同步成功', async () => {
+test('C1 组长端全管线: 随机名称新车型+3照片+2视频(含20MB上限内大视频)一次同步成功', async () => {
   cMock = new MockFeishuServer();
   const photo1 = 'data:image/jpeg;base64,' + b64(randBytes(2048));
   const photo2 = 'data:image/png;base64,' + b64(randBytes(3000));
@@ -248,7 +269,7 @@ test('C1 组长端全管线: 随机名称新车型+3照片+2视频(含21MB)一�
   const smallVideo = 'data:video/mp4;base64,' + b64(randBytes(1 * MB));
   cBox = createAppSandbox({ mock: cMock, vehicles: [], userName: '组长-老王' });
   // 21MB大视频在沙箱内构造(避免跨上下文拷贝大对象)
-  cBox.ctx.__bigVideoB64 = b64(randBytes(21 * MB));
+  cBox.ctx.__bigVideoB64 = b64(randBytes(20 * MB));
   const bigVideo = 'data:video/mp4;base64,' + cBox.ctx.__bigVideoB64;
   cVehicles = [
     makeVehicle(9001, '⚡随机新车型<A1>:/测试*版?', [photo1, photo2], [smallVideo]),
@@ -298,8 +319,8 @@ test('C1 组长端全管线: 随机名称新车型+3照片+2视频(含21MB)一�
     const name = cVehicles[1].videoPaths[0].replace('vehicle_videos/', '');
     return cMock.findFile('APP数据备份/vehicle_videos/' + name);
   })();
-  assert.ok(bigSaved, '21MB大视频云端缺失');
-  assert.ok(bufEqual(bigSaved.buffer, Buffer.from(cBox.ctx.__bigVideoB64, 'base64')), '21MB视频字节不一致');
+  assert.ok(bigSaved, '20MB大视频云端缺失');
+  assert.ok(bufEqual(bigSaved.buffer, Buffer.from(cBox.ctx.__bigVideoB64, 'base64')), '20MB视频字节不一致');
   assert.strictEqual(cMock.stats.uploadAllRejected, 0, '全程不应触碰20MB红线');
   assert.ok(cMock.stats.prepare >= 1, '大视频应走分片上传');
 });

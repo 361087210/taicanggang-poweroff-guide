@@ -128,6 +128,9 @@ const TEST_SUITES = [
   'test:v10294-media-cos-only',
   'test:v10301-sts-refresh',
   'test:v10302-multipart',
+  'test:v10310-scroll-x',
+  'test:v10310-sync-ux',
+  'test:v10311-feishu-limit',
   'test:media-source-bench',
   'test:cross'
 ];

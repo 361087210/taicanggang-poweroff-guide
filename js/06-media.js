@@ -990,6 +990,14 @@ function pickVideoFile(){
       showToast('视频超过500MB上限,请压缩后重传');
       return;
     }
+    /* V10.31.1: 车型详情页的视频上传是"飞书云盘直传"路径，而飞书当前单文件上限只有
+     * 20MB（分片不放行更大，实测 21MB 起即 1061043）。这里提前拦住并引导到
+     * 资源库（COS 优先），避免用户传完几 MB 才失败、误以为软件崩溃。 */
+    if(typeof feishuTooLarge==='function'&&feishuTooLarge(file.size)){
+      const useCos=(typeof UploadCenter!=='undefined'&&UploadCenter.cosReady&&UploadCenter.cosReady());
+      showToast(useCos?'飞书通道不支持该视频大小，请从「资源库」上传（自动走 COS）':feishuTooLargeText(file.size));
+      return;
+    }
     showToast(file.size>FEISHU_MULTIPART_THRESHOLD?'大视频将分片上传中...':'视频上传中...');
     try{
       const cfg=getFeishuCfg();

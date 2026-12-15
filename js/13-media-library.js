@@ -823,7 +823,14 @@ async function onUploadFiles(fileList){
     const why = _cosBlockReason();
     if(why) _toast('COS 不可用（' + why + '），本次改存飞书');
   }
-  _toast('正在上传 ' + files.length + ' 个文件…');
+  /* V10.31.0(用户15.3/17): 批量上传接入统一进度弹窗 + 逐文件反馈 + 文件间隔让位。
+   * 旧实现全程只有一句 toast, 组长无法判断卡在第几个文件; 且大文件连续上传时
+   * Blob/base64 峰值叠加, 是"同步媒体时崩溃"的诱因之一。 */
+  const P = (window.TCGProgress) ? window.TCGProgress : null;
+  const total = files.length;
+  const errList = [];
+  if(P) P.open({ title: '上传到资源库', subtitle: '共 ' + total + ' 个文件 · 目标车型：' + (v.display || v.id),
+                 stages: ['判重', '上传', '登记'] });
   let ok = 0, fail = 0, skip = 0;
   /* V10.29.3: COS 失败不再静默。旧代码 catch 后只 console.warn, 用户看到"上传完成",
    * 实际文件躺在飞书里、COS 里没有 —— 这正是"组长说传不进 COS 但界面没报错"的由来。 */
@@ -861,7 +868,17 @@ async function onUploadFiles(fileList){
   }
   const hi = _hashIndex();
   try{
+    let _idx = 0;
     for(const file of files){
+      _idx++;
+      const _pct = Math.min(96, Math.round((_idx - 1) / total * 92) + 2);
+      if(P){
+        P.set(_pct, '正在上传 ' + _idx + '/' + total + ' · ' + ((file.name || '').slice(-28) || '文件'));
+        if(_idx === 1) P.stage('判重', 'done');
+        P.stage('上传', 'active');
+      }
+      /* 空文件直接跳过: 飞书 upload_all 明确禁止空文件(1061002), 让它去撞接口只会白报错 */
+      if(!file.size){ fail++; if(errList.length < 3) errList.push((file.name || '未命名') + '：文件为空(0 字节)'); continue; }
       const isVideo = /^video\//.test(file.type || '') || /\.(mp4|mov|m4v|webm|avi|mkv)$/i.test(file.name || '');
       const topName = isVideo ? 'vehicle_videos' : 'vehicle_images';
       try{
@@ -870,6 +887,7 @@ async function onUploadFiles(fileList){
         const seen = hi[hash];
         if(seen && !isTrashed(seen) && !isPurged(seen)){
           skip++;
+          if(P) P.set(_pct, '已跳过重复文件 ' + _idx + '/' + total);
           continue;
         }
         const seq = mediaPathsFor(v, isVideo ? 'video' : 'photo').length + 1;
@@ -888,21 +906,47 @@ async function onUploadFiles(fileList){
          *  b) 登记 path 与实际写入的 COS key 保持一致, 否则删除/预览会指向不存在的对象;
          *  c) 同一批次里凭证类失败只试一次(cosDown 熔断), 不逐个文件重复撞墙。 */
         let useCos = false, fileToken = '', cosKey = '';
-        if(!cosDown && _cosReady() && window.TCG_COS && typeof window.TCG_COS.upload === 'function'){
+        /* V10.31.0(用户第15.3条): 双通道收敛到 UploadCenter —— 资源库这里只表达
+         * "优先 COS, 失败回退飞书"的意图, 就绪判定/上传/错误翻译/结果结构由统一通道负责。
+         * 改造前 COS 与飞书各写一套判定与报错, 才会出现"资源库能传、同步中心报错"的分裂。 */
+        const UC = (window.UploadCenter && typeof window.UploadCenter.upload === 'function') ? window.UploadCenter : null;
+        /* V10.31.1 健壮性: UploadCenter 是"策略层", 不能被当成"依赖层"。
+         * 若该脚本因缓存/加载失败缺失, 旧行为(COS 直传)必须仍然可用, 否则能力直接退化到飞书。
+         * cosReady 判定: 有 UC 用 UC 的统一判定, 无 UC 退回本模块 _cosReady()。 */
+        const _cosReadyNow = UC ? UC.cosReady() : (_cosReady() && !!window.TCG_COS && typeof window.TCG_COS.upload === 'function');
+        if(!cosDown && _cosReadyNow){
+          let _key = rel;
           try{
-            cosKey = (typeof window.TCG_COS.buildKey === 'function')
+            _key = (typeof window.TCG_COS.buildKey === 'function')
               ? (isVideo
                   ? window.TCG_COS.buildKey({ category: 'video', name: fileName, assetName: 'tcgv_' + hash + '.mp4' })
                   : window.TCG_COS.buildKey({ category: 'photo', relPath: rel, name: fileName, vehicle: v }))
               : rel;
-            await window.TCG_COS.upload({ key: cosKey, blob: file, mime: file.type || 'application/octet-stream' });
-            useCos = true;
-          }catch(cosErr){
-            const m = (cosErr && cosErr.message) || String(cosErr);
-            if(!cosErrMsg) cosErrMsg = m;
-            console.warn('[资源库] COS 上传失败, 回退飞书', file.name, m);
-            /* 身份/端点/网络类失败对整个批次都成立, 熔断避免 N 次无效重试 */
-            if(/TCG_COS|STS|linkKey|凭证|网络|超时|vendor|SDK/i.test(m)) cosDown = true;
+          }catch(kErr){ _key = rel; }
+          if(UC){
+            const r1 = await UC.upload({ blob: file, name: fileName, kind: isVideo ? 'video' : 'photo',
+                                         prefer: 'cos', cosKey: _key, relPath: rel });
+            if(r1.ok){
+              useCos = true;
+              cosKey = r1.path || _key;
+            }else{
+              const m = r1.error || 'COS 上传失败';
+              if(!cosErrMsg) cosErrMsg = m;
+              /* 身份/端点/网络类失败对整个批次都成立, 熔断避免 N 次无效重试 */
+              if(/TCG_COS|STS|linkKey|凭证|网络|超时|vendor|SDK|未启用|令牌|未加载/i.test(m)) cosDown = true;
+              console.warn('[资源库] COS 上传失败, 回退飞书', file.name, m);
+            }
+          }else{
+            /* 降级路径: 统一通道缺失时直连 COS, 与 V10.30.x 行为等价 */
+            try{
+              await window.TCG_COS.upload({ key: _key, blob: file, mime: file.type || (isVideo ? 'video/mp4' : 'image/jpeg') });
+              useCos = true; cosKey = _key;
+            }catch(eCos){
+              const m = 'COS 上传失败: ' + ((eCos && eCos.message) || eCos || '未知错误');
+              if(!cosErrMsg) cosErrMsg = m;
+              cosDown = true;
+              console.warn('[资源库] COS 直传失败(降级路径), 回退飞书', file.name, m);
+            }
           }
         }
         const rowPath = useCos ? (cosKey || rel) : rel;
@@ -911,9 +955,20 @@ async function onUploadFiles(fileList){
           /* V10.30.0: 飞书上下文惰性获取；失败会熔断, 后续文件不再重复撞墙 */
           const dirToken = await ensureFeishuDir(topName);
           const ctx2 = await ensureFeishuCtx();
-          const res = await httpUploadFileSmart({ token: ctx2.token, fileName: fileName, folderToken: dirToken, blob: file });
-          if(!res || res.code !== 0) throw new Error((res && res.msg) || '飞书拒绝上传');
-          fileToken = (res && res.data && res.data.file_token) || '';
+          if(UC){
+            const r2 = await UC.upload({ blob: file, name: fileName, kind: isVideo ? 'video' : 'photo',
+                                         prefer: 'feishu', folderToken: dirToken, token: ctx2.token, relPath: rel });
+            if(!r2.ok) throw new Error(r2.error || '飞书拒绝上传');
+            fileToken = r2.fileToken || '';
+          }else{
+            /* V10.31.1: 降级路径也必须有真实上限校验，否则 >20MB 视频会传到一半才失败 */
+            if(typeof feishuTooLarge==='function'&&feishuTooLarge(file.size)){
+              throw new Error(feishuTooLargeText(file.size));
+            }
+            const res = await httpUploadFileSmart({ token: ctx2.token, fileName: fileName, folderToken: dirToken, blob: file });
+            if(!res || res.code !== 0) throw new Error((typeof feishuErrText==='function'?feishuErrText(res):'') || (res && res.msg) || '飞书拒绝上传');
+            fileToken = (res && res.data && res.data.file_token) || '';
+          }
         }
         /* 单一真源: 只登记到媒体登记表, 不写回车型 photoPaths/videoPaths。
          * 序号按合并视图计算, 保证文件名不重复; 车型 payload 全程不动。 */
@@ -948,18 +1003,34 @@ async function onUploadFiles(fileList){
         ok++;
       }catch(err){
         fail++;
+        const _m = (err && err.message) || String(err);
+        if(errList.length < 3) errList.push((file.name || '未命名') + '：' + _m);
         console.warn('[资源库] 上传失败', file.name, err);
       }
+      /* 文件间让位: 给浏览器/WebView 一个释放上一份 Blob 与 base64 的时机,
+       * 降低连续大文件上传时的内存峰值(用户反馈的"同步媒体崩溃") */
+      await new Promise(function(r){ setTimeout(r, 0); });
     }
   }catch(e){
-    _toast('上传失败: ' + ((e && e.message) || e));
+    if(P) P.fail('上传中断', (e && e.message) || e);
+    else _toast('上传失败: ' + ((e && e.message) || e));
     render();
     return;
   }
-  _toast(ok
-    ? ('上传完成 ' + ok + ' 个' + (skip ? ('，跳过重复 ' + skip + ' 个') : '') + (fail ? ('，失败 ' + fail + ' 个') : '')
-       + (cosFallback ? ('；其中 ' + cosFallback + ' 个 COS 直传失败已改存飞书（' + cosErrMsg.slice(0, 80) + '）') : ''))
-    : (skip ? ('这 ' + skip + ' 个文件之前已上传过，已跳过') : ('上传失败' + (cosErrMsg ? ('：' + cosErrMsg) : ''))));
+  if(P) P.stage('登记', 'done');
+  const _sum = ok + ' 个成功' + (skip ? ('，' + skip + ' 个重复已跳过') : '') + (fail ? ('，' + fail + ' 个失败') : '');
+  const _detail = [];
+  if(cosFallback) _detail.push(cosFallback + ' 个文件 COS 直传失败，已改存飞书' + (cosErrMsg ? ('（' + cosErrMsg.slice(0, 120) + '）') : ''));
+  if(errList.length) _detail.push('失败明细：\n· ' + errList.join('\n· '));
+  if(ok || skip){
+    if(P) P.success('资源上传完成：' + _sum, _detail.join('\n'));
+    else _toast('上传完成 ' + ok + ' 个' + (skip ? ('，跳过重复 ' + skip + ' 个') : '') + (fail ? ('，失败 ' + fail + ' 个') : ''));
+  }else{
+    if(P) P.fail('资源上传失败（' + fail + ' 个）', _detail.join('\n') || (cosErrMsg || '全部文件未能上传'));
+    else _toast('上传失败' + (cosErrMsg ? ('：' + cosErrMsg) : ''));
+  }
+  /* 全部成功: 1.2s 后自动收起; 有失败: 保持弹窗, 让组长看完失败明细再关 */
+  if(P && !fail) setTimeout(function(){ if(P.isOpen && P.isOpen()) P.close(); }, 1200);
   if(ok) _scheduleRegistrySync();
   render();
 }
@@ -1829,7 +1900,7 @@ function bodyHtml(){
         'class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-[11px]">只看车型：' +
         esc(_vehicleFocus.display) + ' ×</button></div>'
       : '') +
-    '<div class="px-4 mt-2 flex gap-2 overflow-x-auto pb-1">' + FILTERS.map(function(f){ return chipHtml(f, st); }).join('') + '</div>' +
+    '<div class="px-4 mt-2 flex gap-2 scroll-x pb-1">' + FILTERS.map(function(f){ return chipHtml(f, st); }).join('') + '</div>' +
     '<div class="px-4 mt-2 text-[11px] ' + (_cloudErr ? 'text-red-500' : 'text-gray-400') + '">' +
       (_cloudErr ? esc(_cloudErr)
         : (_cloud
@@ -1847,19 +1918,22 @@ function render(){
   if(!el) return;
   el.innerHTML = '' +
     /* 头部固定; 正文放进 .scroll-y flex-1 —— .screen 是 flex 列容器(overflow:hidden),
-     * 直接子项默认 flex-shrink:1, 带 overflow 的行会被压塌(实测筛选条高度 4px)。 */
-    '<div class="pt-12 px-4 pb-3 flex items-center gap-3 shrink-0 bg-gray-50">' +
-      '<button onclick="showScreen(\'screen-my\')" class="w-8 h-8 flex items-center justify-center">' +
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M15 18l-6-6 6-6"/></svg>' +
-      '</button>' +
-      '<div class="flex-1"><h2 class="text-base font-bold">资源库</h2>' +
-        '<p class="text-[11px] text-gray-400 mt-0.5">车型照片 · 视频 · 缺失与共享台账</p></div>' +
-      '<button onclick="MediaLibrary.checkCloud()" class="px-2 py-1 text-xs text-emerald-600">' + (_cloudBusy ? '核对中…' : '核对云端') + '</button>' +
-      (_canEdit() ? '<button onclick="MediaLibrary.uploadFlow()" class="px-2 py-1 text-xs text-blue-600">上传</button>' : '') +
-      '<button onclick="MediaLibrary.toggleTrash()" class="px-2 py-1 text-xs ' +
-        (_trashMode ? 'text-amber-600 font-medium' : 'text-gray-500') + '">回收站' +
+     * 直接子项默认 flex-shrink:1, 带 overflow 的行会被压塌(实测筛选条高度 4px)。
+     * V10.31.0: 资源库提权为一级 Tab, 去掉返回箭头(底部导航直达); 窄屏把 5 个操作
+     *   按钮从一行改成「主操作 + 次级工具条」两层, 消除标题被按钮挤没的问题。 */
+    '<div class="pt-12 px-4 pb-2 flex items-center gap-2 shrink-0 bg-gray-50">' +
+      '<div class="flex-1 min-w-0"><h2 class="text-lg font-bold">资源库</h2>' +
+        '<p class="text-[11px] text-gray-400 mt-0.5 truncate">车型照片 · 视频 · 缺失与共享台账</p></div>' +
+      (_canEdit() ? '<button onclick="MediaLibrary.uploadFlow()" class="px-3 py-1.5 rounded-full bg-blue-600 text-white text-xs font-medium whitespace-nowrap">上传</button>' : '') +
+      '<button onclick="MediaLibrary.refresh(true)" aria-label="刷新台账" class="w-8 h-8 rounded-full bg-white border border-gray-200 text-gray-500 flex items-center justify-center shrink-0">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M21 12a9 9 0 11-3-6.7M21 3v6h-6"/></svg></button>' +
+    '</div>' +
+    '<div class="px-4 pb-2 flex items-center gap-2 scroll-x shrink-0">' +
+      '<button onclick="MediaLibrary.checkCloud()" class="px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] ' + (_cloudBusy ? 'text-gray-400' : 'text-emerald-600') + ' whitespace-nowrap">' + (_cloudBusy ? '核对中…' : '核对云端') + '</button>' +
+      '<button onclick="MediaLibrary.toggleTrash()" class="px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] ' +
+        (_trashMode ? 'text-amber-600 font-medium' : 'text-gray-500') + ' whitespace-nowrap">回收站' +
         (trashCount() ? (' ' + trashCount()) : '') + '</button>' +
-      '<button onclick="MediaLibrary.refresh(true)" class="px-2 py-1 text-xs text-blue-600">刷新</button>' +
+      (_trashMode ? '<button onclick="MediaLibrary.toggleTrash()" class="px-2.5 py-1 rounded-full bg-amber-50 text-[11px] text-amber-700 whitespace-nowrap">退出回收站</button>' : '') +
     '</div>' +
     '<div class="flex-1 scroll-y min-h-0 pb-24">' + bodyHtml() + '</div>';
   /* 详情页跳转过来时, 把目标行滚到视口中间(高亮已在 rowHtml 里) */

@@ -36,13 +36,18 @@ function _activateScreen(id){
   targetEl.classList.add('active','screen-slide');
   const tab=id.replace('screen-','');
   document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
-  const navMap={'vehicles':0,'data':1,'my':2};
-  if(navMap[tab]!==undefined){document.querySelectorAll('.nav-tab')[navMap[tab]].classList.add('active');}
+  // V10.31.0: 资源库提权为一级栏, 底部导航顺序 = 车型/数据/资源库/我的
+  const navMap={'vehicles':0,'data':1,'media-library':2,'my':3};
+  const navIdx=navMap[tab];
+  if(navIdx!==undefined){
+    const tabs=document.querySelectorAll('.nav-tab');
+    if(tabs[navIdx])tabs[navIdx].classList.add('active');
+  }
   state.screen=id;
   if(id==='screen-vehicles')renderVehicleList();
   if(id==='screen-data')renderDataList();
   if(id==='screen-my')renderMemberList();
-  const showNav=['screen-vehicles','screen-data','screen-my'].includes(id);
+  const showNav=['screen-vehicles','screen-data','screen-media-library','screen-my'].includes(id);
   document.getElementById('bottom-nav').style.display=showNav?'flex':'none';
   document.getElementById('fab-add').style.display=(id==='screen-vehicles'&&canEdit())?'flex':'none';
   if(id==='screen-my'){
@@ -92,7 +97,8 @@ function _activateScreen(id){
  * 主页面(vehicles/data/my)清除历史栈,子页面入栈
  * V5.7加固: ①连续重复页去重 ②栈深度上限20防泄漏 ③登录族页面不入栈
  */
-const MAIN_TAB_SCREENS=['screen-vehicles','screen-data','screen-my'];
+// V10.31.0: 资源库(screen-media-library)提权为一级 Tab, 主Tab点击不进历史栈
+const MAIN_TAB_SCREENS=['screen-vehicles','screen-data','screen-media-library','screen-my'];
 const LOGIN_FAMILY_SCREENS=['screen-login','screen-register','screen-forgot'];
 function showScreen(id){
   // R4 V10.19.3 纵深防御: 已登录用户不得进入登录族页面(注册/登录/忘记密码)。
@@ -136,7 +142,7 @@ function goBack(){
       target='screen-vehicles';
     }else if(screen==='screen-sync'){
       target='screen-data';
-    }else if(screen==='screen-members'||screen==='screen-password'||screen==='screen-feedback'||screen==='screen-about'||screen==='screen-media-library'){
+    }else if(screen==='screen-members'||screen==='screen-password'||screen==='screen-feedback'||screen==='screen-about'){
       target='screen-my';
     }else{
       target='screen-vehicles';

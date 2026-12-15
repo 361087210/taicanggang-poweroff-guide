@@ -118,18 +118,21 @@ check('A18 问题4: 新增/编辑保存后立即持久化(A3经State API持久�
 check('A19 问题4: 删除车辆同步持久化', /VEHICLES\.splice\(idx,1\);persistVehicles\(\);/.test(html));
 check('A20 问题4: 启动时序先恢复快照再渲染(异步IIFE包裹)', /\(async\(\)=>\{\s*\nawait loadPersistedVehicles\(\);/.test(html));
 check('A21 问题4: 照片分离上传函数存在(降采样归一+哈希文件名+vehicle_images目录)',
-  /async function syncUploadVehiclePhotos\(token,vehicles\)/.test(html)
+  /* V10.31.0: 签名新增可选逐项回调 onItem(进度/内存治理), 断言放宽为"前两参不变" */
+  /async function syncUploadVehiclePhotos\(token,vehicles(?:,\w+)?\)/.test(html)
   && /async function _normalizePhotoForUpload\(dataUrl,maxEdge\)/.test(html)
   && html.includes('_p${i+1}_${hash}.jpeg') && html.includes("getDataSubFolderToken(token,'vehicle_images')"));
 // V10.7.0: 上传管线重构为_syncUploadPipeline(手动/自动共用单一事实源),
 // 顺序断言改为管线内照片分离先于车型JSON上传(比旧"先于toast文案"更本质)
-const pipeStart = html.indexOf('async function _syncUploadPipeline()');
+/* V10.31.0: 管线签名新增可选回调, 定位锚点同步放宽 */
+const pipeStart = html.indexOf('async function _syncUploadPipeline(');
 const pipeEnd = html.indexOf('function doSyncUpload()');
 const pipeSrc = pipeStart >= 0 && pipeEnd > pipeStart ? html.substring(pipeStart, pipeEnd) : '';
 check('A22 问题4: 同步上传前先分离照片再写JSON(根因修复顺序,V10.7.0管线内断言)',
-  /(?:(?:const|let)\s+)?photoStat=await syncUploadVehiclePhotos\(token,VEHICLES\);/.test(html)
-  && pipeSrc.indexOf('syncUploadVehiclePhotos(token,VEHICLES)') >= 0
-  && pipeSrc.indexOf('syncUploadVehiclePhotos(token,VEHICLES)') < pipeSrc.indexOf("uploadJsonToDataFeishu(token,'vehicle_sync_data.json'"));
+  /* V10.31.0: 新增可选进度回调, 断言前缀匹配(不带右括号), 顺序语义不变 */
+  /(?:(?:const|let)\s+)?photoStat=await syncUploadVehiclePhotos\(token,VEHICLES/.test(html)
+  && pipeSrc.indexOf('syncUploadVehiclePhotos(token,VEHICLES') >= 0
+  && pipeSrc.indexOf('syncUploadVehiclePhotos(token,VEHICLES') < pipeSrc.indexOf("uploadJsonToDataFeishu(token,'vehicle_sync_data.json'"));
 check('A23 问题4: 照片/视频路径替换后持久化+同步合并后持久化(双钩子)',
   /if\(photoStat\.replaced>0\|\|videoStat\.replaced>0\)\{\s*\n\s*persistVehicles\(\);/.test(html)
   && /if\(totalChanges>0\)persistVehicles\(\);/.test(html));

@@ -47,8 +47,8 @@ const documentMock = {
   // 未注册的id自动创建模拟元素(顶层初始化代码会渲染大量容器)
   getElementById: id => registry[id] || (registry[id] = Object.assign(el('div'), { id })),
   querySelectorAll: sel => {
-    // 导航Tab查询返回3个模拟Tab(._activateScreen按索引访问)
-    if (sel.includes('nav-tab')) return [el('button'), el('button'), el('button')];
+    // 导航Tab查询返回4个模拟Tab(V10.31.0 资源库提权后: 车型/数据/资源库/我的)
+    if (sel.includes('nav-tab')) return [el('button'), el('button'), el('button'), el('button')];
     if (sel.includes('modal-overlay.show')) return modalOverlayQuery(sel);
     return [];
   },

@@ -276,6 +276,26 @@ const FeishuAPI = (function() {
     }
     return s;
   }
+  /**
+   * V10.31.0: Blob -> Uint8Array 兼容读取
+   * 根因: 旧实现直接 await chunk.arrayBuffer(), 但 Android 6/7 WebView 与部分
+   * Cordova Blob 实现不提供 arrayBuffer(), 调用即抛 TypeError。同步大视频时
+   * 表现为"卡在分片上传然后失败/闪退"(用户第17条崩溃反馈的成因之一)。
+   * 统一改为 arrayBuffer 优先、FileReader 兜底。
+   */
+  function _blobToU8(blob) {
+    if (blob && typeof blob.arrayBuffer === 'function') {
+      return blob.arrayBuffer().then(ab => new Uint8Array(ab));
+    }
+    return new Promise((resolve, reject) => {
+      if (typeof FileReader === 'undefined') { reject(new Error('当前环境不支持读取二进制分片')); return; }
+      const fr = new FileReader();
+      fr.onload = () => resolve(new Uint8Array(fr.result));
+      fr.onerror = () => reject(new Error('读取分片数据失败'));
+      fr.readAsArrayBuffer(blob);
+    });
+  }
+
   /** Cordova 原生上传(绕过 CORS + ponyfill FormData); 失败返回 null */
   function _cordovaMultipart(url, token, fieldsPairs, fileTriple) {
     if (!(typeof window !== 'undefined' && window.cordova && window.cordova.plugin && window.cordova.plugin.http)) return null;
@@ -383,7 +403,7 @@ const FeishuAPI = (function() {
       let expired = false;
       for (let seq = 0; seq < blockNum; seq++) {
         const chunk = blob.slice(seq * blockSize, Math.min((seq + 1) * blockSize, blob.size));
-        const u8 = new Uint8Array(await chunk.arrayBuffer());
+        const u8 = await _blobToU8(chunk);
         const checksum = _adler32(u8);
         let ok = false, lastErr = null;
         for (let attempt = 0; attempt < 3 && !ok; attempt++) {

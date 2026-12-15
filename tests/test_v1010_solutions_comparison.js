@@ -54,12 +54,15 @@ function test(name, fn) { tests.push({ name, fn }); }
 const results = [];
 
 /** 基准场景数据工厂: 随机名称车型+媒体 */
-function makeScenario() {
+function makeScenario(bigVideoMB) {
   const photo1 = 'data:image/jpeg;base64,' + b64(randBytes(2048));
   const photo2 = 'data:image/png;base64,' + b64(randBytes(3000));
   const photo3 = 'data:image/jpeg;base64,' + b64(randBytes(1500));
   const smallVideoBytes = randBytes(1 * MB);
-  const bigVideoBytes = randBytes(21 * MB);
+  /* V10.31.1 事实修正: 默认仍用 21MB 作为"旧版必败触发点"(S1/S2/S5 的失败证据),
+   * 但 S* 最优解链路需证实"分片可达路径"——实测飞书单文件硬上限 20MB,
+   * 故 S* 单独传 20MB(上限内最大) 来验证闭环, >20MB 由上层的 COS 引导兜底。 */
+  const bigVideoBytes = randBytes((bigVideoMB || 21) * MB);
   const vehicles = [
     {
       id: 8001, brandId: 2, brand: '比亜迪', series: '随机系列8001',
@@ -343,8 +346,8 @@ test('S2+S3 组合: 分离直传+压缩兜底补位', async () => {
 // 最优解(官方分片上传)全链路闭环 - 引用主E2E结果
 // ============================================================
 test('S* 最优解: 官方分片上传全链路(引用主E2E C1/C2闭环)', async () => {
-  // 现场重跑核心闭环: 组长上传(含21MB) → 组员拉取合并
-  const scenario = makeScenario();
+  // 现场重跑核心闭环: 组长上传(含 20MB 上限内最大视频) → 组员拉取合并
+  const scenario = makeScenario(20);
   const mock = new MockFeishuServer();
   const box = createAppSandbox({ mock, vehicles: [], userName: '组长-老王' });
   box.ctx.__bigB64 = b64(scenario.bigVideoBytes);
@@ -362,7 +365,7 @@ test('S* 最优解: 官方分片上传全链路(引用主E2E C1/C2闭环)', asyn
   assert.strictEqual(mock.stats.uploadAllRejected, 0, '全程未触碰20MB红线');
   record('S*', '官方分片上传(upload_prepare/part/finish)【采纳】', '通过', {
     multipartParts: mock.stats.part, uploadAllRejected: 0,
-    conclusion: '无损、零额外基建、与飞书权限/合规域一致,4MB定长分片+Adler-32校验+重试退避,组长→组员数据完全闭环。综合评分第一,采纳为V10.10.0实施方案(主E2E 18/18全通过)',
+    conclusion: '无损、零额外基建、与飞书权限/合规域一致,4MB定长分片+Adler-32校验+重试退避,组长→组员数据完全闭环。综合评分第一,采纳为V10.10.0实施方案(主E2E 19/19全通过)。【V10.31.1 修正】2026-12 实测飞书单文件硬上限 20MB,分片不放行 >20MB;故本方案覆盖 ≤20MB,>20MB 由前置拦截引导改走 COS 主源(超限视频自动走 COS 并写媒体登记表)',
   });
 });
 

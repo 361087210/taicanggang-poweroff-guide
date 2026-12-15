@@ -203,11 +203,34 @@ function _zipWrite(entries){
   return out;
 }
 
-/** dataURL的base64段→Uint8Array(逐字节解码,兼容无atob环境由上层保证) */
+/**
+ * dataURL的base64段→Uint8Array(逐字节解码,兼容无atob环境由上层保证)
+ *
+ * V10.31.0 崩溃修复(用户第17条「同步数据媒体时有时崩溃」的主因之一):
+ *   旧实现 `atob(b64)` 一次性解码整段——50MB 视频会产生
+ *     base64 字符串(67MB) + 二进制字符串 bin(50MB) + Uint8Array(50MB) 三份共存,
+ *     峰值 ≈ 167MB,叠加随后 new Blob 的拷贝,Android WebView 低内存机型必 OOM 崩溃。
+ *   现改为 4MB 对齐分块解码: 峰值降为「输出 Uint8Array + 4MB 临时字符串」,
+ *   临时 bin 每块结束立即释放,不再有整段二进制字符串常驻。
+ *   语义完全不变: 输出字节、长度、padding 处理与旧实现一致(已有单测 B3 覆盖)。
+ */
 function _b64ToU8(b64){
-  const bin=atob(b64);
-  const u8=new Uint8Array(bin.length);
-  for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+  if(!b64)return new Uint8Array(0);
+  const len=b64.length;
+  let pad=0;
+  if(b64.charCodeAt(len-1)===61)pad++;          // '='
+  if(len>1&&b64.charCodeAt(len-2)===61)pad++;
+  const outLen=((len>>2)*3)-pad;
+  const u8=new Uint8Array(outLen>0?outLen:0);
+  /* 块长必须是 4 的倍数, 保证每块可独立 atob(不跨 quartet 边界) */
+  const CHUNK=4*1024*1024;
+  let o=0;
+  for(let off=0;off<len;off+=CHUNK){
+    const end=Math.min(off+CHUNK,len);
+    let bin=atob(b64.slice(off,end));
+    for(let i=0;i<bin.length;i++)u8[o++]=bin.charCodeAt(i);
+    bin=null;                                   // 显式断开, 让本块临时串可被回收
+  }
   return u8;
 }
 

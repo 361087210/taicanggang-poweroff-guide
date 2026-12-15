@@ -760,6 +760,31 @@ const FEISHU_UPLOAD_ALL_LIMIT=20*1024*1024;
 const FEISHU_MULTIPART_THRESHOLD=16*1024*1024;
 /** 分片上传体积上限: 500MB(飞书云盘单文件上限随版本不同,保守取值) */
 const FEISHU_MULTIPART_MAX=500*1024*1024;
+/* V10.31.1 【实测结论】当前租户/应用的飞书单文件硬上限就是 20MB，分片上传
+ * 并不放行更大文件 —— 2026-12 用同一 appId 直接调 /drive/v1/files/upload_prepare
+ * 做 size 扫描：5/6/10/15/18/19/20MB 全部 code=0；21/22/25/30MB 一律
+ * 1061043 "file size beyond limit."。也就是说旧代码"超 16MB 走分片"在 16~20MB
+ * 尚可成功，但任何 >20MB 的视频注定白传一遍（先 prepare 失败或传完分片才失败），
+ * 这就是用户反馈"媒体上传到飞书存在异常、无法成功上云"的直接根因之一。
+ * 处理策略：上传前按真实上限拦截并给出可执行提示，不浪费流量；上限可通过
+ * localStorage tcg_feishu_max_file_mb 上调（企业版套餐提升后无需改代码）。 */
+const FEISHU_MAX_FILE_BYTES=(function(){
+  try{
+    const mb=parseInt(localStorage.getItem('tcg_feishu_max_file_mb')||'0',10);
+    if(mb>0&&mb<=20*1024)return mb*1024*1024;
+  }catch(_e){}
+  return 20*1024*1024;
+})();
+/** 该文件是否超出飞书真实可上传上限（超限不要再尝试任何飞书路径） */
+function feishuTooLarge(size){
+  return !!(size&&size>FEISHU_MAX_FILE_BYTES);
+}
+/** 统一超限提示文案（数量级+下一步动作，避免用户反复重试） */
+function feishuTooLargeText(size){
+  const mb=(size/1048576).toFixed(1);
+  const max=(FEISHU_MAX_FILE_BYTES/1048576).toFixed(0);
+  return '文件 '+mb+'MB 超过飞书单文件 '+max+'MB 上限，飞书通道无法上传；请启用 COS 主源（设置→同步中心）上传大视频';
+}
 
 /** 上传类API QPS门控: 串行+最小间隔220ms(实现已下沉到FeishuAPI._qpsGate;保留供测试/老代码引用) */
 let _feishuUploadLastTs=0;
@@ -773,6 +798,23 @@ async function _feishuQpsGate(){
 }
 
 /**
+ * V10.31.0: Blob -> Uint8Array 兼容读取(与 feishu-api.js 内 _blobToU8 同源)
+ * 老 WebView 无 Blob.prototype.arrayBuffer 时用 FileReader 兜底, 避免分片上传直接抛错
+ */
+function _blobToU8(blob){
+  if(blob&&typeof blob.arrayBuffer==='function'){
+    return blob.arrayBuffer().then(function(ab){return new Uint8Array(ab);});
+  }
+  return new Promise(function(resolve,reject){
+    if(typeof FileReader==='undefined'){reject(new Error('当前环境不支持读取二进制分片'));return;}
+    var fr=new FileReader();
+    fr.onload=function(){resolve(new Uint8Array(fr.result));};
+    fr.onerror=function(){reject(new Error('读取分片数据失败'));};
+    fr.readAsArrayBuffer(blob);
+  });
+}
+
+/**
  * Adler-32校验和(保留, 不再参与主流程分片上传; 仍可供外部工具代码使用)
  */
 function _adler32(u8){
@@ -783,6 +825,66 @@ function _adler32(u8){
     b=(b+a)%MOD;
   }
   return String((((b<<16)|a)>>>0));
+}
+
+/**
+ * ============================================================
+ * V10.31.0 飞书上传错误码翻译(用户第13.1条: "媒体上传飞书存在异常无法上云")
+ * 为什么必须做: 飞书失败只回一句英文 msg(如 "parent node out of sibling num"),
+ *   旧代码把它 console.warn 掉, 用户侧只看到"部分媒体上传失败:N项", 既不知道
+ *   是容量满、目录满、还是权限没开, 也就无法自助修复 —— 这正是"上云异常"长期
+ *   查不出根因的原因。此表按官方文档逐条给出可操作中文提示。
+ * ============================================================ */
+/* V10.31.0-r2 按官方文档逐条校对（open.feishu.cn drive-v1 上传文件错误码表）。
+ * 上一版有 3 条语义写错(1061041 说成"token 无效"、1061045 说成"频控"、
+ * 漏了 1061042/1061044/1062505-1062507)，会把"上传点已删除"说成"没权限"，
+ * 用户照着提示去修永远修不好 —— 错误提示指错方向比没有提示更糟。 */
+const FEISHU_UPLOAD_ERR_HINTS={
+  1061001:'飞书服务内部错误，稍后重试（可自动重试）',
+  1061002:'上传参数不合法：size 需与文件实际字节数一致且不能为 0，Content-Type 必须是 multipart/form-data',
+  1061003:'目标资源不存在（文件或节点已被删除）',
+  1061004:'无权限：当前调用身份缺少该文件夹的编辑权限，请在飞书里把应用/账号加为该文件夹协作者',
+  1061005:'身份校验失败：tenant_access_token 无效或已过期，需重新获取',
+  1061006:'飞书服务超时，稍后重试（可自动重试）',
+  1061007:'目标文件已被删除',
+  1061008:'文件名不合法（为空或过长），请缩短或改名',
+  1061021:'分片上传事务已过期，需从头重新发起分片上传',
+  1061022:'文件版本号冲突，请改用新的文件名重传',
+  1061041:'上传点（父节点）已被删除，请重新选择目标文件夹',
+  1061042:'当前上传点素材过多（upload_all 上传点容量限制），请更换上传点或改用分片上传',
+  1061043:'超过飞书单文件上限（当前 20MB），分片也不放行；大视频请走 COS 主源',
+  1061044:'parent_node 不存在：文件夹 token 填写有误或已失效，请核对',
+  1061045:'飞书内部可重试错误，稍后重试即可（可自动重试）',
+  1061061:'个人云空间容量已满，请清理后再上传，或改存 COS',
+  1061073:'应用未申请该接口权限（no scope auth），需在开发者后台开通云文档上传权限并重新发布应用',
+  1061101:'租户容量已满，请联系飞书管理员扩容',
+  1061109:'文件名或文件未通过飞书合规校验（cqc），请改名后重试',
+  1061113:'文件内容未通过飞书合规校验（cqc），请更换文件',
+  1061500:'挂载点不存在（mount node point kill），目标目录可能已被移除',
+  1062007:'上传者与上传事务发起者不一致，请勿跨账号续传',
+  1062008:'分片 checksum 参数非法，需按 adler32 计算并去掉符号',
+  1062010:'部分分片缺失，需确保所有分片都上传成功后再 finish',
+  1062011:'分片序号越界，请检查 seq 是否从 0 连续递增',
+  1062505:'云空间单树大小超限（约 40 万节点），请归档历史数据',
+  1062506:'云空间目录层级超限（最多 15 层），请减少嵌套',
+  1062507:'目录下单层挂载数量超限（1500 个），请在飞书里归档或清理旧文件',
+  1064230:'数据迁移中，暂时无法上传，请稍后重试'
+};
+/** 官方定义为"可重试"的错误：自动退避重试一次，能救掉大部分瞬时失败 */
+const FEISHU_RETRYABLE_CODES={1061001:1,1061006:1,1061045:1,1061021:1,1064230:1};
+/** 是否属于可重试错误（含网络层异常） */
+function feishuErrRetryable(res){
+  const code=res&&res.code;
+  if(FEISHU_RETRYABLE_CODES[code])return true;
+  return !!(res&&res.__networkError);
+}
+/** 把飞书上传响应翻译成"用户看得懂 + 能动手修"的一句话；code=0 返回空串 */
+function feishuErrText(res){
+  const code=res&&res.code;
+  if(!code)return '';
+  const raw=(res&&res.msg)||'';
+  const hint=FEISHU_UPLOAD_ERR_HINTS[code]||'';
+  return '飞书['+code+']'+(raw?(' '+raw):'')+(hint?(' · '+hint):'');
 }
 
 /**
@@ -854,6 +956,20 @@ async function httpUploadFileMultipart(params){
   // ===== 兼容回退(旧版完整三件套实现;测试沙箱兜底) =====
   const blob=params.blob;
   const onProgress=params.onProgress||(()=>{});
+  /* V10.31.0: 局部兜底读取器 —— 部分加载场景(旧沙箱/单块抽取)中模块级 _blobToU8 不可见,
+   * 直接调用会抛 ReferenceError 导致分片上传在 prepare 后中断(part/finish 均为 0)。 */
+  const _readU8=(typeof _blobToU8==='function')?_blobToU8:function(_b){
+    if(_b&&typeof _b.arrayBuffer==='function'){
+      return _b.arrayBuffer().then(function(ab){return new Uint8Array(ab);});
+    }
+    return new Promise(function(resolve,reject){
+      if(typeof FileReader==='undefined'){reject(new Error('当前环境不支持读取二进制分片'));return;}
+      var fr=new FileReader();
+      fr.onload=function(){resolve(new Uint8Array(fr.result));};
+      fr.onerror=function(){reject(new Error('读取分片数据失败'));};
+      fr.readAsArrayBuffer(_b);
+    });
+  };
   if(!blob||blob.size<=0)throw new Error('空文件不可上传');
   if(blob.size>FEISHU_MULTIPART_MAX)throw new Error('文件超过500MB上限,请压缩后重试');
   const doPrepare=async()=>{
@@ -871,7 +987,7 @@ async function httpUploadFileMultipart(params){
     let expired=false;
     for(let seq=0;seq<blockNum;seq++){
       const chunk=blob.slice(seq*blockSize,Math.min((seq+1)*blockSize,blob.size));
-      const u8=new Uint8Array(await chunk.arrayBuffer());
+      const u8=await _readU8(chunk);   // V10.31.0: 走局部兜底(见函数头)
       const checksum=_adler32(u8);
       let ok=false,lastErr=null;
       for(let attempt=0;attempt<3&&!ok;attempt++){
@@ -909,17 +1025,46 @@ async function httpUploadFileMultipart(params){
  * @param {Object} params - {token,fileName,folderToken,blob,onProgress?}
  * @returns {Promise<Object>} 飞书响应
  */
-async function httpUploadFileSmart(params){
+async function httpUploadFileSmart(params,_retried){
   // V10.10.0 随机名称防护: 统一入口清洗文件名(幂等,合法名原样通过),
   // 覆盖小文件路径——分片路径内部另有清洗,双保险杜绝1061109合规拒绝
   if(params.fileName)params=Object.assign({},params,{fileName:_sanitizeFeishuFileName(params.fileName)});
-  if(params.blob&&params.blob.size>FEISHU_MULTIPART_THRESHOLD){
-    return await httpUploadFileMultipart(params);
+  /* V10.31.1 前置超限拦截：飞书当前上限 20MB（实测，分片不放行更大），
+   * 直接返回结构化错误，调用方据此改走 COS，不再空传一遍大文件。
+   * 防御式取用：E2E 沙箱按块名注入函数(见 tests/e2e_harness.js DEMO_BLOCKS)，
+   * 未登记上限块时这里绝不能抛 ReferenceError，否则整批媒体都会被判失败。 */
+  var _feishuMaxBytes=(typeof FEISHU_MAX_FILE_BYTES==='number')?FEISHU_MAX_FILE_BYTES:(20*1024*1024);
+  var _feishuTooLarge=(typeof feishuTooLarge==='function')?feishuTooLarge:function(size){return !!(size&&size>_feishuMaxBytes);};
+  var _feishuTooLargeText=(typeof feishuTooLargeText==='function')?feishuTooLargeText:function(size){
+    return '文件 '+(size/1048576).toFixed(1)+'MB 超过飞书单文件 '+(_feishuMaxBytes/1048576).toFixed(0)+'MB 上限，请启用 COS 主源上传大视频';
+  };
+  if(params.blob&&_feishuTooLarge(params.blob.size)){
+    return {code:1061043,msg:'file size beyond limit.',__tooLarge:true,__maxBytes:_feishuMaxBytes,
+            __hint:_feishuTooLargeText(params.blob.size)};
   }
-  const res=await httpUploadFile(params);
-  if(res&&res.code===1061043&&params.blob){
-    console.warn('[上传]upload_all超限(1061043),自动升级分片上传:',params.fileName);
-    return await httpUploadFileMultipart(params);
+  let res;
+  try{
+    if(params.blob&&params.blob.size>FEISHU_MULTIPART_THRESHOLD){
+      res=await httpUploadFileMultipart(params);
+    }else{
+      res=await httpUploadFile(params);
+      if(res&&res.code===1061043&&params.blob){
+        console.warn('[上传]upload_all超限(1061043),自动升级分片上传:',params.fileName);
+        res=await httpUploadFileMultipart(params);
+      }
+    }
+  }catch(e){
+    // 网络中断 / fetch 抛错：归入可重试，不让单文件异常打断整批上传
+    res={code:-1,msg:(e&&e.message)||'网络异常',__networkError:true};
+  }
+  /* V10.31.0-r2 官方可重试错误自动退避一次：
+   * 1061001/1061006/1061045(内部可重试)/1061021(事务过期)/网络异常。
+   * 依据：官方文档明确这些是瞬时错误，重试即可；此前端上直接判失败，
+   * 用户看到"部分媒体上传失败"却重传又能成 —— 就是缺这一层。 */
+  if(!_retried&&res&&feishuErrRetryable(res)){
+    console.warn('[上传]可重试错误，800ms 后重试一次:',res.code,res.msg||'',params.fileName);
+    await new Promise(r=>setTimeout(r,800));
+    return await httpUploadFileSmart(params,true);
   }
   return res;
 }
@@ -1517,7 +1662,7 @@ function invalidateDataFolderCache(){
 }
 
 // ===================== APP VERSION & UPDATE =====================
-const APP_VERSION='10.30.2';
+const APP_VERSION='10.31.0';
 // V10.16.4 安全加固: 空闲超时(30分钟无操作自动登出)
 const IDLE_TIMEOUT=30*60*1000;
 let _lastActivity=Date.now();

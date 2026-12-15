@@ -668,61 +668,97 @@ function startMemberGuardPolling(){
 }
 function stopMemberGuardPolling(){if(memberGuardTimer){clearInterval(memberGuardTimer);memberGuardTimer=null;}}
 
+/* V10.31.0: 备份防重入 —— 旧版连点「开始备份」会并发上传同名文件,
+ * 飞书返回 1062005 版本冲突, 用户侧表现为"备份偶发失败"。 */
+/* 说明: 本仓库的 E2E 沙箱按"命名块"抽取函数源码执行, 模块级声明与内部 helper
+ * 都不在抽取范围内(实测会抛 ReferenceError), 因此防重入标志必须在函数内自包含地读写 window。 */
+
+/* 备份体量体检: 若把 base64 媒体塞进了 vehicles/users, JSON 会膨胀到几十 MB,
+ * 上传必然超时甚至 OOM(用户反馈"同步媒体时崩溃"的同类成因), 提前告警而不是等失败。 */
+function _backupSizeHint(size){
+  if(size>16*1024*1024)return '⚠️ 备份体积 '+(size/1048576).toFixed(1)+'MB, 上传可能超时';
+  if(size>4*1024*1024)return '备份体积 '+(size/1048576).toFixed(1)+'MB, 请保持网络稳定';
+  return '备份体积 '+Math.max(1,Math.round(size/1024))+'KB';
+}
+
 async function doBackup(){
+  if((typeof window!=='undefined'&&window.__tcgBackupBusy)){ showToast('备份正在进行，请稍候'); return; }
   const dest=document.querySelector('input[name="backup-dest"]:checked');
   const target=dest?dest.value:'local';
-  const backupData={version:'v'+APP_VERSION,timestamp:new Date().toISOString(),vehicleCount:VEHICLES.length,vehicles:VEHICLES,users:USERS};
-  const jsonStr=JSON.stringify(backupData,null,2);
-  const blob=new Blob([jsonStr],{type:'application/json'});
+  const P=(typeof window!=='undefined'&&window.TCGProgress)?window.TCGProgress:null;
+  try{if(typeof window!=='undefined')window.__tcgBackupBusy=true;}catch(e){};
   const filename=`vehicle_backup_${new Date().toISOString().slice(0,10)}.json`;
-  if(target==='local'){
-    /* V10.6.0 问题3根因修复: 本地备份不再调起分享控件
-     * 根因: 旧版本地备份走shareFile()——该函数职责是"分享到第三方",
-     * 必然调起系统分享面板,与"本地备份=仅保存在本地对应文件夹"语义冲突。
-     * 修复: 改走saveBlobToLocalFolder()直写「下载/太仓港断电指导」目录,
-     * 全程无分享面板;保存成功提示具体目录,失败明确报错。 */
-    showToast('正在保存备份到本地...');
-    const saved=await saveBlobToLocalFolder(blob,filename);
-    if(saved){
-      showToast(`✅ 本地备份完成：${saved.label}/${filename}`);
-      addBackupHistory('local',filename,VEHICLES.length,blob.size);
-      addSyncLog(`本地备份完成 · ${VEHICLES.length}条 · ${saved.label}/`,'green');
-    }else{
-      showToast('本地备份失败：无法写入本地存储目录');
-      addSyncLog('本地备份失败 · 无法写入本地存储目录','red');
+  try{
+    if(P)P.open({title:'备份数据',subtitle:'正在整理本地数据…',
+      stages: target==='local'?'整理数据 写入本地'.split(' '):'整理数据 获取飞书凭据 上传备份'.split(' ')});
+    const backupData={version:'v'+APP_VERSION,timestamp:new Date().toISOString(),vehicleCount:VEHICLES.length,vehicles:VEHICLES,users:USERS};
+    const jsonStr=JSON.stringify(backupData,null,2);
+    const blob=new Blob([jsonStr],{type:'application/json'});
+    if(P){ P.set(15,'已整理 '+VEHICLES.length+' 条车型 · '+_backupSizeHint(blob.size)); P.stage('整理数据','done'); }
+
+    if(target==='local'){
+      /* V10.6.0 问题3根因修复: 本地备份不再调起分享控件
+       * 根因: 旧版本地备份走shareFile()——该函数职责是"分享到第三方",
+       * 必然调起系统分享面板,与"本地备份=仅保存在本地对应文件夹"语义冲突。
+       * 修复: 改走saveBlobToLocalFolder()直写「下载/太仓港断电指导」目录,
+       * 全程无分享面板;保存成功提示具体目录,失败明确报错。 */
+      if(P){ P.stage('写入本地','active'); P.set(45,'正在写入本地目录…'); }
+      let saved=null, perr=null;
+      try{ saved=await saveBlobToLocalFolder(blob,filename); }catch(e){ perr=e; }
+      if(saved){
+        /* 无 TCGProgress 时(旧缓存包/测试沙箱)必须有 toast 兜底, 否则"备份成功但零反馈" */
+        if(P){ P.stage('写入本地','done'); P.success('本地备份完成','保存位置：'+saved.label+'/'+filename); }
+        else showToast('本地备份完成：'+saved.label+'/'+filename);
+        addBackupHistory('local',filename,VEHICLES.length,blob.size);
+        addSyncLog(`本地备份完成 · ${VEHICLES.length}条 · ${saved.label}/`,'green');
+      }else{
+        const msg=perr&&perr.message?perr.message:'无法写入本地存储目录';
+        if(P){ P.stage('写入本地','fail'); P.fail('本地备份失败', msg); }
+        else showToast('本地备份失败：'+msg);
+        addSyncLog('本地备份失败 · '+msg,'red');
+      }
+      return;
     }
-  }else if(target==='feishu'){
+
+    /* ---- 飞书云端备份 ---- */
     const cfg=getFeishuCfg();
-    if(!feishuCfgReady(cfg,true))return;
-    showToast('正在上传备份到飞书...');
-    try{
-      // V5.7: 备份属用户操作数据,上传至"APP数据备份/备份文件"子文件夹,与项目产物彻底分离
-      const token=await getFeishuToken(cfg);
-      const up=await httpUploadFile({token,fileName:filename,folderToken:await getDataSubFolderToken(token,cfg.backupSub),blob});
-      // V10.22 修复: 飞书业务错误码(权限/文件名/父目录失效等)是"返回"而非"抛错",
-      // 必须显式校验, 否则真失败也弹「备份完成」假成功
-      if(up&&up.code!==undefined&&up.code!==0)throw new Error(up.msg||'上传失败');
-      showToast('飞书备份完成(已存入 APP数据备份/备份文件)');
-      addBackupHistory('feishu',filename,VEHICLES.length,blob.size);
-      addSyncLog(`飞书备份完成 · ${VEHICLES.length}条 · ${filename}`,'green');
-    }catch(err){
-      // V5.7: 缓存失效自愈重试一次
+    if(!feishuCfgReady(cfg,true)){
+      if(P)P.fail('飞书配置未就绪','缺少 AppID/AppSecret，请先到「数据同步」页填写或使用官方安装包');
+      return;
+    }
+    /* V5.7: 备份属用户操作数据,上传至"APP数据备份/备份文件"子文件夹,与项目产物彻底分离 */
+    let lastErr=null;
+    for(let attempt=0;attempt<2;attempt++){
       try{
-        const token=await getFeishuToken(cfg,1);
-        invalidateDataFolderCache();
+        if(P){ P.stage('获取飞书凭据', attempt?'active':'done'); P.set(attempt?55:35, attempt?'凭据缓存失效，正在重新获取…':'正在获取飞书访问凭据…'); }
+        const token=await getFeishuToken(cfg, attempt);
+        if(attempt)invalidateDataFolderCache();
+        if(P){ P.stage('获取飞书凭据','done'); P.stage('上传备份','active'); P.set(attempt?70:60,'正在上传备份到飞书云盘…'); }
         const up=await httpUploadFile({token,fileName:filename,folderToken:await getDataSubFolderToken(token,cfg.backupSub),blob});
-        if(up&&up.code!==undefined&&up.code!==0)throw new Error(up.msg||'上传失败');
-        showToast('飞书备份完成(已存入 APP数据备份/备份文件)');
+        // V10.22 修复: 飞书业务错误码(权限/文件名/父目录失效等)是"返回"而非"抛错",
+        // 必须显式校验, 否则真失败也弹「备份完成」假成功
+        if(up&&up.code!==undefined&&up.code!==0)throw new Error(up.msg||up.code||'上传失败');
+        if(P){ P.stage('上传备份','done'); P.success('云端备份完成','已存入 APP数据备份/备份文件/'+filename); }
+        else showToast('云端备份完成：'+filename);
         addBackupHistory('feishu',filename,VEHICLES.length,blob.size);
         addSyncLog(`飞书备份完成 · ${VEHICLES.length}条 · ${filename}`,'green');
         return;
       }catch(e2){
-        // V10.22 修复: 保留重试阶段的真实错误, 避免用户只看到首次泛化错误
-        err=e2;
+        /* V10.31.0: 重试分支保留第二次(更接近真实原因)的错误, 不再用首次泛化错误覆盖 */
+        const err=e2;
+        lastErr=err;
+        // V5.7: 缓存失效自愈重试一次(第二次仍失败则如实报错)
       }
-      showToast('飞书备份失败: '+(err&&err.message?err.message:String(err)));
-      addSyncLog('飞书备份失败: '+(err&&err.message?err.message:String(err)),'red');
     }
+    const _beMsg=lastErr&&lastErr.message?lastErr.message:String(lastErr);
+    if(P){ P.stage('上传备份','fail'); P.fail('云端备份失败', _beMsg); }
+    else showToast('云端备份失败：'+_beMsg);
+    addSyncLog('飞书备份失败: '+(lastErr&&lastErr.message?lastErr.message:String(lastErr)),'red');
+  }catch(e){
+    if(P)P.fail('备份失败', e); else showToast('备份失败：'+((e&&e.message)||e));
+    addSyncLog('备份异常: '+(e&&e.message?e.message:String(e)),'red');
+  }finally{
+    try{if(typeof window!=='undefined')window.__tcgBackupBusy=false;}catch(e){};
   }
 }
 
@@ -1181,12 +1217,26 @@ async function _normalizePhotoForUpload(dataUrl,maxEdge){
  * @returns {Promise<{replaced:number,uploaded:number,failed:number,skipped:number}>} 统计
  *   replaced=本地路径被重写(base64→云端路径,含跳过项); uploaded=真正新上传云端的项数
  */
-async function syncUploadVehiclePhotos(token,vehicles){
+/**
+ * V10.31.0 崩溃治理: 媒体上传"项间让位"
+ * 背景(用户第17条「同步数据媒体时有时崩溃」): 照片/视频按 base64 串行上传,
+ *   每项都要临时构造 atob 二进制串 + Uint8Array + Blob,峰值可达数百 MB;
+ *   旧实现循环体之间没有任何让出点,上一项的临时对象引用未断、GC 又拿不到
+ *   执行窗口,连续多张/多段时内存单调爬升,最终 WebView 直接 OOM 崩溃(非 JS 报错,
+ *   所以现有 window.onerror / unhandledrejection 捕获不到,用户只看到"闪退")。
+ * 处理: 每项结束显式断开大对象引用 + 让出一次宏任务,给 GC 回收窗口。
+ */
+function _mediaYield(){
+  return new Promise(function(resolve){ setTimeout(resolve,0); });
+}
+
+async function syncUploadVehiclePhotos(token,vehicles,onItem){
   /* V10.25.2 统计口径修复: 原 replaced 在 if/else 之外无条件自增,导致"云端命中跳过"的
    * 项也被计入上传数(2个待传项→日志"替换2 跳过2"=4次计数),对外提示(照片N张)与
    * 通知文件 photoCount 均虚报上传量。现拆分: replaced=本地路径被重写项数(幂等持久化
    * 判定用), uploaded=真正新上传项数(对外提示/统计用), 跳过项仅计 skipped。 */
-  const stat={replaced:0,uploaded:0,failed:0,skipped:0};
+  /* V10.31.0: 增加 errors(前3条失败原因), 供同步结果弹窗/日志定位"上云异常"根因 */
+  const stat={replaced:0,uploaded:0,failed:0,skipped:0,errors:[]};
   // 预检: 是否存在待上传的base64照片(无则零开销直通)
   const pending=[];
   vehicles.forEach(v=>{
@@ -1266,8 +1316,9 @@ async function syncUploadVehiclePhotos(token,vehicles){
     }
     throw new Error('车型子目录不可用(拒绝降级顶层以免云端散乱): '+subName);
   }
+  const _total=pending.length; let _done=0;
   for(const {v,i} of pending){
-    const raw=v.photoPaths[i];
+    let raw=v.photoPaths[i];   // V10.31.0: let 以便上传后断开引用
     try{
       // V10.25: 定位/创建本车型子目录(失败降级顶层),照片上传至该目录
       const wantSub=(MP&&MP.folderNameForVehicle)?MP.folderNameForVehicle(v):'';
@@ -1288,11 +1339,20 @@ async function syncUploadVehiclePhotos(token,vehicles){
       if(cloudNames.has(_cloudKey(scopeName,fileName))){
         stat.skipped++; // 该车型目录下已有同内容照片,仅替换本地路径
       }else{
-        const u8=_b64ToU8(mm[2]);
-        const blob=new Blob([u8],{type:'image/jpeg'});
+        // V10.31.0: Uint8Array 构造 Blob 后立即释放,避免 u8+Blob 双份常驻
+        let u8=_b64ToU8(mm[2]);
+        let blob=new Blob([u8],{type:'image/jpeg'});
+        u8=null;
         // V10.10.0: 智能路由(小文件upload_all/超限自动分片),文件名先清洗
         const up=await httpUploadFileSmart({token,fileName:_sanitizeFeishuFileName(fileName),folderToken:uploadFolderToken,blob});
-        if(up&&up.code!==0&&up.code!==undefined){throw new Error(up.msg||'照片上传失败');}
+        blob=null;
+        if(up&&up.code!==0&&up.code!==undefined){
+          /* V10.31.0: 把飞书错误码翻译为可操作的中文(容量满/目录满/权限缺失等),
+           * 旧实现只 throw 原始 msg, 用户只能看到"照片失败N项"却不知为何。 */
+          let _hint='';
+          try{if(typeof feishuErrText==='function')_hint=feishuErrText(up);}catch(_e){}
+          throw new Error(_hint||up.msg||'照片上传失败');
+        }
         cloudNames.add(_cloudKey(scopeName,fileName));
         stat.uploaded++; // ★仅真实新上传计入对外统计
       }
@@ -1306,7 +1366,15 @@ async function syncUploadVehiclePhotos(token,vehicles){
       stat.replaced++;
     }catch(e){
       stat.failed++;
+      /* V10.31.0: 保留前3条真实原因, 供结果弹窗/同步日志展示 */
+      if(stat.errors.length<3)stat.errors.push((v.display||('车型'+v.id))+' 第'+(i+1)+'张: '+(e.message||e));
       console.warn('[同步]照片上传失败(保留本地base64,下轮重试):',e.message||e);
+    }finally{
+      raw=null;                    // V10.31.0: 断开对整段 base64 的引用,GC 可立即回收
+      _done++;
+      if(typeof onItem==='function'){try{onItem(_done,_total,stat);}catch(_e){}}
+      /* V10.31.0: 项间让位,抑制连续大图 OOM; helper 缺失(部分加载/旧沙箱)时退化为等价匿名让位 */
+      if(typeof _mediaYield==='function'){await _mediaYield();}else{await new Promise(function(_r){setTimeout(_r,0);});}
     }
   }
   console.log(`[同步]照片分离上传完成: 新传${stat.uploaded} 跳过${stat.skipped} 失败${stat.failed}(本地路径重写${stat.replaced})`);
@@ -1330,12 +1398,13 @@ async function syncUploadVehiclePhotos(token,vehicles){
  * @returns {Promise<{replaced:number,uploaded:number,failed:number,skipped:number}>} 统计
  *   replaced=本地路径被重写(base64→云端路径,含跳过项); uploaded=真正新上传云端的项数
  */
-async function syncUploadVehicleVideos(token,vehicles){
+async function syncUploadVehicleVideos(token,vehicles,onItem,onChunk){
   /* V10.25.2 统计口径修复: 与照片段同构——原 replaced 在 if/else 之外无条件自增,
    * "云端命中跳过"项同时计入 skipped 与 replaced,对外提示与通知虚报上传量。
    * 现拆分: replaced=本地路径被重写项数(幂等持久化判定用),
-   *   uploaded=真正新上传项数(对外提示/统计用), 跳过项仅计 skipped。 */
-  const stat={replaced:0,uploaded:0,failed:0,skipped:0};
+   *   uploaded=真正新上传项数(对外提示/统计用), 跳过项仅计 skipped。
+   * V10.31.0: 增加 errors(前3条失败原因), 供同步结果弹窗/日志定位"上云异常"根因。 */
+  const stat={replaced:0,uploaded:0,failed:0,skipped:0,errors:[]};
   // 预检: 是否存在待上传的base64视频(无则零开销直通)
   const pending=[];
   vehicles.forEach(v=>{
@@ -1361,15 +1430,19 @@ async function syncUploadVehicleVideos(token,vehicles){
    * 否则创建子目录前的陈旧(空)列表会导致重复上传。仅失效本次涉及的目录键。 */
   const _bustList=tk=>{try{if(typeof _feishuListCache!=='undefined'&&_feishuListCache)delete _feishuListCache['fl:'+tk];}catch(e){}};
   _bustList(folder);
+  /* V10.31.0: 幂等键补作用域, 与照片段 V10.25.3 对齐——
+   * 旧实现把各车型子目录文件名倒进同一个 Set, A 车型目录里的同名视频会让
+   * B 车型的同类文件被误判"已上传"而跳过(该传没传/张冠李戴)。 */
+  const _cloudKey=(scope,name)=>(scope?scope+'/':'')+name;
   try{
     const topEntries=await feishuListFiles(token,folder);
-    (topEntries||[]).forEach(f=>{if(f.type==='file')cloudNames.add(f.name);});
+    (topEntries||[]).forEach(f=>{if(f.type==='file')cloudNames.add(_cloudKey('',f.name));});
     for(const sub of (topEntries||[]).filter(f=>f.type==='folder')){
       if(!sub||!sub.token)continue;
       subFolderTokens[sub.name]=sub.token;
       try{
         _bustList(sub.token);
-        (await feishuListFiles(token,sub.token)||[]).forEach(f=>{if(f.type==='file')cloudNames.add(f.name);});
+        (await feishuListFiles(token,sub.token)||[]).forEach(f=>{if(f.type==='file')cloudNames.add(_cloudKey(sub.name,f.name));});
       }catch(e2){console.warn('[SyncUpload]vehicle_videos子目录列表跳过:',e2.message||e2);}
     }
   }catch(e){console.warn('[SyncUpload]vehicle_videos云端列表API失败(全部降级为重传,幂等兜底):',e.message,e.stack)}
@@ -1389,49 +1462,113 @@ async function syncUploadVehicleVideos(token,vehicles){
     }catch(e){console.warn('[SyncUpload]vehicle_videos子目录创建失败(降级顶层):',e.message||e);}
     return folder;
   }
+  const _total=pending.length; let _done=0;
   for(const {v,i} of pending){
-    const raw=v.videoPaths[i];
+    let raw=v.videoPaths[i];   // V10.31.0: let 以便上传后断开引用
     try{
       // V10.25: 定位/创建本车型子目录(失败降级顶层),视频上传至该目录
-      const uploadFolderToken=await _ensureVehicleVideoSubFolder(MP?MP.folderNameForVehicle(v):'');
+      const _wantSub=(MP&&MP.folderNameForVehicle)?MP.folderNameForVehicle(v):'';
+      const uploadFolderToken=await _ensureVehicleVideoSubFolder(_wantSub);
+      /* V10.31.0: 作用域跟随实际落盘目录(降级顶层时为空), 与照片段一致 */
+      const scopeName=(uploadFolderToken===folder)?'':_wantSub;
       // data:video/mp4;base64,XXXX → 提取MIME和base64数据
       const mm=/^data:video\/([a-z0-9]+);base64,(.*)$/i.exec(raw);
       if(!mm){stat.failed++;continue;}
       const mime=mm[1].toLowerCase();
-      const b64=mm[2];
+      let b64=mm[2];   // V10.31.0: let, 用完立即断开(mm 仍持有引用, 故同时清 mm[2])
       const hash=_strHashDjb2(b64).toString(16);
       // 文件名: V10.17.0 改为按车型名称命名(用户需求4)——
       // "车型名称_v{序号}_{hash}.mp4"(旧: user_v{id}_v{i}_{hash}.mp4);
       // 保留短哈希防同名冲突,幂等语义不变(同车同序同内容→同名跳过重传)
       const baseName=_sanitizeFeishuFileName(v.display||('vehicle_'+v.id),60).replace(/\.[^.]+$/,'');
       const fileName=`${baseName}_v${i+1}_${hash}.mp4`;
-      if(cloudNames.has(fileName)){
+      /* V10.31.1: cosPathInner 需在 else 块外可见——COS 分支成功后要靠它写回车型 payload
+       * （块内声明会导致写回阶段 ReferenceError，M6 用例真实暴露过）。 */
+      let cosPath='';
+      let cosPathInner='';
+      if(cloudNames.has(_cloudKey(scopeName,fileName))){
         stat.skipped++; // 云端已有同内容视频,仅替换本地路径
       }else{
-        const u8=_b64ToU8(b64);
-        const blob=new Blob([u8],{type:'video/'+mime});
-        /* V10.10.0 根因修复: >16MB视频走飞书官方分片上传三件套。
-         * 旧版一律upload_all→>20MB必败(1061043)→base64滞留→整条同步管线中断。 */
-        if(blob.size>FEISHU_MULTIPART_THRESHOLD){
-          showToast(`大视频分片上传中(${(blob.size/1048576).toFixed(0)}MB)...`);
+        // V10.31.0: Uint8Array → Blob 后立即置空,避免 50MB 级视频双份常驻导致 OOM
+        let u8=_b64ToU8(b64);
+        mm[2]=null; b64=null;
+        let blob=new Blob([u8],{type:'video/'+mime});
+        u8=null;
+        /* V10.31.1: 飞书单文件真实上限 20MB（分片不放行更大，实测 21MB 起即 1061043）。
+         * 超限时不再"必然失败"，而是改走 COS 主源 + 写媒体登记表：
+         *  - COS 对象 key 走 TCG_COS.buildKey(category:video) 单一真源，
+         *    即 media-library/baseline/tcgv_<hash>.mp4，与资源库上传完全同构；
+         *  - 登记行 source='upload-cos' → MediaLibrary._cosManaged() 为真 →
+         *    车型媒体视图、资源库、组员端都会按 MEDIA_COS_BASE 公有读直链播放；
+         *  - COS 未就绪时给出"为什么不能上云"的具体原因，不再白传一遍。 */
+        if(typeof feishuTooLarge==='function'&&feishuTooLarge(blob.size)){
+          const _UC=(window.UploadCenter&&typeof window.UploadCenter.upload==='function')?window.UploadCenter:null;
+          const _ready=_UC?_UC.cosReady():(typeof MediaLibrary!=='undefined'&&MediaLibrary._cosReady&&MediaLibrary._cosReady());
+          if(!_ready) throw new Error((typeof feishuTooLargeText==='function'?feishuTooLargeText(blob.size):'文件超过飞书 20MB 上限')+'；当前 COS 主源未就绪，大视频无法上云');
+          let _cosKey='media-library/baseline/tcgv_'+hash+'.mp4';
+          try{ if(window.TCG_COS&&typeof window.TCG_COS.buildKey==='function'){ _cosKey=window.TCG_COS.buildKey({category:'video',name:fileName,assetName:'tcgv_'+hash+'.mp4'}); } }catch(_ke){}
+          const _r=_UC
+            ? await _UC.upload({blob:blob,name:fileName,kind:'video',prefer:'cos',cosKey:_cosKey})
+            : null;
+          let _okFlag=false,_path='';
+          if(_r){ _okFlag=!!_r.ok; _path=_r.path||_cosKey; }
+          if(!_okFlag){
+            /* 统一通道缺失(旧缓存)时直连 COS，保证能力不退化为"传不上去" */
+            try{ await window.TCG_COS.upload({key:_cosKey,blob:blob,mime:'video/'+mime}); _okFlag=true; _path=_cosKey; }
+            catch(eCos){ throw new Error('大视频 COS 上传失败: '+((_r&&_r.error)||(eCos&&eCos.message)||'未知原因')); }
+          }
+          cosPathInner=_path;
+          try{
+            if(typeof MediaLibrary!=='undefined'&&MediaLibrary.registryAdd){
+              MediaLibrary.registryAdd({path:cosPathInner,kind:'video',vehicleId:v.id,display:v.display||'',source:'upload-cos'});
+            }
+          }catch(_re){ console.warn('[同步]COS 视频登记失败(云端已传,登记下轮可补):',_re&&_re.message||_re); }
+          blob=null; b64=null;
+          stat.uploaded++;
         }
-        const up=await httpUploadFileSmart({token,fileName:_sanitizeFeishuFileName(fileName),folderToken:uploadFolderToken,blob,
-          onProgress:(done,total)=>{if(total>1)showToast(`视频分片上传 ${done}/${total}...`);}});
-        if(up&&up.code!==0&&up.code!==undefined){throw new Error(up.msg||'视频上传失败');}
-        cloudNames.add(fileName);
-        stat.uploaded++; // ★仅真实新上传计入对外统计
+        if(!cosPathInner){
+          if(blob.size>FEISHU_MULTIPART_THRESHOLD){
+            showToast(`大视频分片上传中(${(blob.size/1048576).toFixed(0)}MB)...`);
+          }
+          const up=await httpUploadFileSmart({token,fileName:_sanitizeFeishuFileName(fileName),folderToken:uploadFolderToken,blob,
+            /* V10.31.0: 分片进度不再逐片 showToast(每片一次 DOM 插入+定时器,
+             * 大视频上百片会把主线程拖死并堆积 toast 队列,表现为"同步时卡死/闪退")。
+             * 改为交给统一进度弹窗(TCGProgress)节流更新,无 UI 消费者时静默。 */
+            onProgress:(done,total)=>{if(typeof onChunk==='function'){try{onChunk(done,total);}catch(_e){}}}});
+          blob=null;
+          if(up&&up.code!==0&&up.code!==undefined){
+            const detail=(typeof feishuErrText==='function')?feishuErrText(up):(up.msg||'视频上传失败');
+            throw new Error(detail||'视频上传失败');
+          }
+          cloudNames.add(_cloudKey(scopeName,fileName));
+          stat.uploaded++; // ★仅真实新上传计入对外统计
+        }
       }
-      v.videoPaths[i]='vehicle_videos/'+fileName;
-      // V10.25: 三段式覆盖写回(vehicle_videos/<车型名>/<fileName>),与云端子目录布局一致;
-      //   沙箱内TCG_MEDIA_PATHS不可见时保持上面的两段式,向后兼容旧数据与旧客户端。
-      if(MP){
-        const relFolder=MP.folderNameForVehicle(v);
-        if(relFolder)v.videoPaths[i]=MP.videoRelPath(relFolder,fileName);
+      if(cosPathInner){
+        /* V10.31.1: COS 托管视频写回相对 key(media-library/baseline/tcgv_*.mp4)。
+         * 该路径经登记表 source='upload-cos' 判定为 COS 资产 → 播放走
+         * MEDIA_COS_BASE 公有读直链，组员端拉到同一份登记表即可播放。 */
+        v.videoPaths[i]=cosPathInner;
+      }else{
+        v.videoPaths[i]='vehicle_videos/'+fileName;
+        // V10.25: 三段式覆盖写回(vehicle_videos/<车型名>/<fileName>),与云端子目录布局一致;
+        //   沙箱内TCG_MEDIA_PATHS不可见时保持上面的两段式,向后兼容旧数据与旧客户端。
+        if(MP){
+          const relFolder=MP.folderNameForVehicle(v);
+          if(relFolder)v.videoPaths[i]=MP.videoRelPath(relFolder,fileName);
+        }
       }
       stat.replaced++;
     }catch(e){
       stat.failed++;
+      if(stat.errors.length<3)stat.errors.push((v.display||('车型'+v.id))+' 第'+(i+1)+'段视频: '+(e.message||String(e)));
       console.warn('[同步]视频上传失败(保留本地base64,下轮重试):',e.message||e);
+    }finally{
+      raw=null;                    // V10.31.0: 断开整段 base64 引用,GC 可立即回收
+      _done++;
+      if(typeof onItem==='function'){try{onItem(_done,_total,stat);}catch(_e){}}
+      /* V10.31.0: 项间让位,抑制连续大视频 OOM; helper 缺失时退化为等价匿名让位 */
+      if(typeof _mediaYield==='function'){await _mediaYield();}else{await new Promise(function(_r){setTimeout(_r,0);});}
     }
   }
   console.log(`[同步]视频分离上传完成: 新传${stat.uploaded} 跳过${stat.skipped} 失败${stat.failed}(本地路径重写${stat.replaced})`);
@@ -1449,7 +1586,7 @@ async function syncUploadVehicleVideos(token,vehicles){
  * @returns {Promise<{ok:boolean,vehicles:number,photos:number,version:string,msg?:string}>}
  *   photos/videos=本轮真正新上传媒体数(V10.25.2 口径: 云端命中跳过项不计入)
  */
-async function _syncUploadPipeline(){
+async function _syncUploadPipeline(onProgress){
   /* 上云快照: 剔除仍留在本地的 base64 媒体(上传失败/目录不可用), 并同步裁剪
    * photoSections/photoLabels, 保证云端副本的路径、计数与元数据严格对齐。
    * 媒体是车型信息的补充——媒体传不上去时, 车型文字信息必须继续上云;
@@ -1469,9 +1606,15 @@ async function _syncUploadPipeline(){
    * 组长端未在设置页手动保存过配置时(依赖构建注入凭据)被 feishuCfgReady 恒拦截,
    * "飞书配置不完整"→数据无法上云。改走 getFeishuCfg() 统一出口(含全部子目录字段
    * syncSub/pendingSub/approvedSub/backupSub,V10.10.0 根因修复②语义保留)。 */
+  /* V10.31.0(用户第13.3条): 统一进度上报出口。管线本身不知道 UI 存在,
+   * 只按阶段回调 (percent, text); 由调用方决定渲染成 TCGProgress 弹窗。
+   * 未传回调时退化为空函数,不影响自动同步等无 UI 场景。 */
+  const _prog=typeof onProgress==='function'?onProgress:function(){};
   const cfg=getFeishuCfg();
   if(!feishuCfgReady(cfg,true))return {ok:false,msg:'飞书配置不完整: 请在设置中填写 App Secret'}; // V5.3.4: appId+appSecret双查
+  _prog(2,'准备同步环境...');
   const token=await getFeishuToken(cfg,2);
+  _prog(8,'已获取飞书凭据');
   /* V10.6.0 问题4: 照片分离上传——先把现场拍照(base64)单独传至
    * vehicle_images目录并替换为云端路径,再写JSON。
    * 旧版把数MB级base64直接塞进JSON导致上传必败,此为"新增数据
@@ -1481,7 +1624,11 @@ async function _syncUploadPipeline(){
   let photoStat={replaced:0,uploaded:0,skipped:0,failed:0};
   let videoStat={replaced:0,uploaded:0,skipped:0,failed:0};
   try{
-    photoStat=await syncUploadVehiclePhotos(token,VEHICLES);
+    photoStat=await syncUploadVehiclePhotos(token,VEHICLES,function(done,total,st){
+      /* 照片段占 8%→50%: 按已处理项推进, 云端命中跳过也算已处理 */
+      const pct=total?8+Math.round((done/total)*42):50;
+      _prog(pct,`上传照片 ${done}/${total}${st&&st.failed?'（失败'+st.failed+'）':''}`);
+    });
   }catch(e){
     photoStat.failed=VEHICLES.reduce((n,v)=>n+((v.photoPaths||[]).filter(p=>/^data:/i.test(p)).length),0);
     addSyncLog('[同步]照片分离失败(车型数据继续同步): '+(e.message||e),'red');
@@ -1489,8 +1636,16 @@ async function _syncUploadPipeline(){
   /* V10.9.0 问题1: 视频分离上传——与照片同构,把base64视频单独传至
    * vehicle_videos目录并替换为云端路径,再写JSON。
    * 根因: 视频base64(10-50MB)留在JSON中导致组员端下载超时/OOM失败。 */
+  _prog(52,'照片处理完成，开始处理视频...');
   try{
-    videoStat=await syncUploadVehicleVideos(token,VEHICLES);
+    videoStat=await syncUploadVehicleVideos(token,VEHICLES,function(done,total,st){
+      /* 视频段占 52%→80% */
+      const pct=total?52+Math.round((done/total)*28):80;
+      _prog(pct,`上传视频 ${done}/${total}${st&&st.failed?'（失败'+st.failed+'）':''}`);
+    },function(done,total){
+      /* 分片进度: 只更新副标题, 不推进主进度条, 避免大视频时进度来回跳 */
+      if(total>1)_prog(null,`大视频分片上传 ${done}/${total}`);
+    });
   }catch(e){
     videoStat.failed=VEHICLES.reduce((n,v)=>n+((v.videoPaths||[]).filter(p=>/^data:/i.test(p)).length),0);
     addSyncLog('[同步]视频分离失败(车型数据继续同步): '+(e.message||e),'red');
@@ -1499,6 +1654,7 @@ async function _syncUploadPipeline(){
     persistVehicles(); // 本地路径与云端对齐后立即持久化,重启不回退
     renderVehicleList();
   }
+  _prog(82,'整理车型数据...');
   const syncData={
     version:'v'+APP_VERSION,
     timestamp:new Date().toISOString(),
@@ -1522,7 +1678,9 @@ async function _syncUploadPipeline(){
   // V5.7: 同步数据统一存入"APP数据备份/同步数据"子文件夹(数据分仓),
   // 项目根目录与数据区根目录均不再存放,历史旧档同步清理
   // (token已在函数顶部获取,照片分离上传与数据上传共用同一会话)
+  _prog(86,`上传车型数据（${VEHICLES.length}条）...`);
   await uploadJsonToDataFeishu(token,'vehicle_sync_data.json',_jsonStr,cfg.syncSub);
+  _prog(92,'清理历史旧档...');
   // 迁移清理: 删除数据区根/项目根目录历史同名旧档,防止多份数据漂移导致读到旧数据
   try{
     const dataRoot=await getDataFolderToken(token);
@@ -1546,33 +1704,75 @@ async function _syncUploadPipeline(){
     const notice={type:'data_update_notice',version:syncData.version,timestamp:syncData.timestamp,vehicleCount:syncData.vehicleCount,uploadedBy:syncData.uploadedBy,photoCount:photoStat.uploaded,videoCount:videoStat.uploaded};
     await uploadJsonToDataFeishu(token,'data_update_notice.json',JSON.stringify(notice),cfg.syncSub);
   }catch(e){console.warn('[同步]数据更新通知写入失败(组员感知退化为全量比对):',e.message);}
+  _prog(97,'写入同步水位...');
   localStorage.setItem('feishu_sync_data',JSON.stringify({vehicleCount:syncData.vehicleCount,version:syncData.version,timestamp:syncData.timestamp}));
+  _prog(100,'同步完成');
   /* V10.10.0: 返回媒体失败计数——调用方(手动按钮/自动同步)可据此提示
    * "部分媒体未上云,下轮自动重试",不再静默吞掉部分失败。
    * V10.25.2: photos/videos 语义明确为"本轮真正新上传数"(uploaded),
    *   云端命中跳过项不计入,避免二次同步虚报"照片N张"。 */
+  /* V10.31.0: mediaErrors 携带前 3 条真实失败原因(飞书错误码已翻译),
+   * 让用户在结果弹窗里直接看到"目录满/容量满/权限缺"这类可操作信息。 */
+  const _mediaErrors=[].concat(photoStat.errors||[],videoStat.errors||[]).slice(0,3);
   return {ok:true,vehicles:VEHICLES.length,photos:photoStat.uploaded,videos:videoStat.uploaded,
-    photoFailed:photoStat.failed,videoFailed:videoStat.failed,pendingMedia:_pendingMedia,version:syncData.version};
+    photoFailed:photoStat.failed,videoFailed:videoStat.failed,pendingMedia:_pendingMedia,
+    mediaErrors:_mediaErrors,version:syncData.version};
 }
+
+/* V10.31.0: 手动同步防重入(连点会并发跑两条管线, 媒体内存翻倍); 标志挂 window, 见 _busyGet 注释 */
 
 function doSyncUpload(){
   if(!canEdit()){showToast('组员无上传权限，请使用"从飞书获取数据"');return;}
+  if((typeof window!=='undefined'&&window.__tcgSyncUploadBusy)){showToast('同步正在进行，请稍候');return;}
   showConfirm('确认上传','上传将覆盖飞书云端现有数据，请先确认已备份。',async()=>{
-    showToast('正在连接飞书...');
+    if((typeof window!=='undefined'&&window.__tcgSyncUploadBusy))return;
+    try{if(typeof window!=='undefined')window.__tcgSyncUploadBusy=true;}catch(e){};
+    /* V10.31.0(用户第13.3条): 全流程进度条 + 阶段标记 + 成功/失败弹窗。
+     * 旧版只有零散 showToast, 媒体多时用户既看不到进度, 也分不清"卡住"还是"在传",
+     * 更看不到失败原因; 现在统一由 TCGProgress 呈现, 失败带可复制错误详情。 */
+    const P=(typeof window!=='undefined'&&window.TCGProgress)?window.TCGProgress:null;
+    const STAGES=['获取凭据','上传照片','上传视频','上传车型数据','清理旧档','写入通知'];
+    if(P)P.open({title:'同步数据到云端',subtitle:'准备中...',stages:STAGES});
+    let _stageDone=0;
+    function _mark(pct){
+      if(!P)return;
+      /* 阈值映射: 管线内部百分比 → 左侧阶段勾选, 只在跨过阈值时打点, 避免每项都查 DOM */
+      const marks=[[8,'获取凭据'],[52,'上传照片'],[82,'上传视频'],[92,'上传车型数据'],[97,'清理旧档'],[100,'写入通知']];
+      while(_stageDone<marks.length&&pct>=marks[_stageDone][0]){
+        P.stage(marks[_stageDone][1],'done');
+        _stageDone++;
+      }
+      if(_stageDone<marks.length)P.stage(marks[_stageDone][1],'active');
+    }
     try{
-      const r=await _syncUploadPipeline();
-      if(!r.ok)throw new Error(r.msg||'同步失败');
-      // V10.6.0+V10.9.0: 提示含照片/视频上传统计,组长可感知分离上传结果
+      const r=await _syncUploadPipeline(function(pct,text){
+        if(!P)return;
+        if(typeof pct==='number')_mark(pct);
+        P.set(typeof pct==='number'?pct:null,text);
+      });
+      if(!r||!r.ok)throw new Error((r&&r.msg)||'同步失败');
+      /* 媒体是车型信息的补充: 部分媒体失败不算整体失败, 但必须让用户看见 */
+      const pendingCount=(r.photoFailed||0)+(r.videoFailed||0);
       const mediaParts=[];
       if(r.photos>0)mediaParts.push(`照片${r.photos}张`);
       if(r.videos>0)mediaParts.push(`视频${r.videos}段`);
-      const pendingCount=(r.photoFailed||0)+(r.videoFailed||0);
-      if(pendingCount>0)mediaParts.push(`媒体待重试${pendingCount}项`);
       const mediaStr=mediaParts.length?'，'+mediaParts.join(''):'';
-      showToast(`数据已同步至飞书，共${r.vehicles}条车型数据${mediaStr}`);
+      const okText=`数据已同步至飞书 · ${r.vehicles}条车型数据${mediaStr}`;
+      if(P){
+        P.success(
+          pendingCount>0?(okText+`（媒体待重试${pendingCount}项）`):okText,
+          pendingCount>0
+            ? (`以下媒体本次未成功上云，已保留在本地，下轮保存或上传会自动重试：\n照片失败 ${r.photoFailed||0} 项，视频失败 ${r.videoFailed||0} 项。\n车型文字信息已完整同步，不影响组员查看数据。`
+               +((r.mediaErrors&&r.mediaErrors.length)?('\n\n失败原因：\n'+r.mediaErrors.map((t,i)=>'· '+t).join('\n')):''))
+            : null
+        );
+      }else{
+        showToast(okText);
+      }
       addSyncLog(`上传同步完成 · ${r.vehicles}条车型数据${mediaStr} · 飞书`,'green');
       if(pendingCount>0){
-        addSyncLog(`媒体未上云${pendingCount}项：仅影响照片/视频展示，车型信息已同步；下轮保存或上传将自动重试`,'red');
+        const _reason=(r.mediaErrors&&r.mediaErrors.length)?('；原因：'+r.mediaErrors[0]):'';
+        addSyncLog(`媒体未上云${pendingCount}项：仅影响照片/视频展示，车型信息已同步；下轮保存或上传将自动重试${_reason}`,'red');
       }
       // V10.3 问题5.2: 上传成功即消化红点提示(本地即云端最新版)
       _setSyncNewDot(false);
@@ -1581,8 +1781,12 @@ function doSyncUpload(){
       const ss=document.getElementById('sync-status-text');
       if(ss){ss.className='text-base font-bold text-green-600 flex items-center gap-2 mt-1';ss.innerHTML='<span class="w-2 h-2 rounded-full bg-green-500 pulse"></span>已同步';}
     }catch(err){
-      showToast('同步失败: '+err.message);
-      addSyncLog('同步失败: '+err.message,'red');
+      const msg=(err&&err.message)||String(err);
+      if(P)P.fail('同步失败: '+msg,err);
+      else showToast('同步失败: '+msg);
+      addSyncLog('同步失败: '+msg,'red');
+    }finally{
+      try{if(typeof window!=='undefined')window.__tcgSyncUploadBusy=false;}catch(e){};
     }
   });
 }
@@ -1630,21 +1834,44 @@ async function _runAutoSyncAfterSave(){
   const pending=detectPendingLocalMedia();
   if(!pending.photos&&!pending.videos)return;  // 无待上云媒体: 纯文字编辑,不惊动云端
   _autoSyncBusy=true;
+  /* V10.31.0(用户第13.3条): 自动同步也要有进度与结果反馈, 但它是"用户没主动点"
+   * 的后台动作, 直接弹模态会打断正在录入的人。故改用 dock 浮层(右下角):
+   *   ① 1.5 秒内完成的快速同步完全不打扰(不弹);
+   *   ② 超过 1.5 秒才浮出, 让用户知道"还在传, 别关页面";
+   *   ③ 成功 2.2 秒自动收起, 失败才用模态弹窗(必须让用户看见)。
+   */
+  const P=(typeof window!=='undefined'&&window.TCGProgress)?window.TCGProgress:null;
+  let _dockShown=false;
+  const _dockTimer=P?setTimeout(function(){
+    if(!_autoSyncBusy)return;
+    _dockShown=true;
+    P.open({title:'自动同步新数据',subtitle:'检测到本地新增媒体，正在后台上传...',dock:true});
+  },1500):null;
   try{
-    showToast(`检测到新增照片/视频共${pending.photos+pending.videos}项，正在自动同步到飞书...`);
     addSyncLog(`检测到本地新数据(${pending.photos}照片/${pending.videos}视频)，自动同步开始`,'blue');
-    const r=await _syncUploadPipeline();
+    const r=await _syncUploadPipeline(function(pct,text){
+      if(P&&_dockShown&&typeof pct==='number')P.set(pct,text);
+    });
     if(!r.ok)throw new Error(r.msg||'自动同步失败');
-    showToast(`✅ 新数据已自动同步飞书(${r.vehicles}条${r.photos>0?'，照片'+r.photos+'张':''})，已通知组员更新`);
+    const doneText=`新数据已自动同步飞书(${r.vehicles}条${r.photos>0?'，照片'+r.photos+'张':''})`;
+    if(P&&_dockShown){
+      P.success(doneText);
+      setTimeout(function(){ if(P.isOpen())P.close(); },2200);
+    }else{
+      showToast('✅ '+doneText+'，已通知组员更新');
+    }
     addSyncLog(`新数据自动同步完成 · ${r.vehicles}条 · 照片${r.photos}张 · 已通知组员更新`,'green');
     _setSyncNewDot(false);
     const cv=document.getElementById('sync-cloud-ver');
     if(cv)cv.textContent='已连接 · v'+APP_VERSION+' (最新)';
   }catch(err){
-    console.warn('[自动同步]失败(数据保留本地,下次保存/手动上传重试):',err.message);
-    showToast('自动同步失败: '+err.message+'（数据已保留本地）');
-    addSyncLog('新数据自动同步失败 · '+err.message+' · 数据保留本地','red');
+    const msg=(err&&err.message)||String(err);
+    console.warn('[自动同步]失败(数据保留本地,下次保存/手动上传重试):',msg);
+    if(P){ if(_dockShown)P.close(); P.open({title:'自动同步失败'}); P.fail('自动同步失败：'+msg,err); }
+    else showToast('自动同步失败: '+msg+'（数据已保留本地）');
+    addSyncLog('新数据自动同步失败 · '+msg+' · 数据保留本地','red');
   }finally{
+    if(_dockTimer)clearTimeout(_dockTimer);
     _autoSyncBusy=false;
   }
 }
@@ -1665,7 +1892,18 @@ async function _runAutoSyncAfterSave(){
  *  时跳过镜像,防止误清空组员本地已有数据。
  * @returns {Promise<{ok:boolean,msg?:string,added:number,updated:number,removed:number,skipped?:boolean}>}
  */
+/* V10.31.0: 拉取防重入(并发拉取会重复镜像+双份大 JSON); 标志挂 window, 见 _busyGet 注释 */
+
 async function doSyncDownload(){
+  if((typeof window!=='undefined'&&window.__tcgSyncDownloadBusy)){ showToast('正在从云端获取数据，请稍候'); return; }
+  try{if(typeof window!=='undefined')window.__tcgSyncDownloadBusy=true;}catch(e){};
+  /* V10.31.0(用户第13.3条): 拉取同样给进度条与结果弹窗 —— 旧版只有一个
+   * "正在从飞书获取数据..."的 toast, 大库(几百条车型+媒体台账)时用户无从判断
+   * 是卡死还是仍在下载, 失败也只有一闪而过的 toast。 */
+  const P=(typeof window!=='undefined'&&window.TCGProgress)?window.TCGProgress:null;
+  if(P)P.open({title:'从云端同步到本地',subtitle:'准备中...',stages:['获取凭据','下载数据','比对差异','写入本地','拉取媒体台账']});
+  let _summaryOut='';
+  let _fatal=false;   // V10.31.0: 云端异常分支已给出失败弹窗, 末尾不得再覆盖成"已是最新"
   /* 拉取合并时保留本机尚未上云的 base64 媒体(云端副本里没有),
    * 追加在云端媒体之后并保持板块/标签同下标对齐, 避免一次拉取吞掉待上传媒体。 */
   function _keepPendingLocalMedia(local, nv){
@@ -1695,10 +1933,12 @@ async function doSyncDownload(){
    * 拉不下来(本次"组长组员数据无法同步"主根因)。改走 getFeishuCfg()(syncSub 等
    * 全部子目录字段随统一出口返回,V10.10.0 根因修复②语义保留)。 */
   const cfg=getFeishuCfg();
-  if(!feishuCfgReady(cfg,true))return; // V5.3.4: appId+appSecret双查,缺失即引导填写(诊断根因1)
-  showToast('正在从飞书获取数据...');
+  if(!feishuCfgReady(cfg,true)){ if(P)P.close(); try{if(typeof window!=='undefined')window.__tcgSyncDownloadBusy=false;}catch(e){}; return; } // V5.3.4: appId+appSecret双查,缺失即引导填写(诊断根因1)
+  if(P){P.set(5,'正在从飞书获取数据...');P.stage('获取凭据','done');P.stage('下载数据','active');}
+  else showToast('正在从飞书获取数据...');
   try{
     const syncData=await downloadSyncDataMigrated(cfg); // V5.3.4: 新旧位置自动迁移读取(诊断根因6)
+    if(P){P.set(38,'数据已下载，正在比对差异...');P.stage('下载数据','done');P.stage('比对差异','active');}
     if(syncData&&syncData.vehicles){
       /* V10.11.0 镜像同步(根因修复): 云端为唯一真源,拉取后本地与云端
        * 完全对齐——新增/更新/删除全量传播,保证组长组员车型数量一致。
@@ -1709,7 +1949,9 @@ async function doSyncDownload(){
       if(!cloudVehicles.length&&VEHICLES.length>0){
         /* 防御: 云端0条车但本地有数据,视为异常(正常组长库至少含内置
          * 车型,不可能为空),拒绝镜像防误清空本地 */
-        showToast('云端同步数据为0条,已跳过合并以保护本地数据');
+        _fatal=true;
+        if(P)P.fail('云端同步数据为0条，已跳过合并以保护本地数据');
+        else showToast('云端同步数据为0条,已跳过合并以保护本地数据');
         addSyncLog('从飞书拉取异常 · 云端车辆数为0,拒绝镜像同步','red');
       }else{
         const cloudTs=new Date(syncData.timestamp||0).getTime();
@@ -1751,14 +1993,15 @@ async function doSyncDownload(){
           // 原地替换: VEHICLES为const引用,persistVehicles/渲染闭包均持此引用
           // A3状态守卫: 走State.replaceVehicles(语义同旧length=0+push)
           State.replaceVehicles(nextVehicles);
+          if(P){P.set(62,'正在写入本地数据...');P.stage('比对差异','done');P.stage('写入本地','active');}
           const totalChanges=addedCount+updatedCount+removedCount;
           // V10.6.0 问题4: 拉取合并后立即持久化——组员端重启后仍保有最新数据
           if(totalChanges>0)persistVehicles();
           if(totalChanges>0){
-            showToast(`数据同步完成: 新增${addedCount}条, 更新${updatedCount}条, 删除${removedCount}条 (${syncData.version||''})`);
+            _summaryOut=`数据同步完成：新增${addedCount}条，更新${updatedCount}条，删除${removedCount}条 ${syncData.version||''}`;
             addSyncLog(`从飞书拉取完成 · 新增${addedCount}条 更新${updatedCount}条 删除${removedCount}条 · ${syncData.version||''}`,'green');
           }else{
-            showToast(`数据已是最新 (${syncData.version||''})`);
+            _summaryOut=`数据已是最新 ${syncData.version||''}（共${syncData.vehicleCount||0}条）`;
             addSyncLog(`从飞书拉取完成 · 数据已是最新 · ${syncData.vehicleCount}条`,'green');
           }
         }else{
@@ -1776,6 +2019,7 @@ async function doSyncDownload(){
         renderVehicleList();
         /* V10.28.2: 媒体登记表独立增量拉取(不与车型 payload 混写)。
          * 资源库上传/删除只改登记表, 组员端须在这里并集合并, 才能看到组长新传的图。 */
+        if(P){P.set(85,'拉取媒体台账...');P.stage('写入本地','done');P.stage('拉取媒体台账','active');}
         if(typeof MediaLibrary !== 'undefined' && MediaLibrary && typeof MediaLibrary.mediaRegistryPull === 'function'){
           try{
             if(await MediaLibrary.mediaRegistryPull()) renderVehicleList();
@@ -1783,15 +2027,22 @@ async function doSyncDownload(){
         }
       }
     }else{
-      showToast('飞书云端暂无同步数据，请等待组长上传');
+      _fatal=true;
+      if(P)P.fail('飞书云端暂无同步数据，请等待组长上传');
+      else showToast('飞书云端暂无同步数据，请等待组长上传');
       addSyncLog('从飞书拉取失败 · 云端无数据','red');
     }
     // V10.15.6 账号级字段选项云同步: 车辆镜像完成后顺带拉取云端选项, 保证
     // 组长增删改的断电位置/钥匙/步骤选项跨设备一致; 无数据/网络失败静默保持本地。
     if(typeof syncFieldOptionsFromCloud==='function'){syncFieldOptionsFromCloud();}
+    if(P){ if(!_fatal){P.stage('拉取媒体台账','done');P.success(_summaryOut||'数据已是最新');} }
+    else if(_summaryOut&&!_fatal)showToast(_summaryOut);
   }catch(err){
-    showToast('从飞书获取数据失败: '+err.message);
+    if(P)P.fail('从云端同步失败: '+((err&&err.message)||err),err);
+    else showToast('从飞书获取数据失败: '+err.message);
     addSyncLog('从飞书拉取失败 · '+err.message,'red');
+  }finally{
+    try{if(typeof window!=='undefined')window.__tcgSyncDownloadBusy=false;}catch(e){};   // V10.31.0: 任何分支都必须释放, 否则一次失败会永久锁死拉取
   }
 }
 
@@ -2114,17 +2365,26 @@ async function openCloudBackupList(){
 async function restoreCloudBackup(fileToken,name){
   const cfg=getFeishuCfg();
   if(!feishuCfgReady(cfg,true))return;
-  showToast('正在下载云端备份…');
+  const P=(typeof window!=='undefined'&&window.TCGProgress)?window.TCGProgress:null;
+  if(P)P.open({title:'从云端恢复备份',subtitle:'正在获取飞书凭据…',stages:['获取凭据','下载备份','校验内容']});
   try{
     const token=await getFeishuToken(cfg);
+    if(P){P.stage('获取凭据','done');P.stage('下载备份','active');P.set(35,'正在下载 '+(name||'云端备份')+'…');}
     const data=await downloadJsonByFileToken(token,fileToken);
     if(!data)throw new Error('备份文件为空或已不存在');
+    if(P){P.stage('下载备份','done');P.stage('校验内容','active');P.set(75,'已下载，正在校验备份格式…');}
+    if(!data.vehicles||!Array.isArray(data.vehicles))throw new Error('备份内容缺少车型数组，可能不是本应用的备份文件');
+    if(P){P.stage('校验内容','done');P.set(90,'校验通过：'+data.vehicles.length+' 条车型，请确认导入方式');}
+    /* 进度弹窗 z-index 高于二次确认弹层, 必须先收起再交给 handleImportBackup,
+       否则用户看不到"覆盖/合并"确认框, 会误以为恢复卡死。 */
+    if(P)P.close();
     closeModal('modal-cloud-backups');
     await handleImportBackup(document.getElementById('import-backup-input'),data);
     addSyncLog('云端备份恢复 · '+(name||fileToken),'blue');
   }catch(e){
-    showToast('恢复失败: '+e.message);
-    addSyncLog('云端备份恢复失败: '+e.message,'red');
+    if(P){P.fail('云端备份恢复失败', e&&e.message?e.message:String(e));}
+    else showToast('恢复失败: '+(e&&e.message?e.message:e));
+    addSyncLog('云端备份恢复失败: '+(e&&e.message?e.message:e),'red');
   }
 }
 
@@ -2148,3 +2408,216 @@ function renderSyncLog(){
  * 数据引用经启动清洗已无死链,此函数防御运行时文件损坏/被系统清理等极端场景
  * @param {HTMLImageElement} img - 加载失败的img元素
  */
+
+/* ============================================================
+ * V10.31.0 云端同步自检（用户第13.1/13.2条落地）
+ * ------------------------------------------------------------
+ * 背景: 用户反馈"媒体数据上传到飞书存在异常无法成功上云""备份/拉取不知哪里异常",
+ *   而旧实现失败只有一句 toast + 一行红日志, 无法区分究竟卡在
+ *   凭据 / 目录缺失 / 单层目录 1500 文件上限(1062507) / 容量满(1061101) /
+ *   权限不足(1061004) / 文件名合规(1061109)。组长现场只能反复点同步。
+ * 本模块做一次只读诊断(不改任何数据、不上传任何文件、不签发 STS),
+ *   把每个环节的真实返回摆出来, 并给出对应处置建议。
+ * 调用入口: 同步中心 →「云端同步自检」；window.SyncDiag.run()
+ * ============================================================ */
+let _diagBusy = false;
+const DIAG_MAX_FILES_PER_FOLDER = 1500; // 飞书单层目录文件上限(错误码 1062507)
+
+function _diagCountSubFolders(token, topToken){
+  /* 返回 {topFiles, subCount, maxSubFiles, maxSubName} —— 用于判定
+   * 单层 1500 上限风险(媒体按车型分目录后, 顶层只剩子目录, 风险落在子目录)。 */
+  return feishuListFiles(token, topToken).then(async function(entries){
+    const files = (entries || []).filter(function(f){ return f.type === 'file'; });
+    const subs = (entries || []).filter(function(f){ return f.type === 'folder'; });
+    let maxSubFiles = 0, maxSubName = '';
+    for (const sub of subs) {
+      if (!sub || !sub.token) continue;
+      try {
+        const list = await feishuListFiles(token, sub.token);
+        const cnt = (list || []).filter(function(f){ return f.type === 'file'; }).length;
+        if (cnt > maxSubFiles) { maxSubFiles = cnt; maxSubName = sub.name || ''; }
+      } catch (e) { /* 单个子目录不可读不影响整体诊断 */ }
+    }
+    return { topFiles: files.length, subCount: subs.length, maxSubFiles: maxSubFiles, maxSubName: maxSubName };
+  });
+}
+
+async function syncSelfCheck(){
+  if (_diagBusy) { showToast('自检正在进行，请稍候'); return; }
+  const P = (typeof window !== 'undefined' && window.TCGProgress) ? window.TCGProgress : null;
+  _diagBusy = true;
+  const rows = [];
+  const add = function(name, ok, detail){ rows.push({ name: name, ok: !!ok, detail: detail || '' }); };
+  try {
+    if (P) P.open({ title: '云端同步自检', subtitle: '正在检查凭据与云端目录…', stages: ['飞书凭据', '数据目录', '媒体目录', '本地待上云', '对象存储'] });
+
+    /* ---- 1. 飞书凭据 ---- */
+    const cfg = getFeishuCfg();
+    const cfgOk = feishuCfgReady(cfg, false);
+    add('飞书 AppID / AppSecret', cfgOk, cfgOk ? ('AppID ' + String(cfg.appId).slice(0, 8) + '… 已配置') : '缺失：请到同步中心填写，或使用官方安装包（内置配置）');
+    add('同步根目录 Token', !!(cfg && cfg.folder), cfg && cfg.folder ? String(cfg.folder) : '缺失：同步根目录未配置');
+    if (P) { P.set(10, cfgOk ? '飞书凭据已就绪' : '飞书凭据缺失'); P.stage('飞书凭据', cfgOk ? 'done' : 'fail'); }
+
+    let token = '';
+    if (cfgOk) {
+      try { token = await getFeishuToken(cfg, false); } catch (e) { token = ''; }
+      add('tenant_access_token 获取', !!token, token ? '已获取（有效期约 2 小时，自动续期）' : '获取失败：AppSecret 错误 / 应用未开通云文档权限 / 网络异常');
+    } else {
+      add('tenant_access_token 获取', false, '跳过：前置凭据缺失');
+    }
+    if (token) {
+      /* ---- 2. 数据目录（备份 + 同步数据）---- */
+      if (P) { P.set(30, '正在检查数据目录…'); P.stage('数据目录', 'active'); }
+      let dataRoot = '';
+      try { dataRoot = await getDataFolderToken(token); } catch (e) { dataRoot = ''; }
+      add('APP数据备份 目录', !!dataRoot, dataRoot ? ('Token ' + dataRoot) : '不可访问：目录被删 / 应用无云空间权限');
+
+      let syncSub = '';
+      try { syncSub = await getDataSubFolderToken(token, cfg.syncSub); } catch (e) { syncSub = ''; }
+      if (syncSub) {
+        let list = [];
+        try { list = await feishuListFiles(token, syncSub) || []; } catch (e) { list = []; }
+        const main = list.filter(function(f){ return f.name === 'vehicle_sync_data.json'; })[0];
+        const notice = list.filter(function(f){ return f.name === 'data_update_notice.json'; })[0];
+        add('同步数据 vehicle_sync_data.json', !!main, main ? ('云端已有同步数据（' + (main.size ? (Math.round(main.size / 1024) + 'KB') : '大小未知') + '）') : '云端暂无同步数据：首次需由组长执行「上传数据至飞书」');
+        add('数据更新通知 notice', !!notice, notice ? '已存在（组员端可秒级感知更新）' : '不存在：组员端只能靠全量比对感知更新（不影响数据正确性）');
+      } else {
+        add('同步数据子目录 ' + cfg.syncSub, false, '创建失败：应用缺少「查看、评论、编辑和管理云空间中所有文件」权限');
+      }
+
+      let backupSub = '';
+      try { backupSub = await getDataSubFolderToken(token, cfg.backupSub); } catch (e) { backupSub = ''; }
+      if (backupSub) {
+        let blist = [];
+        try { blist = await feishuListFiles(token, backupSub) || []; } catch (e) { blist = []; }
+        const bfiles = blist.filter(function(f){ return f.type === 'file' && /\.json$/i.test(f.name || ''); });
+        add('云端备份目录 ' + cfg.backupSub, true, '可访问，现有备份 ' + bfiles.length + ' 份');
+        add('云端备份目录容量风险', bfiles.length < DIAG_MAX_FILES_PER_FOLDER, bfiles.length + ' / ' + DIAG_MAX_FILES_PER_FOLDER + ' 个文件' + (bfiles.length >= DIAG_MAX_FILES_PER_FOLDER ? '（已达单层上限，新备份会失败 1062507，请清理旧备份）' : ''));
+      } else {
+        add('云端备份目录 ' + cfg.backupSub, false, '不可用：备份无法上云，请检查应用云空间权限');
+      }
+      if (P) P.stage('数据目录', 'done');
+
+      /* ---- 3. 媒体目录（vehicle_images / vehicle_videos）---- */
+      if (P) { P.set(55, '正在检查媒体目录…'); P.stage('媒体目录', 'active'); }
+      for (const sub of ['vehicle_images', 'vehicle_videos']) {
+        let tk = '';
+        try { tk = await getDataSubFolderToken(token, sub); } catch (e) { tk = ''; }
+        if (!tk) { add(sub + ' 目录', false, '不可用：媒体无法上云（目录缺失或权限不足）'); continue; }
+        try {
+          const stat = await _diagCountSubFolders(token, tk);
+          const risk = stat.maxSubFiles >= DIAG_MAX_FILES_PER_FOLDER - 100;
+          add(sub + ' 目录', !risk,
+            '顶层文件 ' + stat.topFiles + ' · 车型子目录 ' + stat.subCount + ' · 单目录最大 ' + stat.maxSubFiles
+            + (stat.maxSubName ? ('（' + stat.maxSubName + '）') : '')
+            + (risk ? ' · 已达飞书单层 1500 文件上限附近，该车型新照片/视频会上传失败(1062507)，建议按车型拆分目录或清理' : ''));
+        } catch (e) {
+          add(sub + ' 目录列表', false, '列表失败：' + (e && e.message ? e.message : String(e)));
+        }
+      }
+      if (P) P.stage('媒体目录', 'done');
+
+      /* ---- 4. 媒体登记表 ---- */
+      try {
+        let reg = null;
+        if (typeof downloadJsonFromDataFeishu === 'function') {
+          reg = await downloadJsonFromDataFeishu(token, (typeof REGISTRY_CLOUD_FILE !== 'undefined' ? REGISTRY_CLOUD_FILE : 'media_registry.json'));
+        }
+        const cnt = (reg && reg.rows) ? Object.keys(reg.rows).length : 0;
+        add('媒体登记表 media_registry.json', true, reg ? ('云端已有 ' + cnt + ' 条登记') : '云端暂无登记表（首次会上传，属正常）');
+      } catch (e) {
+        add('媒体登记表 media_registry.json', false, '下载失败：' + (e && e.message ? e.message : String(e)));
+      }
+    } else {
+      add('云端目录检查', false, '跳过：未取得访问凭据');
+    }
+
+    /* ---- 5. 本地待上云媒体 ---- */
+    let localPending = 0, localLeak = 0;
+    try {
+      VEHICLES.forEach(function(v){
+        localPending += (v.photoPaths || []).filter(function(p){ return /^data:image\//i.test(p); }).length;
+        localPending += (v.videoPaths || []).filter(function(p){ return /^data:video\//i.test(p); }).length;
+        if (v.photosData || v.videosData) localLeak++;
+      });
+    } catch (e) { /* ignore */ }
+    add('本地待上云媒体', localPending === 0, localPending === 0 ? '无积压（全部媒体已上云或本就无媒体）' : ('积压 ' + localPending + ' 项 base64 媒体：每轮保存/上传都会自动重试，持续失败请看下方媒体目录结论'));
+    if (P) { P.set(80, '本地待上云媒体 ' + localPending + ' 项'); P.stage('本地待上云', 'done'); }
+
+    /* ---- 6. 对象存储 COS（只读判断，不签发凭据）---- */
+    if (P) { P.stage('对象存储', 'active'); }
+    let cosReady = false, cosWhy = '';
+    try {
+      if (typeof CosSync !== 'undefined' && CosSync && typeof CosSync.statusText === 'function') {
+        cosWhy = CosSync.statusText() || '';
+      }
+      cosReady = (typeof window.TCG_COS !== 'undefined' && window.TCG_COS && typeof window.TCG_COS.upload === 'function');
+      if (!cosReady && cosWhy) cosWhy = cosWhy;
+    } catch (e) { cosReady = false; }
+    add('COS 主源（STS）', cosReady, cosReady ? '传输层已加载：资源库上传优先走 COS（大视频走分片，不受飞书 20MB 限制）' : ('未就绪：媒体将走飞书通道' + (cosWhy ? ('（' + cosWhy + '）') : '') + '；如需大视频稳定上云，请在同步中心配置 STS 地址与令牌'));
+    if (P) { P.set(95, '对象存储检查完成'); P.stage('对象存储', 'done'); }
+
+    /* ---- 输出 ---- */
+    const bad = rows.filter(function(r){ return !r.ok; });
+    const summary = '共 ' + rows.length + ' 项，' + (rows.length - bad.length) + ' 项正常' + (bad.length ? ('，' + bad.length + ' 项需处理') : '');
+    _renderDiag(rows, summary);
+    if (P) P.set(100, summary);
+    if (P) {
+      const detail = rows.map(function(r){ return (r.ok ? '[正常] ' : '[异常] ') + r.name + '：' + r.detail; }).join('\n');
+      if (bad.length) P.fail('同步自检：' + summary, detail); else P.success('同步自检：' + summary, detail);
+    }
+    addSyncLog('同步自检 ' + summary, bad.length ? 'red' : 'green');
+    return rows;
+  } catch (e) {
+    if (P) P.fail('自检异常中断', e);
+    addSyncLog('同步自检异常: ' + (e && e.message ? e.message : String(e)), 'red');
+    return rows;
+  } finally {
+    _diagBusy = false;
+    /* 全绿: 1.6s 后自动收起(不打断用户); 有异常: 保持弹窗打开,
+     * 让用户读完"哪一项异常 + 怎么处理", 由用户手动关闭。 */
+    const _bad = (rows || []).filter(function(r){ return !r.ok; }).length;
+    if (!_bad) setTimeout(function(){ if (P && P.isOpen && P.isOpen()) P.close(); }, 1600);
+  }
+}
+
+function _renderDiag(rows, summary){
+  _lastDiagRows = rows || [];
+  const box = document.getElementById('sync-diag-box');
+  if (!box) return;
+  const bad = rows.filter(function(r){ return !r.ok; });
+  const esc = function(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+  let html = '';
+  html += '<div class="bg-white rounded-2xl p-4 shadow-sm">';
+  html += '<div class="flex items-center justify-between mb-2"><div class="text-sm font-bold text-gray-700">同步自检结果</div>'
+        + '<button onclick="SyncDiag.copy()" class="text-xs text-blue-600 px-2 py-1 bg-blue-50 rounded-lg">复制</button></div>';
+  html += '<div class="text-xs ' + (bad.length ? 'text-amber-600' : 'text-green-600') + ' mb-2">' + esc(summary) + '</div>';
+  html += '<div class="space-y-1.5">';
+  rows.forEach(function(r){
+    html += '<div class="flex items-start gap-2 text-xs leading-relaxed">'
+          + '<span class="mt-1 w-1.5 h-1.5 rounded-full flex-shrink-0 ' + (r.ok ? 'bg-green-500' : 'bg-red-500') + '"></span>'
+          + '<div class="min-w-0"><span class="font-medium text-gray-800">' + esc(r.name) + '</span>'
+          + '<span class="text-gray-500"> · ' + esc(r.detail) + '</span></div></div>';
+  });
+  html += '</div></div>';
+  box.innerHTML = html;
+  box.classList.remove('hidden');
+}
+
+/* 自检结果复制（贴给同事/客服排障用；不含任何密钥明文） */
+let _lastDiagRows = null;
+function _diagCopy(){
+  const rows = _lastDiagRows || [];
+  const text = rows.map(function(r){ return (r.ok ? '[正常] ' : '[异常] ') + r.name + '：' + r.detail; }).join('\n');
+  if (!text) { showToast('暂无自检结果'); return; }
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text); }
+    else {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+    }
+    showToast('自检结果已复制');
+  } catch (e) { showToast('复制失败，请长按文本手动复制'); }
+}
+window.SyncDiag = { run: syncSelfCheck, copy: _diagCopy };
