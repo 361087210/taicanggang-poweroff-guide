@@ -52,6 +52,10 @@ jobs:
             # 否则 CI "映射表一致性校验" 会因数据漂移红掉(2026-12-15 实测)。
             node scripts/gen_media_mapping.js
             git add docs/vehicle_media_mapping.json docs/vehicle_media_mapping.csv docs/vehicle_media_manifest.json
+            # V10.31.2: 资源库索引 media_library.json 同样依赖照片实体, 必须一并重生成,
+            # 否则 CI "资源库索引一致性" 校验同样会因漂移红掉。
+            node scripts/gen_media_library.js
+            git add media_library.json
             git commit -m "chore: 回流飞书车辆照片到 vehicle_images/ (media-photos)"
             git push
           fi
