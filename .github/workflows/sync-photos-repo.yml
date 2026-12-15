@@ -48,6 +48,10 @@ jobs:
           if git diff --cached --quiet; then
             echo "无新照片, 跳过提交"
           else
+            # V10.31.2: 照片回流后必须同步重新生成媒体映射表/manifest,
+            # 否则 CI "映射表一致性校验" 会因数据漂移红掉(2026-12-15 实测)。
+            node scripts/gen_media_mapping.js
+            git add docs/vehicle_media_mapping.json docs/vehicle_media_mapping.csv docs/vehicle_media_manifest.json
             git commit -m "chore: 回流飞书车辆照片到 vehicle_images/ (media-photos)"
             git push
           fi
