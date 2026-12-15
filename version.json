@@ -1,7 +1,7 @@
 {
   "version": "10.31.2",
   "versionCode": 103102,
-  "apkSize": "16.8MB",
+  "apkSize": "18.8MB",
   "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.31.2/tcg_poweroff_v10.31.2.apk",
   "releaseNotes": [
     "V10.31.2 五项整改版。一句话总结: 本地<->云端双向同步与备份恢复彻底整改(恢复备份不再吃掉本机媒体、不再被下一次拉取覆盖)、所有含图/视频页面统一缩略图、媒体增删改全量上云、新增车型媒体不再限量、弹窗与进度条崩溃风险清除",
