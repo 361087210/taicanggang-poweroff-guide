@@ -2,6 +2,71 @@
 
 本文件记录太仓港商品车断电操作标准化指导平台的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [10.31.0] - 2026-12-15
+
+### 数据同步可观测性、媒体上传统一通道、资源库提权与崩溃修复
+
+本版围绕「同步/上传过程用户看不见、失败说不清、偶发崩溃」三条主线改造：全链路进度弹窗、
+飞书错误语义中文可见、媒体上传统一到 `UploadCenter`、同步崩溃与内存峰值修复；资源库提权为
+一级导航并修掉车型控件横向滑动被裁剪的问题；同时把发版链路的顺性补齐（媒体归属门禁转绿、
+新增可执行覆盖率测试、飞书产物同名覆盖 9499 韧性）。用户验收对象固定为车型数据里的
+「比亚迪鲨鱼皮卡（SHARK）」，id=8。
+
+#### ✨ 新增:
+- **全局进度弹窗（`js/00-progress.js`）**：`TCGProgress` 提供 `open/set/inc/stage/success/fail/close/run`，
+  同步、备份、上传、导出统一走同一弹窗；成功/失败均可关闭，失败详情可复制，DOM 缺失时降级不抛错
+- **统一上传通道（`js/00-upload-center.js`）**：`UploadCenter.upload/uploadBatch`，COS 优先 → 失败回退
+  飞书；飞书 ≤20MB 走 `upload_all`、≥16MB 自动分片；空文件拦截与文件名清洗；返回
+  `{ok, channel, path, fileToken, error, fallback}` 便于调用方区分渠道成败
+- **飞书上传错误码语义（`FEISHU_UPLOAD_ERR_HINTS` / `feishuErrText`）**：覆盖无权限、20MB 上限、
+  频控、容量不足、1500 文件上限、迁移中、分片事务过期等，并把可重试与否显式标注
+- **同步自检入口**：同步中心新增「云端同步自检」，结果落在 `#sync-diag-box`
+- **配置总文档（`docs/CONFIG_GUIDE_GITHUB_FEISHU_COS.md`）**：GitHub / 飞书 / COS 三套配置、
+  协同时序、凭据台账、验证清单与变更记录集中一册（不含任何密钥明文）
+
+#### 🐞 修复:
+- **同步媒体偶发崩溃**：`_b64ToU8()` 改 4MB 对齐分块解码，21MB 视频峰值内存显著下降；每个媒体项
+  后 `setTimeout(0)` 让出主线程；`raw/b64/u8/blob` 用完置 null；视频分片不再逐片 toast
+- **视频幂等键缺陷**：旧实现跨车型同名视频被误判为「已上传」，改为「车型子目录 + 文件名」
+- **进度弹窗阶段文案/状态失效**：所有调用方传字符串阶段数组，`_renderStages()` 却读 `s.name`，
+  导致阶段名空白、`data-stage=""`、`stage(name,state)` 永远匹配不上；改为兼容两种形态
+- **进度倒退**：`set()` 只写 `pendingPct` 未更新 `_state.percent`，`set(40)` 后 `inc(10)` 显示 10%
+- **车型控件横滑被裁**：`.scroll-y` 的 `overflow-x:hidden` 与 Tailwind `.overflow-x-auto` 争用，
+  新增 `.scroll-x`（`overflow-x:auto / overflow-y:hidden / touch-action:pan-x / 隐藏滚动条 / iOS 惯性`）
+  并替换全部横滑容器
+- **媒体归属门禁存量红灯**：`vehicle_images/_共享/image73.jpeg` 仅被 id 38 使用，移回该车型目录并
+  同步 `vehicles_data.js`、`web-data/vehicle_sync_data.json`，重生成媒体库索引
+- **飞书产物同名覆盖 9499**：`delete_if_exists()` 删除后给 1.5s 收敛窗口；`upload_file()` 遇 9499
+  等 2s 重试一次，仍失败降级分片上传（分片路径同名覆盖实测可用）
+
+#### 🔄 调整:
+- **资源库提权为一级导航**：底部导航 3 项 → 4 项（车型 / 数据 / 资源库 / 我的），`MAIN_TAB_SCREENS`、
+  `navMap`、`showNav`、`goBack()` 同步；「我的」页重复入口移除；资源库头部标题左、上传/刷新右，
+  二级横滑工具条承载核对云端、回收站等次要动作
+- **UI/排版统一**：卡片间距、按钮主次、空态与错误态文案一致性收敛
+
+#### ✅ 验证:
+- `npm run test:all`：**99 / 0 / 99**（新增 `test_v10310_scroll_x`、`test_v10310_sync_ux`、
+  `test_v10311_feishu_limit`、`test_v10310_exec_coverage`、`test_v10310_feishu_overwrite_retry`）
+- 覆盖率门禁：可归因行覆盖 **95.87% ≥ 95%**（PASS）；`test:ci-coverage` 100 文件 / 覆盖 99 / 未覆盖 0
+- 媒体归属门禁：**100 车型 / 100 目录** 引用归属与命名一致
+- 飞书上传 E2E：**11 / 0**（1MB `upload_all`、6MB 分片、22MB 前置拦截、5 类错误码语义、无 JS 崩溃）
+- COS 上传 E2E：**21 / 0**（小图登记、8MB 分片与 Range、幂等、403 计数归零、清理 404）
+- 批量媒体 E2E（比亚迪鲨鱼皮卡 id=8，3 图 + 2 视频含 >20MB）：**18 / 0**，`source=upload-cos`、
+  `vehicleId=8` 断言通过，重复投递不新增登记，测试对象已清理
+- UI 审计（13 个页面）：**0 处**溢出/裁切
+- GitHub Actions：Secret Scan / CI / CodeQL / Deploy Pages 全绿；v10.31.0 tag 触发 iOS 成功、
+  Android 首次因 Maven Central 429 失败，重跑成功；Release 含 APK / sha256 / IPA，
+  飞书云盘 `APP数据备份/发版产物/v10.31.0/` 四件齐全各一份
+
+#### 🔒 安全:
+- `npm run scan:secrets` 通过，未发现密钥泄露；文档与日志不写任何密钥明文
+- 新增测试只读桌面凭据文件，不在仓库落副本
+
+#### ⚠️ 已知限制:
+- `web-data/meta.json` 为数据镜像版本（v10.29.5），与 App 版本号无关，`test:version` 仅提示不阻断
+- Android 构建依赖 Maven Central，公网限流（429）时需重跑，非代码问题
+
 ## [10.30.2] - 2026-12-15
 
 ### 大视频分片上传修复：STS 策略补权限 + 前端多段上传兜底，组长手机端大视频可传
