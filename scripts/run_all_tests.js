@@ -139,6 +139,9 @@ const TEST_SUITES = [
   'test:deadcode',
   'test:v10320-cos-browser',
   'test:v1033-loop',
+  'test:v1033-media-exec',
+  'test:v1033-catalog-exec',
+  'test:v1033-cos-write',
   'test:media-source-bench',
   'test:cross'
 ];

@@ -145,11 +145,14 @@
     "test:v10320-cos-sync": "node tests/test_v10320_cos_and_sync.js",
     "test:v10320-cos-browser": "node tests/test_v10320_cos_browser.js",
     "test:v1033-loop": "node tests/test_v1033_loop.js",
+    "test:v1033-media-exec": "node tests/test_v1033_media_exec.js",
+    "test:v1033-catalog-exec": "node tests/test_v1033_catalog_exec.js",
     "sync:docs": "python3 scripts/sync_docs_to_feishu.py",
     "e2e:touch": "python3 scripts/e2e/touch_swipe_check.py",
     "audit:ui": "python3 scripts/e2e/ui_audit.py",
     "test:deadcode": "node scripts/check_dead_code.js",
     "e2e:restore": "python3 scripts/e2e/restore_sync_check.py",
-    "e2e:thumb": "python3 scripts/e2e/thumb_coverage_check.py"
+    "e2e:thumb": "python3 scripts/e2e/thumb_coverage_check.py",
+    "test:v1033-cos-write": "node tests/test_v1033_cos_write_exec.js"
   }
 }
