@@ -2,6 +2,27 @@
 
 本文件记录太仓港商品车断电操作标准化指导平台的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [10.32.1] - 2026-12-16
+
+### 10.32.0 收尾：CI 覆盖率硬失败修复、COS 页交互加固、持久化队列兼容、版本重发
+
+10.32.0 打 tag 后 CI 的 `test:coverage` 直接崩溃，根因不是测试用例，而是 `c8@12` 依赖 `yargs@18`（纯 ESM）
+在 Node 20 下 `require()` 抛 `ERR_REQUIRE_ESM`，覆盖率一步根本没跑到。同时补了三处边界与发布内容。
+
+#### 🐞 修复:
+- **`c8` 降级到 `^10.1.3`**：覆盖率 CLI 恢复可用，`npm run test:coverage` 返回 0，门禁按新口径重算
+- **`js/16-cos-browser.js`**：切换分类时清空搜索残留（原先切回来还带着上一类别的关键词）；本地兜底包一层 Promise，
+  `localKeys()` / `TCG_COS.head()` 同步抛错时落到可读错误，不再永远停在「加载中」
+- **`js/01-state.js`**：持久化队列收敛到 `State` 内部（`_enqueuePersist` / `_persistInFlight` / `_persistSeq`），
+  空闲时同步落盘保持既有语义、忙时串行排队；消除旧测试 `_persistNow is not defined`
+- **`js/13-media-library.js`**：筛选 chips 保留 `scroll-x` 兼容 class
+
+#### ✅ 测试:
+- 新增 `tests/test_v10320_cos_browser.js`：COS 页 33 项行为回归（本地索引合并、服务端列举、降级、预览、复制直链、空态、重入）
+- `tests/test_v10320_cos_and_sync.js` 扩到 40 项；`tests/` 全量 104 套件登记进 `scripts/run_all_tests.js`
+- 全量回归：`通过 104 / 失败 0`；行覆盖率可归因 95.25%（`js/16-cos-browser.js` 96.72%）
+- 真实 Chromium 冒烟：`COS/资源库冒烟: 通过 14 / 失败 0`（五 Tab、COS 页、资源库 50 卡、预览、无横向溢出、无 JS 异常）
+
 ## [10.32.0] - 2026-12-16
 
 ### 六项整改：同步超时误报与保存语义、媒体落盘外置、资源库重排版、新增 COS 页、代码收敛、系统盘保护

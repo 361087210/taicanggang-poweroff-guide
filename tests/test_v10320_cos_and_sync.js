@@ -189,8 +189,12 @@ check('4.2 COS 页搜索与整页共用同一套正文生成，无两份逻辑',
 
 check('4.3 COS 页不再保留未使用的 list 变量', !/var list = filtered\(\);\s*\n\s*var head/.test(COSB));
 
-check('4.4 Service Worker 缓存名升级，避免旧缓存挡住新页',
-  /tcg-poweroff-v10\.32\.0/.test(SW));
+check('4.4 Service Worker 缓存名跟随应用版本升级，避免旧缓存挡住新页',
+  (function () {
+    var v = String(JSON.parse(src('version.json')).version || '');
+    if (!v) return false;
+    return SW.indexOf("tcg-poweroff-v" + v) >= 0;
+  })());
 
 check('4.5 新增脚本纳入预缓存，离线也能打开 COS 页',
   /'\.\/js\/16-cos-browser\.js'/.test(SW) &&
