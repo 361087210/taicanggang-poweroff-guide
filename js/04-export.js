@@ -1230,7 +1230,9 @@ async function exportData(format){
   if(P)P.open({title:'导出 '+(names[format]||format),subtitle:'共 '+n+' 个车型',stages:['准备数据','生成文件','保存/分享']});
   setExportLoading('batch',format);
   try{
-    if(P){P.stage('准备数据','done');P.stage('生成文件','active');P.set(35,'正在生成'+(names[format]||'')+'文件…');}
+    /* V10.33.0: 导出长耗时在分享/保存阶段, 补一个"准备完成"百分比,
+     * 避免进度条长时间停在同一格看起来像卡死 */
+    if(P){P.stage('准备数据','active');P.set(10,'已选中 '+n+' 个车型, 准备导出…');P.stage('准备数据','done');P.stage('生成文件','active');P.set(35,'正在生成'+(names[format]||'')+'文件…');}
     if(format==='json'){
       // 对齐APK: JSON导出为带元信息的结构(非裸数组),接收方可识别来源与时间
       const payload={appVersion:APP_VERSION,backupAt:new Date().toISOString(),vehicles:selectedVehicles,users:USERS};

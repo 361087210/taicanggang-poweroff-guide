@@ -60,6 +60,39 @@ async function updateFeedbackStatus(recordId, status) {
 }
 
 /**
+ * V10.33.0 需求2: 通用字段更新(组长审批等)
+ * 只传需要改的字段,避免整行覆盖丢数据;调用方负责字段名与飞书表结构一致。
+ * @param {string} recordId
+ * @param {Object} fields 如 { '审批决定':'同意执行', '审批人':'张三' }
+ */
+async function updateFeedbackFields(recordId, fields) {
+  if (!window.FeishuAPI) throw new Error('飞书API不可用');
+  if (!recordId) throw new Error('缺少 recordId');
+  if (!fields || !Object.keys(fields).length) throw new Error('没有要更新的字段');
+  return await window.FeishuAPI.bitableUpdateRecord(
+    BASE_APP_TOKEN, FEEDBACK_TABLE_ID, recordId, fields
+  );
+}
+
+/**
+ * V10.33.0 需求2: 组长审批 AI 方案
+ * 审批决定写入飞书「审批决定」单选/文本字段 + 「审批人」「审批时间」,
+ * 云端 .github/workflows/ai-feedback-execute.yml 轮询读取后进入开发流程。
+ * @param {string} recordId
+ * @param {'同意执行'|'拒绝执行'} decision
+ * @param {string} approver 审批人显示名
+ */
+async function approveFeedbackFix(recordId, decision, approver) {
+  var d = String(decision || '');
+  if (d !== '同意执行' && d !== '拒绝执行') throw new Error('审批决定只能是「同意执行」或「拒绝执行」');
+  return await updateFeedbackFields(recordId, {
+    '审批决定': d,
+    '审批人': String(approver || ''),
+    '审批时间': new Date().toISOString(),
+  });
+}
+
+/**
  * 获取/创建截图存放目录token
  */
 async function getScreenshotFolderToken() {
@@ -116,6 +149,8 @@ window.FeedbackBase = {
   addFeedbackRecord,
   listFeedbackRecords,
   updateFeedbackStatus,
+  updateFeedbackFields,
+  approveFeedbackFix,
   uploadScreenshot,
 };
 

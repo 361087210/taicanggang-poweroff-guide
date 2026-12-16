@@ -670,6 +670,57 @@
     });
   }
 
+  /* ================= V10.33.0 需求3: COS 页增删改查 =================
+   * 组长要能人为纠正「车型 ↔ 媒体」错配, 就必须能在 COS 页直接删/改名/覆盖文件。
+   * 权限红线不变: 客户端 STS 永远拿不到 DeleteObject, 删除/改名只能由云函数
+   * (action=delete / rename / head) 用服务端永久密钥执行, 且服务端校验 admin。
+   * 这里只负责带登录身份(linkKey)发请求, 失败如实抛出, 不吞成"成功"。 */
+  function serverOp(payload) {
+    var endpoint = (getStsConfig() || {}).url || CFG.COS_STS_ENDPOINT;
+    var linkKey = _linkKey || (window.TCG && window.TCG.getLinkKey && window.TCG.getLinkKey()) || '';
+    if (!endpoint) return Promise.reject(new Error('TCG_COS_OPS_NO_ENDPOINT'));
+    if (!linkKey) return Promise.reject(new Error('TCG_COS_NO_LINKKEY'));
+    return fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Link-Key': linkKey },
+      body: JSON.stringify(payload),
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (r.status === 403) throw new Error('TCG_COS_OPS_FORBIDDEN');
+        if (r.status < 200 || r.status >= 300 || (j && j.ok === false)) {
+          var m = (j && (j.message || j.error)) || ('HTTP_' + r.status);
+          var err = new Error('TCG_COS_OPS_FAILED: ' + m);
+          err.detail = j;
+          throw err;
+        }
+        return j;
+      });
+    });
+  }
+
+  /** 删除对象(≤20 个/次)。服务端必须是已升级版本, 否则抛 TCG_COS_OPS_FAILED */
+  function removeObjects(keys) {
+    var arr = (keys || []).filter(Boolean);
+    if (!arr.length) return Promise.resolve({ ok: true, deleted: [], failed: [] });
+    return serverOp({ action: 'delete', keys: arr }).then(function (j) {
+      return { ok: j.ok !== false, deleted: j.deleted || [], failed: j.failed || [] };
+    });
+  }
+
+  /** 改名/移动: 复制到新 key 成功后再删旧 key(服务端完成, 客户端零删除权限) */
+  function renameObject(from, to) {
+    if (!from || !to) return Promise.reject(new Error('TCG_COS_OPS_BAD_KEY'));
+    if (from === to) return Promise.resolve({ ok: true, from: from, to: to });
+    return serverOp({ action: 'rename', from: from, to: to });
+  }
+
+  /** 服务端探测对象是否存在(比客户端 head 更可靠: 私有路径也能判) */
+  function serverHead(key) {
+    return serverOp({ action: 'head', key: key }).then(function (j) {
+      return { ok: true, exists: !!j.exists, key: key };
+    });
+  }
+
   /** 连通性测试（数据同步页「测试连接」）：清缓存后强制取一次凭证 */
   function testConnection() {
     _cachedCred = null;
@@ -690,6 +741,9 @@
     getStsConfig: getStsConfig,
     testConnection: testConnection,
     listObjects: listObjects,
+    removeObjects: removeObjects,
+    renameObject: renameObject,
+    serverHead: serverHead,
     sha256Hex: sha256Hex,
     buildKey: buildKey,
     upload: upload,

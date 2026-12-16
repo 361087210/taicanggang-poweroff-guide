@@ -76,6 +76,13 @@ const FEEDBACK_AI_FIELDS = ['AI定位报告', '修复PR链接', '门禁结果', 
 const REQUIRED_FIELDS = [
   '状态', 'AI分析摘要', '技术文档链接',
 ].concat(FEEDBACK_AI_FIELDS);
+/* V10.33.0 需求2: 组长审批 / 修复执行 / 发版闭环字段(飞书表需补齐, 缺失时点名告警)
+ *   这些列不参与「核心回写」的硬失败, 但缺列会让闭环断在半路, 因此
+ *   缺失时**显式打印点名告警 + 只有在要求闭环(REQUIRE_FIX_LOOP=1)时才 exit 1**。*/
+const FEEDBACK_LOOP_FIELDS = [
+  'AI修复方案', '审批决定', '审批人', '审批时间',
+  '修复分支', '修复PR链接', '门禁结果', '发版Tag',
+];
 /* F5 幂等键上限: 同一反馈ID 最多尝试 N=2 次 */
 const MAX_ATTEMPTS = 2;
 
@@ -172,8 +179,14 @@ async function updateRecord(token, recordId, fields) {
   });
 }
 
-// ---------- 生成AI分析摘要(可插拔: DeepSeek / 内置结构化) ----------
-async function generateAnalysis(rec) {
+// ---------- 生成AI分析摘要 + 可执行修复方案(V10.33.0 需求2) ----------
+/**
+ * 返回 { summary, solution }
+ *   summary  : 给人看的结论(120-300字)
+ *   solution : 给云端修复流水线执行的可落地步骤(文件级 + 改法), 组长审批后
+ *              ai-fix-runner 会把它当作唯一修复依据, 因此必须具体到文件与行为。
+ */
+async function generateAnalysisPlan(rec) {
   const f = rec.fields || {};
   const category = f['问题板块'] || '其他问题';
   const description = f['问题描述'] || '';
@@ -187,19 +200,59 @@ async function generateAnalysis(rec) {
       console.warn(`[warn] DeepSeek 分析失败,回退内置分析器: ${e.message}`);
     }
   }
-  return ruleBasedAnalysis(category, description, platform, version);
+  const summary = ruleBasedAnalysis(category, description, platform, version);
+  return { summary, solution: ruleBasedSolution(category, description) };
+}
+
+/* 兼容旧调用: 只要摘要 */
+async function generateAnalysis(rec) {
+  const r = await generateAnalysisPlan(rec);
+  return r.summary;
+}
+
+/** 无 Key 时的结构化修复方案兜底(仍然可执行: 指明文件与动作) */
+function ruleBasedSolution(category, description) {
+  const kw = (arr) => arr.some((k) => description.includes(k));
+  if (kw(['同步', '上传', '云端', '媒体', '删除'])) {
+    return '1) 检查 js/03-vehicles.js saveVehicle() 的旧媒体快照是否覆盖编辑页合并视图(_mediaViewPaths)；\n' +
+      '2) 检查 js/13-media-library.js onVehicleMediaRemoved() 是否写入墓碑并入硬删除队列；\n' +
+      '3) 检查 flushDeleteQueue() 是否在保存后立即执行；\n' +
+      '4) 补 tests 断言并跑 npm run test:all；5) 通过后 bump 版本并打 tag 发版。';
+  }
+  if (kw(['弹窗', '进度', '关不掉', '遮挡'])) {
+    return '1) 检查 js/00-progress.js 是否提供最小化/关闭且后台任务继续；\n' +
+      '2) 检查 js/06-media.js _ensureModalDismissible() 是否覆盖所有弹窗；\n' +
+      '3) 补 UI 契约测试；4) 跑全量测试后发版。';
+  }
+  return '1) 复现问题并定位到具体 js 模块与函数；2) 做最小修复并保留原有契约；\n' +
+    '3) 补/改对应测试；4) 跑 npm run test:all 全绿；5) bump 版本 → 打 tag → 发版。';
 }
 
 // ---------- DeepSeek 真实 LLM 分析 ----------
 async function deepseekAnalysis(category, description, platform, version) {
-  const system =
-    '你是太仓港断电指导APP的资深问题排查工程师。请针对用户提交的一条问题反馈，输出一段简洁的AI分析摘要（中文，120字以内），结构为：问题归类→根因分析→解决方案。直接输出正文，不要标题和Markdown。';
+  const system = [
+    '你是太仓港断电指导APP的资深问题排查工程师。针对一条用户问题反馈, 输出严格 JSON(不要 Markdown 代码块):',
+    '{"summary":"问题归类→根因分析→解决办法, 中文 150 字以内",',
+    ' "solution":"给自动化修复流水线的可执行步骤: 必须点名要改的 js/ 文件与函数、改法、要补的测试、验证命令。中文, 分点, 200-400 字"}',
+    '约束: 不得编造不存在的字段名或文件; 拿不准就写成"人工复核:<点>"。',
+  ].join('\n');
   const user = `板块：${category}\n平台：${platform}\n版本：${version}\n问题描述：${description}`;
   const d = await _req('POST', 'https://api.deepseek.com/chat/completions',
     { Authorization: `Bearer ${DEEPSEEK_API_KEY}` },
-    { model: 'deepseek-chat', messages: [{ role: 'system', content: system }, { role: 'user', content: user }], max_tokens: 300, temperature: 0.3 });
+    { model: 'deepseek-chat', messages: [{ role: 'system', content: system }, { role: 'user', content: user }], max_tokens: 900, temperature: 0.2 });
   if (!d.choices || !d.choices[0]) throw new Error(`DeepSeek响应异常: ${JSON.stringify(d)}`);
-  return d.choices[0].message.content.trim().slice(0, 500);
+  const raw = String(d.choices[0].message.content || '').trim();
+  let parsed = null;
+  try {
+    const m = raw.match(/\{[\s\S]*\}/);
+    parsed = JSON.parse(m ? m[0] : raw);
+  } catch (e) { parsed = null; }
+  const summary = (parsed && parsed.summary) ? String(parsed.summary).trim()
+    : raw.replace(/```[a-z]*|```/g, '').trim();
+  const solution = (parsed && parsed.solution) ? String(parsed.solution).trim()
+    : '人工复核: 模型未给出结构化方案, 请组长在 App 反馈详情中直接补充修复步骤。';
+  if (!summary) throw new Error('DeepSeek 返回为空');
+  return { summary: summary.slice(0, 1200), solution: solution.slice(0, 4000) };
 }
 
 // ---------- 内置结构化分析器(无Key兜底) ----------
@@ -261,6 +314,20 @@ async function main() {
     process.exit(1);   // 让 CI 变红, 人能看见
   }
 
+  /* V10.33.0 需求2: 闭环字段(方案/审批/发版)缺失时点名告警, 不静默断链 */
+  const loopCheck = checkFields(fieldNames, FEEDBACK_LOOP_FIELDS);
+  const hasLoopFields = loopCheck.ok;
+  if (!hasLoopFields) {
+    console.warn('[process_feedback] ⚠️ 反馈表缺少闭环字段: ' +
+      loopCheck.missing.map((m) => '`' + m + '`').join('、') +
+      ' —— 审批/修复/发版结果将无法回写, 请在多维表格补齐');
+    if (process.env.REQUIRE_FIX_LOOP === '1') {
+      console.error('[process_feedback] REQUIRE_FIX_LOOP=1 且闭环字段缺失, 退出码置 1');
+      process.exit(1);
+    }
+  }
+  console.log('loop_fields_ok=' + (hasLoopFields ? 1 : 0));
+
   const pending = await listPending(token);
   console.log(`[process_feedback] 待处理反馈数量: ${pending.length}`);
 
@@ -276,27 +343,32 @@ async function main() {
       // 1) 置为「分析中」(让用户能感知分析进程)
       await updateRecord(token, recordId, { '状态': FEEDBACK_STATUS.ANALYZING });
 
-      // 2) 生成AI分析摘要
-      const summary = await generateAnalysis(rec);
+      // 2) 生成 AI 结论 + 可执行修复方案(V10.33.0 需求2)
+      const plan = await generateAnalysisPlan(rec);
+      const summary = plan.summary;
+      const solution = plan.solution;
 
-      // 3) 置为终态「已修复」并回写摘要+技术文档链接+AI承载字段(§1.3 B0)
-      //    再次校验字段(防表结构在处理过程中被改动); 缺字段 → 抛错中止本记录
+      // 3) 回写摘要 + 方案,**状态保持「分析中」等组长审批**
+      //    旧实现分析完直接置「已修复」= 谎报修完; 现在只有 ai-fix-runner
+      //    跑完 PR/门禁/发版才会写「已修复」或「修复失败」。
       assertFields(fieldNames, REQUIRED_FIELDS);
-      await updateRecord(token, recordId, {
-        '状态': FEEDBACK_STATUS.FIXED,
+      const writeFields = {
+        '状态': FEEDBACK_STATUS.ANALYZING,
         'AI分析摘要': summary.slice(0, 2000),
         '技术文档链接': DOC_URL,
-        // 以下 4 个字段为飞书多维表已建的 AI 承载字段(§1.3) —— 不写就是空的, 闭环即断
-        'AI定位报告': summary.slice(0, 2000),   // 本批 AI 定位于分析摘要; F1 起换结构化报告渲染
-        '修复PR链接': '',                        // F2 才开 PR —— 本批**绝不编造假链接**
-        '门禁结果': '',                          // F3 才跑门禁 —— 本批无结果
-        '尝试次数': '1',                         // F5 幂等键: 首次尝试(N=2 上限); 表内为文本字段, 写数字会 TextFieldConvFail
-      });
+        'AI定位报告': ('【AI分析摘要】\n' + summary + '\n\n【建议修复步骤】\n' + solution).slice(0, 4000),
+        '修复PR链接': '',   // 还没开 PR —— 绝不编造
+        '门禁结果': '',     // 还没跑门禁
+        '尝试次数': '1',
+      };
+      if (hasLoopFields) writeFields['AI修复方案'] = solution.slice(0, 4000);
+      await updateRecord(token, recordId, writeFields);
 
-      // 4) 推送飞书通知
-      await notify(token, feedbackId, category, FEEDBACK_STATUS.FIXED, summary.slice(0, 120));
+      // 4) 通知: 方案已出, 等组长审批
+      await notify(token, feedbackId, category, FEEDBACK_STATUS.ANALYZING,
+        'AI 已给出修复方案, 请在 App 反馈详情里审批是否执行。摘要: ' + summary.slice(0, 100));
 
-      console.log(`[process_feedback] ✅ 处理完成 ${feedbackId} → ${FEEDBACK_STATUS.FIXED}`);
+      console.log(`[process_feedback] ✅ 已出方案, 等待组长审批 ${feedbackId}`);
       processed++;
     } catch (e) {
       if (e.code === 'FEEDBACK_FIELD_MISSING') {

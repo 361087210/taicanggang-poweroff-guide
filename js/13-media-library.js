@@ -2489,6 +2489,138 @@ function _cosPublicUrlOf(key){
   } catch(e){ return ''; }
 }
 
+/* ================= V10.33.0 需求3: COS 页人为干预 =================
+ * 场景: 车型传错媒体 / 媒体挂错车型。组长要能在 COS 页直接删、改名、改归属，
+ * 且这些动作必须同时落到「车型引用 + 媒体登记表 + 云端」，不能只在页面上消失。
+ * 所有函数都返回 {ok, ...} 或 {ok:false, error}，调用方据此给真实提示，
+ * 禁止把失败伪装成成功。 */
+
+/** key → 'photo' | 'video'（按扩展名判定，和 COS 页一致） */
+function _cosKindOf(key){
+  return /\.(mp4|mov|m4v|webm)$/i.test(String(key || '')) ? 'video' : 'photo';
+}
+
+/** 从所有车型的 photoPaths/videoPaths 里摘掉该 key，返回受影响的车型数组 */
+function _cosDetach(key){
+  var hit = [];
+  _vehicles().forEach(function(v){
+    var changed = false;
+    ['photoPaths', 'videoPaths'].forEach(function(f){
+      var arr = v[f];
+      if(Array.isArray(arr) && arr.indexOf(key) >= 0){
+        v[f] = arr.filter(function(p){ return p !== key; });
+        changed = true;
+      }
+    });
+    if(changed) hit.push(v);
+  });
+  return hit;
+}
+
+/** 车型数据变了要落盘 + 标脏 + 触发上行同步，否则改动只活在内存里 */
+function _cosPersistChanged(hit){
+  (hit || []).forEach(function(v){
+    if(typeof markLocalDirty === 'function') markLocalDirty(v.id, 'edit');
+  });
+  if(typeof persistVehicles === 'function') {
+    Promise.resolve().then(function(){ return persistVehicles(); }).catch(function(){});
+  }
+  if(typeof window !== 'undefined' && typeof window.renderVehicles === 'function') {
+    try { window.renderVehicles(); } catch(e){}
+  }
+}
+
+/**
+ * COS 页直接删除对象后同步台账与车型引用。
+ * @param {string} key COS key
+ * @returns {{ok:boolean, key?:string, owners?:Array, vehicles?:Array, error?:string}}
+ */
+function onCosObjectDeleted(key){
+  key = String(key || '').trim();
+  if(!key) return { ok: false, error: 'empty_key' };
+  if(!_isMediaPath(key) && key.indexOf('media-library/') !== 0){
+    return { ok: false, error: 'key_out_of_scope' };
+  }
+  var owners = _ownersOf(key);
+  var kind = _cosKindOf(key);
+  var hit = _cosDetach(key);          /* 先摘引用，再写墓碑，避免"删了又复活" */
+  registryTombstone(key, 'cos_page_delete', owners, kind);
+  registryPurge(key);                 /* 云端对象已不存在，登记表不能再让它复活 */
+  _regSave();
+  _cosPersistChanged(hit);
+  try { _scheduleRegistrySync(); } catch(e){}
+  return { ok: true, key: key, kind: kind, owners: owners, vehicles: hit.map(function(v){ return v.id; }) };
+}
+
+/**
+ * COS 页改名/移动对象后：把车型引用与登记表一起搬到新 key。
+ * @param {string} from 旧 key
+ * @param {string} to   新 key
+ */
+function onCosObjectRenamed(from, to){
+  from = String(from || '').trim();
+  to = String(to || '').trim();
+  if(!from || !to) return { ok: false, error: 'empty_key' };
+  if(from === to) return { ok: true, from: from, to: to, vehicles: [] };
+  var owners = _ownersOf(from);
+  var kind = _cosKindOf(to);
+  var hit = [];
+  _vehicles().forEach(function(v){
+    var changed = false;
+    ['photoPaths', 'videoPaths'].forEach(function(f){
+      var arr = v[f];
+      if(Array.isArray(arr) && arr.indexOf(from) >= 0){
+        v[f] = arr.map(function(p){ return p === from ? to : p; });
+        changed = true;
+      }
+    });
+    if(changed) hit.push(v);
+  });
+  var rows = _regStore();
+  var prev = rows[from] || {};
+  rows[to] = Object.assign({}, prev, {
+    path: to, kind: kind, at: Date.now(),
+    vehicles: owners || prev.vehicles || []
+  });
+  delete rows[to].deletedAt;
+  delete rows[to].deletedReason;
+  delete rows[to].purgedAt;
+  registryPurge(from);
+  _regSave();
+  _cosPersistChanged(hit);
+  try { _scheduleRegistrySync(); } catch(e){}
+  return { ok: true, from: from, to: to, kind: kind, vehicles: hit.map(function(v){ return v.id; }) };
+}
+
+/**
+ * 把某个 COS 对象的归属改到指定车型（组长纠正"车型 ↔ 媒体"错配的主力操作）。
+ * 会从其它车型摘掉该 key，并在登记表里把 vehicleId/display 指向新车型。
+ */
+function onCosObjectReassigned(key, vehicleId){
+  key = String(key || '').trim();
+  if(!key) return { ok: false, error: 'empty_key' };
+  var v = _vehicles().find(function(x){ return String(x.id) === String(vehicleId); });
+  if(!v) return { ok: false, error: 'vehicle_not_found' };
+  var kind = _cosKindOf(key);
+  var hit = _cosDetach(key);
+  var field = kind === 'video' ? 'videoPaths' : 'photoPaths';
+  v[field] = [key].concat((v[field] || []).filter(function(p){ return p !== key; }));
+  if(hit.indexOf(v) < 0) hit.push(v);
+  var rows = _regStore();
+  rows[key] = Object.assign({}, rows[key] || {}, {
+    path: key, kind: kind, vehicleId: v.id, display: v.display || '',
+    vehicles: [{ id: v.id, display: v.display || '' }],
+    source: 'manual_fix', at: Date.now()
+  });
+  delete rows[key].deletedAt;
+  delete rows[key].deletedReason;
+  delete rows[key].purgedAt;
+  _regSave();
+  _cosPersistChanged(hit);
+  try { _scheduleRegistrySync(); } catch(e){}
+  return { ok: true, key: key, kind: kind, vehicleId: v.id, display: v.display || '', vehicles: hit.map(function(x){ return x.id; }) };
+}
+
 window.MediaLibrary = {
   open: open,
   refresh: refresh,
@@ -2555,6 +2687,10 @@ window.MediaLibrary = {
   flushRegistrySync: flushRegistrySync,
   applyBackupSnapshot: applyBackupSnapshot,
   onVehicleMediaRemoved: onVehicleMediaRemoved,   // V10.31.2 需求3: 编辑页移除媒体 → 云端删除
+  /* V10.33.0 需求3: COS 页增删改查与台账强关联 */
+  onCosObjectDeleted: onCosObjectDeleted,
+  onCosObjectRenamed: onCosObjectRenamed,
+  onCosObjectReassigned: onCosObjectReassigned,
   mediaCloudAt: mediaCloudAt,                     // V10.31.2 需求1: 媒体台账最近上云时间
   trashAll: function(){ return _trashStore().slice(); },
   /* 纯函数: 供单测直接引用 */

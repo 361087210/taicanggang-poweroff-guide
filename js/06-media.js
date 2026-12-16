@@ -1159,8 +1159,66 @@ function toggleOutdoorMode(){
 }
 
 // ===================== MODALS =====================
-function openModal(id){document.getElementById(id).classList.add('show');}
-function closeModal(id){document.getElementById(id).classList.remove('show');}
+/* V10.33.0 需求4: 弹窗再也不允许「关不掉」。
+ * 旧实现只加/移除 .show, 是否有关闭按钮完全看模板; 漏写关闭按钮的弹窗
+ * (反馈结果、同步详情、AI 方案等) 用户只能杀进程。
+ * 现统一: ① 点遮罩空白处关闭; ② ESC 关闭; ③ 若模板内没有关闭入口,
+ * 自动在右上角补一个 × 。带 data-lock="1" 的弹窗(强制确认类)保持不可点遮罩关闭。 */
+function _ensureModalDismissible(overlay,id){
+  if(!overlay||overlay.__tcgDismissible) return;
+  /* 兜底元素缺失 querySelector/addEventListener 时直接放弃增强, 不影响原弹窗 */
+  if(typeof overlay.addEventListener!=='function'||typeof overlay.querySelector!=='function') return;
+  overlay.__tcgDismissible=true;
+  var locked=overlay.getAttribute('data-lock')==='1';
+  if(!overlay.querySelector('.tcg-modal-x')){
+    var x=document.createElement('button');
+    x.type='button';
+    x.className='tcg-modal-x';
+    x.setAttribute('aria-label','关闭');
+    x.innerHTML='&times;';
+    x.onclick=function(ev){ if(ev&&ev.stopPropagation) ev.stopPropagation(); closeModal(id); };
+    overlay.appendChild(x);
+  }
+  if(locked) return;
+  overlay.addEventListener('click',function(ev){
+    if(ev&&ev.target===overlay){ closeModal(id); }
+  });
+  if(!overlay.__tcgEscBound){
+    overlay.__tcgEscBound=true;
+    if(typeof document!=='undefined'){
+      document.addEventListener('keydown',function(ev){
+        if(ev&&(ev.key==='Escape'||ev.keyCode===27)&&overlay.classList.contains('show')){
+          if(overlay.getAttribute('data-lock')==='1') return;
+          closeModal(id);
+        }
+      });
+    }
+  }
+}
+function openModal(id){
+  var el=document.getElementById(id);
+  if(!el) return;
+  _ensureModalDismissible(el,id);
+  el.classList.add('show');
+  /* V10.33.0 需求4: 老 WebView / 测试桩可能没有 setAttribute, 不能因此抛错挡住打开 */
+  try{ if(el.setAttribute) el.setAttribute('aria-hidden','false'); }catch(e){}
+}
+function closeModal(id){
+  var el=document.getElementById(id);
+  if(!el) return;
+  el.classList.remove('show');
+  try{ if(el.setAttribute) el.setAttribute('aria-hidden','true'); }catch(e){}
+}
+/* 关闭当前所有弹窗(兜底出口, 供「关闭全部弹窗」按钮/异常恢复使用) */
+function closeAllModals(){
+  try{
+    Array.prototype.forEach.call(document.querySelectorAll('.modal-overlay.show'),function(el){
+      el.classList.remove('show');
+      try{ if(el.setAttribute) el.setAttribute('aria-hidden','true'); }catch(e){}
+    });
+  }catch(e){}
+  try{ if(window.TCGProgress&&TCGProgress.isOpen&&TCGProgress.isOpen()) TCGProgress.minimize(); }catch(e){}
+}
 
 function openSideMenu(){
   if(state.currentUser){

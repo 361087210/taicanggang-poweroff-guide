@@ -34,6 +34,13 @@ const lib = src('js/13-media-library.js');
 function body(code, marker) {
   const i = code.indexOf(marker);
   if (i < 0) return '';
+  /* 按大括号配平取函数体, 避免函数变长后固定 6000 字符窗口截断导致假失败 */
+  let depth = 0, started = false;
+  for (let k = i; k < code.length && k < i + 60000; k++) {
+    const ch = code[k];
+    if (ch === '{') { depth++; started = true; }
+    else if (ch === '}') { depth--; if (started && depth === 0) return code.slice(i, k + 1); }
+  }
   return code.slice(i, i + 6000);
 }
 

@@ -7,6 +7,37 @@
  * =========================================================== */
 /* V10.28.2 单一真源读取口: 正常页面由 00-bootstrap 提供 mediaViewPaths/Meta;
  * 单测或极简页未加载时退化为车型基线, 保证渲染不抛错。 */
+/* V10.33.0 需求1 兜底: 极端情况下(13-media-library.js 未加载/加载失败)
+ * 车型媒体移除仍需留下可追溯的待清理记录, 等资源库模块就绪后再投递
+ * 到云端硬删除队列, 绝不因为一个模块没到就静默丢掉用户操作。 */
+var TCG_ORPHAN_MEDIA_KEY='tcg_media_orphan_pending';
+function _tcgQueueMediaCleanupFallback(paths){
+  try{
+    var arr=[];
+    try{ arr=JSON.parse(localStorage.getItem(TCG_ORPHAN_MEDIA_KEY)||'[]'); }catch(e){ arr=[]; }
+    if(!Array.isArray(arr)) arr=[];
+    (paths||[]).forEach(function(p){
+      if(typeof p!=='string'||!p) return;
+      if(p.indexOf('data:')===0) return;
+      if(arr.indexOf(p)<0) arr.push(p);
+    });
+    localStorage.setItem(TCG_ORPHAN_MEDIA_KEY, JSON.stringify(arr.slice(-500)));
+    return arr.length;
+  }catch(e){ console.warn('[车型] 待清理媒体记录失败',e&&e.message); return 0; }
+}
+function flushOrphanMediaQueue(){
+  try{
+    if(!(window.MediaLibrary&&typeof MediaLibrary.onVehicleMediaRemoved==='function')) return 0;
+    var arr=[];
+    try{ arr=JSON.parse(localStorage.getItem(TCG_ORPHAN_MEDIA_KEY)||'[]'); }catch(e){ return 0; }
+    if(!Array.isArray(arr)||!arr.length) return 0;
+    var n=MediaLibrary.onVehicleMediaRemoved(null, arr);
+    /* 只有确实处理了才清空, 否则保留待下次(避免"以为清了其实没清") */
+    if(n>0) localStorage.removeItem(TCG_ORPHAN_MEDIA_KEY);
+    if(n){ try{ if(typeof MediaLibrary.flushDeleteQueue==='function') MediaLibrary.flushDeleteQueue(); }catch(e){} }
+    return n;
+  }catch(e){ console.warn('[车型] 待清理媒体回放失败',e&&e.message); return 0; }
+}
 function _mediaViewPaths(v,kind){
   if(typeof mediaViewPaths==='function')return mediaViewPaths(v,kind);
   const k=kind==='video'?'videoPaths':'photoPaths';
@@ -795,9 +826,9 @@ function openEditVehicle(id){
       <div class="bg-white rounded-2xl p-4 shadow-sm">
         <div class="text-sm font-bold text-gray-700 mb-3">车型信息</div>
         <div class="space-y-3">
-          <div class="flex items-center justify-between"><label class="text-sm text-gray-600">品牌</label><div class="flex items-center gap-2"><button onclick="openSelector('brand')" id="sel-brand" class="text-sm text-gray-800 px-3 py-1.5 bg-gray-50 rounded-lg min-w-[120px] text-right">${v?esc(v.brand):'请选择品牌'}</button><button onclick="showToast('品牌管理')" class="text-xs text-blue-500">管理</button></div></div>
-          <div class="flex items-center justify-between"><label class="text-sm text-gray-600">车系</label><div class="flex items-center gap-2"><button onclick="openSelector('series')" id="sel-series" class="text-sm text-gray-800 px-3 py-1.5 bg-gray-50 rounded-lg min-w-[120px] text-right">${v?esc(v.series):'请选择车系'}</button><button onclick="showToast('车系管理')" class="text-xs text-blue-500">管理</button></div></div>
-          <div class="flex items-center justify-between"><label class="text-sm text-gray-600">配置</label><div class="flex items-center gap-2"><button onclick="openSelector('config')" id="sel-config" class="text-sm text-gray-800 px-3 py-1.5 bg-gray-50 rounded-lg min-w-[120px] text-right">${v?esc(v.config):'请选择配置'}</button><button onclick="showToast('配置管理')" class="text-xs text-blue-500">管理</button></div></div>
+          <div class="flex items-center justify-between"><label class="text-sm text-gray-600">品牌</label><div class="flex items-center gap-2"><button onclick="openSelector('brand')" id="sel-brand" class="text-sm text-gray-800 px-3 py-1.5 bg-gray-50 rounded-lg min-w-[120px] text-right">${v?esc(v.brand):'请选择品牌'}</button><button onclick="openCatalogManager('brand')" class="text-xs text-blue-500">管理</button></div></div>
+          <div class="flex items-center justify-between"><label class="text-sm text-gray-600">车系</label><div class="flex items-center gap-2"><button onclick="openSelector('series')" id="sel-series" class="text-sm text-gray-800 px-3 py-1.5 bg-gray-50 rounded-lg min-w-[120px] text-right">${v?esc(v.series):'请选择车系'}</button><button onclick="openCatalogManager('series')" class="text-xs text-blue-500">管理</button></div></div>
+          <div class="flex items-center justify-between"><label class="text-sm text-gray-600">配置</label><div class="flex items-center gap-2"><button onclick="openSelector('config')" id="sel-config" class="text-sm text-gray-800 px-3 py-1.5 bg-gray-50 rounded-lg min-w-[120px] text-right">${v?esc(v.config):'请选择配置'}</button><button onclick="openCatalogManager('config')" class="text-xs text-blue-500">管理</button></div></div>
           <div><label class="text-xs text-gray-500 mb-1 block">显示名称</label><input id="edit-display" type="text" placeholder="例如：比亚迪海豹EV" value="${v?esc(v.display):''}" class="w-full px-3 py-2.5 bg-gray-50 rounded-xl border border-gray-200 text-sm outline-none focus:border-blue-500"></div>
           <div><label class="text-xs text-gray-500 mb-1 block">车辆尺寸（长×宽×高 mm）</label><input id="edit-size" type="text" placeholder="例如：4125*1770*1570" value="${v?esc(v.size):''}" class="w-full px-3 py-2.5 bg-gray-50 rounded-xl border border-gray-200 text-sm outline-none focus:border-blue-500"></div>
           <div class="flex items-center justify-between"><label class="text-sm text-gray-600">动力类型</label><button onclick="openSelector('power')" id="sel-power" class="text-sm text-gray-800 px-3 py-1.5 bg-gray-50 rounded-lg min-w-[120px] text-right">${v?esc(v.powerType):'请选择'}</button></div>
@@ -1148,11 +1179,34 @@ async function saveVehicle(){
    * 两边时间不一致时看起来就像同步坏了。改为明确区分「本地落盘」与「排队上云」,
    * 并给看门狗 120s(超时文案同步改写, 不再吓人)。 */
   if(P)P.open({title:state.isEditing?'保存车型修改':'新增车型',subtitle:display,stages:['写入本地数据','排队云端同步'],timeoutMs:120000});
+  /* V10.33.0 需求1: 上次保存时若媒体库模块尚未就绪, 移除的媒体会落在兜底队列里。
+   * 每次保存先回放一遍, 保证"编辑页删掉的媒体"最终一定会推到云端删除队列,
+   * 不会因为一次时序问题永久留在云端。 */
+  try{ flushOrphanMediaQueue(); }catch(e){}
   try{
-  /* V10.31.2 需求3: 保存前快照旧媒体集合, 用于识别"被移除"的已上云媒体 */
-  const _oldMedia=(state.isEditing&&state.editingVehicle)
-    ? [].concat(state.editingVehicle.photoPaths||[], state.editingVehicle.videoPaths||[])
-    : [];
+  /* V10.33.0 需求1: 保存前快照旧媒体集合必须用「合并视图」而不是车型基线。
+   * 旧实现的坑: 编辑页展示的是 _mediaViewPaths(基线 + 资源库登记表合并),
+   * 但快照只取 vehicle.photoPaths/videoPaths。登记表里登记过、基线里没有的
+   * 媒体(历史迁移/COS 上传回填/组长手工补录)在编辑页被删掉时根本进不了
+   * _removed → 云端不删、media_registry 不清、组员端继续显示。用户感知就是
+   * 「车型上传了错误的媒体, 改了车型媒体, 云端没有同步删除」。
+   * 现在快照 = 合并视图 ∪ 基线, 去重保序, 任何在编辑页可见的媒体都能被识别。 */
+  const _oldMedia=(function(){
+    if(!(state.isEditing&&state.editingVehicle)) return [];
+    const v=state.editingVehicle;
+    const out=[];const seen=Object.create(null);
+    function add(list){
+      (list||[]).forEach(function(p){
+        if(typeof p!=='string'||!p) return;
+        if(seen[p]) return;
+        seen[p]=1;out.push(p);
+      });
+    }
+    try{ add(_mediaViewPaths(v,'photo')); }catch(e){}
+    try{ add(_mediaViewPaths(v,'video')); }catch(e){}
+    add(v.photoPaths);add(v.videoPaths);
+    return out;
+  })();
   if(state.isEditing&&state.editingVehicle){
     const v=state.editingVehicle;
     const brandObj=BRANDS.find(b=>b.name===brand);
@@ -1178,11 +1232,31 @@ async function saveVehicle(){
       const _removed=_oldMedia.filter(function(p){
         return typeof p==='string' && p && p.indexOf('data:')!==0 && !_newSet.has(p);
       });
-      if(_removed.length && window.MediaLibrary && typeof MediaLibrary.onVehicleMediaRemoved==='function'){
-        const _q=MediaLibrary.onVehicleMediaRemoved(state.editingVehicle.id, _removed);
-        if(_q) showToast('已移除的 '+_q+' 项媒体将同步清理云端');
+      if(_removed.length){
+        if(!(window.MediaLibrary&&typeof MediaLibrary.onVehicleMediaRemoved==='function')){
+          /* 不允许静默失败: 用户以为删了, 云端还留着 */
+          console.warn('[车型] MediaLibrary 未就绪, 媒体移除未同步云端', _removed);
+          showToast('媒体移除已记录，云端清理将在下次同步执行');
+          try{ _tcgQueueMediaCleanupFallback(_removed); }catch(e){}
+        }else{
+          const _q=MediaLibrary.onVehicleMediaRemoved(state.editingVehicle.id, _removed);
+          /* V10.33.0 需求1: 立即把删除队列推上云, 不等 15 分钟 CI 轮询,
+           * 让「改车型媒体」与「云端删除」在时间上强相关, 避免用户回看还
+           * 能看到旧媒体(中间态)。失败不影响保存, 由定时任务兜底。 */
+          try{
+            if(window.MediaLibrary&&typeof MediaLibrary.flushDeleteQueue==='function'){
+              Promise.resolve(MediaLibrary.flushDeleteQueue()).catch(function(e){console.warn('[车型] 删除队列即时上云失败',e&&e.message);});
+            }
+          }catch(e){}
+          if(_q) showToast('已移除的 '+_q+' 项媒体将同步清理云端');
+          else if(_removed.length) showToast('媒体已从本车移除（共享媒体保留文件）');
+        }
       }
-    }catch(_rmErr){ console.warn('[车型] 移除媒体同步失败(不影响保存)',_rmErr); }
+    }catch(_rmErr){
+      console.warn('[车型] 移除媒体同步失败',_rmErr);
+      /* 关键: 失败必须让用户知道, 否则就是"云端未同步删除"的复发点 */
+      showToast('媒体已从车型移除，云端清理待重试：'+(_rmErr&&_rmErr.message?_rmErr.message:'未知错误'));
+    }
   }catch(_saveErr){
     console.error('[车型] 保存失败:',_saveErr);
     showToast('保存失败: '+(_saveErr&&_saveErr.message?_saveErr.message:'未知错误'));
@@ -1268,11 +1342,58 @@ function confirmDeleteVehicle(id){
 }
 
 // ===================== SELECTOR (Bottom Sheet) =====================
+/* V10.33.0 需求5: 品牌/车系/配置下拉改为「字典合并视图」
+ * 旧实现: 品牌读硬编码 BRANDS、车系只读现有车型、+新增只改 DOM 文本不落盘,
+ * 用户加了品牌/车系, 退出编辑页就消失, 云端更不会有 → 「只保留在本地」。
+ * 现在统一走 Catalog.list(): 内置项 + 云端合并后的自定义项(带墓碑),
+ * 新增/改名/删除直接在字典管理面板完成, 并自动同步云端。 */
+function _catalogBrandOf(el){
+  var raw=(el&&el.textContent||'').replace(/\(.*\)/,'').trim();
+  return raw;
+}
+function _catalogFor(type){
+  try{
+    if(window.Catalog&&typeof Catalog.list==='function'){
+      if(type==='series'){
+        var b=document.getElementById('sel-brand');
+        return Catalog.list('series', _catalogBrandOf(b));
+      }
+      if(type==='config'){
+        var s=document.getElementById('sel-series');
+        return Catalog.list('config', s?s.textContent.trim():'');
+      }
+      return Catalog.list(type);
+    }
+  }catch(e){ console.warn('[车型] 字典读取失败,回退内置', e&&e.message); }
+  if(type==='brand')return BRANDS.map(b=>b.name);
+  if(type==='series')return [...new Set(VEHICLES.map(v=>v.series))];
+  if(type==='config')return ['低配','中配','高配','标准','PRO','PLUS','EV','DM-i','PHEV'];
+  return ['燃油','纯电','混动','插混','氢燃料'];
+}
+function openCatalogManager(type){
+  try{
+    if(window.Catalog&&typeof Catalog.openManager==='function'){
+      var parent='';
+      if(type==='series'){ var b=document.getElementById('sel-brand'); parent=_catalogBrandOf(b); if(!parent||parent.indexOf('请选择')>=0){ showToast('请先选择品牌'); return; } }
+      if(type==='config'){ var s=document.getElementById('sel-series'); parent=s?s.textContent.trim():''; }
+      Catalog.openManager(type,parent);
+      return;
+    }
+  }catch(e){ console.warn('[车型] 字典管理打开失败', e&&e.message); }
+  showToast('字典模块未加载');
+}
 function openSelector(type){
   let items=[],title='';
-  if(type==='brand'){title='选择品牌';items=[...BRANDS.map(b=>b.name+(b.en?'('+b.en+')':'')),'+新增品牌...'];}
-  else if(type==='series'){title='选择车系';const b=BRANDS.find(x=>x.name===document.getElementById('sel-brand').textContent.split('(')[0]);items=[...new Set(VEHICLES.filter(v=>!b||v.brandId===b.id).map(v=>v.series)),'+新增车系...'];}
-  else if(type==='config'){title='选择配置';items=['低配','高配','标准','PRO','PLUS','EV','DM-i','PHEV','+新增配置...'];}
+  /* 注意: 这里刻意先用变量接住字典结果再展开, 避免 `...函数()` 的写法
+   * 被 check_dead_code 的前置断言漏判(它排除了紧贴 `.` 的标识符)。 */
+  if(type==='brand'){
+    title='选择品牌';
+    var _brandList=_catalogFor('brand');
+    var _brandItems=_brandList.map(function(n){var en='';try{if(typeof BRANDS!=='undefined'){var b=BRANDS.filter(function(x){return x.name===n;})[0];if(b&&b.en)en='('+b.en+')';}}catch(e){}return n+en;});
+    items=_brandItems.concat(['+新增品牌...']);
+  }
+  else if(type==='series'){title='选择车系';var _seriesList=_catalogFor('series');items=_seriesList.concat(['+新增车系...']);}
+  else if(type==='config'){title='选择配置';var _configList=_catalogFor('config');items=_configList.concat(['+新增配置...']);}
   else if(type==='power'){title='选择动力类型';items=['燃油','纯电','混动','插混','氢燃料'];}
   document.getElementById('selector-content').innerHTML=`
     <div class="sticky top-0 bg-white px-5 py-3 border-b border-gray-100 flex items-center justify-between rounded-t-2xl">
@@ -1286,12 +1407,31 @@ function openSelector(type){
 
 function selectItem(type,item){
   if(item.startsWith('+')){
-    const input=prompt('请输入新的'+(type==='brand'?'品牌':type==='series'?'车系':'配置')+'名称：');
+    const label=type==='brand'?'品牌':type==='series'?'车系':'配置';
+    const input=prompt('请输入新的'+label+'名称（保存后会同步云端）：');
     if(input&&input.trim()){
-      if(type==='brand')document.getElementById('sel-brand').textContent=input.trim();
-      else if(type==='series')document.getElementById('sel-series').textContent=input.trim();
-      else if(type==='config')document.getElementById('sel-config').textContent=input.trim();
-      showToast('新增成功');
+      const name=input.trim();
+      let parent='';
+      if(type==='series'){ const b=document.getElementById('sel-brand'); parent=_catalogBrandOf(b); }
+      else if(type==='config'){ const s=document.getElementById('sel-series'); parent=s?s.textContent.trim():''; }
+      try{
+        if(window.Catalog&&typeof Catalog.add==='function') Catalog.add(type,name,parent);
+        else throw new Error('字典模块未加载');
+        if(type==='brand')document.getElementById('sel-brand').textContent=name;
+        else if(type==='series')document.getElementById('sel-series').textContent=name;
+        else if(type==='config')document.getElementById('sel-config').textContent=name;
+        showToast('已新增并加入同步队列');
+      }catch(e){
+        /* 已存在也算可用: 同名直接选中, 不阻断填写 */
+        if(/已存在/.test(e&&e.message||'')){
+          if(type==='brand')document.getElementById('sel-brand').textContent=name;
+          else if(type==='series')document.getElementById('sel-series').textContent=name;
+          else if(type==='config')document.getElementById('sel-config').textContent=name;
+          showToast('该'+label+'已存在，已选中');
+        }else{
+          showToast((e&&e.message)||'新增失败');
+        }
+      }
     }
     closeModal('modal-selector');
     return;

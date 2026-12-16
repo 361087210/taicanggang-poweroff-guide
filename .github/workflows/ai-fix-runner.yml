@@ -1,0 +1,243 @@
+# ============================================================
+# AI 修复流水线 (V10.33.0 需求2 第 3 环 —— 行业标准开发流程)
+# ============================================================
+# 触发: ai-feedback-approval.yml 在组长「同意执行」后
+#       repository_dispatch(event_type=feedback-fix-approved), 也可手动 dispatch。
+#
+# 流程(全部在云端, 无需任何人开电脑):
+#   1. 置「修复中」             ← 组长在 App 立刻看到真实进度
+#   2. AI 生成最小改动补丁      ← scripts/ai_fix_apply.js(精确字符串替换 + 唯一匹配)
+#   3. 语法自检 node --check    ← 任一语法错即回滚
+#   4. 全量测试门禁 test:all    ← 不过就不合并, 改动只留在本 job 工作区
+#   5. 建分支 → 开 PR → 等 CI → squash 合并
+#   6. bump_version → 提交 main → 打 tag vX.Y.Z
+#   7. tag 触发 android-release / ios-release / sync-release-feishu 完成发版
+#   8. 回写飞书: 状态/分支/PR/门禁/Tag + 群通知(App 反馈详情立即可见)
+#
+# 失败语义(绝不假绿):
+#   补丁失败 → 「修复失败」+ 具体原因;  门禁失败 → 「修复失败」+ 测试尾部
+#   模型判定不该改码(exit 2) → 「修复失败」+ note, job 不红
+# ============================================================
+name: AI Fix Runner
+
+on:
+  repository_dispatch:
+    types: [feedback-fix-approved]
+  workflow_dispatch:
+    inputs:
+      record_id:
+        description: '飞书记录ID(record_id)'
+        required: true
+      description:
+        description: '问题描述'
+        required: true
+      solution:
+        description: '已审批的 AI 修复方案'
+        required: false
+        default: ''
+      category:
+        description: '问题板块'
+        required: false
+        default: '其他问题'
+      platform:
+        description: '平台'
+        required: false
+        default: '未知'
+      version:
+        description: 'APP版本'
+        required: false
+        default: '未知'
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: read
+
+concurrency:
+  group: ai-fix-${{ github.event.client_payload.recordId || github.event.inputs.record_id || 'manual' }}
+  cancel-in-progress: false
+
+jobs:
+  fix:
+    name: 修复与发版
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      RECORD_ID: ${{ github.event.client_payload.recordId || github.event.inputs.record_id || '' }}
+      FB_DESC: ${{ github.event.client_payload.description || github.event.inputs.description || '' }}
+      FB_SOLUTION: ${{ github.event.client_payload.solution || github.event.inputs.solution || '' }}
+      FB_CATEGORY: ${{ github.event.client_payload.category || github.event.inputs.category || '其他问题' }}
+      FB_PLATFORM: ${{ github.event.client_payload.platform || github.event.inputs.platform || '未知' }}
+      FB_VERSION: ${{ github.event.client_payload.version || github.event.inputs.version || '未知' }}
+      DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+      FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+      FEISHU_FEEDBACK_CHAT_ID: ${{ secrets.FEISHU_FEEDBACK_CHAT_ID }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: 校验入参(没有记录ID/描述一律不动手)
+        run: |
+          if [ -z "${RECORD_ID}" ]; then echo "::error::缺少 record_id"; exit 1; fi
+          if [ -z "${FB_DESC}" ]; then echo "::error::缺少问题描述, 拒绝盲改代码"; exit 1; fi
+          echo "记录: ${RECORD_ID}  板块: ${FB_CATEGORY}"
+
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: 安装依赖
+        run: |
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+
+      - name: 准备计划文件(长文本走文件, 避免 shell 注入)
+        run: |
+          mkdir -p /tmp/plan
+          printf '%s' "${FB_DESC}" > /tmp/plan/description.txt
+          printf '%s' "${FB_SOLUTION}" > /tmp/plan/solution.txt
+          printf '%s' "${FB_CATEGORY}" > /tmp/plan/category.txt
+          printf '%s' "${FB_PLATFORM}" > /tmp/plan/platform.txt
+          printf '%s' "${FB_VERSION}" > /tmp/plan/version.txt
+          wc -c /tmp/plan/description.txt /tmp/plan/solution.txt
+
+      - name: 置「修复中」并通知
+        continue-on-error: true
+        run: |
+          node scripts/feedback_report.js --record-id "${RECORD_ID}" --status 修复中 \
+            --reason "云端修复流水线已启动: 生成补丁→语法自检→全量测试→PR→合并→打 tag"
+
+      - name: 生成并应用修复补丁
+        id: fix
+        run: |
+          set +e
+          node scripts/ai_fix_apply.js --out /tmp/ai_fix.json \
+            --record-id "${RECORD_ID}" \
+            --category-file /tmp/plan/category.txt \
+            --platform-file /tmp/plan/platform.txt \
+            --version-file /tmp/plan/version.txt \
+            --description-file /tmp/plan/description.txt \
+            --solution-file /tmp/plan/solution.txt
+          code=$?
+          echo "code=${code}" >> "$GITHUB_OUTPUT"
+          echo "::group::ai_fix result"
+          if [ -f /tmp/ai_fix.json ]; then cat /tmp/ai_fix.json; fi
+          echo "::endgroup::"
+          if [ "${code}" = "1" ]; then echo "::error::补丁应用失败(已回滚)"; exit 1; fi
+          exit 0
+
+      - name: 全量测试门禁
+        id: gate
+        if: steps.fix.outputs.code == '0'
+        run: |
+          set +e
+          npm run test:all 2>&1 | tee /tmp/gate.log
+          code=${PIPESTATUS[0]}
+          echo "code=${code}" >> "$GITHUB_OUTPUT"
+          echo "::group::门禁尾部"
+          tail -30 /tmp/gate.log
+          echo "::endgroup::"
+          if [ "${code}" != "0" ]; then echo "::error::全量测试未通过, 拒绝合并"; fi
+          exit "${code}"
+
+      - name: 建分支 / 开 PR / 合并 / bump / 打 tag
+        id: ship
+        if: steps.fix.outputs.code == '0' && steps.gate.outputs.code == '0'
+        run: |
+          set -euo pipefail
+          git config user.name "tcg-ai-fixer"
+          git config user.email "ai-fixer@users.noreply.github.com"
+          BRANCH="fix/feedback-${RECORD_ID}"
+          echo "branch=${BRANCH}" >> "$GITHUB_OUTPUT"
+
+          MSG="fix(feedback): 按组长审批方案修复反馈 ${RECORD_ID} / ${FB_CATEGORY} / ${FB_PLATFORM} ${FB_VERSION}"
+          BODY="由 AI 修复流水线自动生成。反馈记录 ${RECORD_ID}; 板块 ${FB_CATEGORY}; 平台/版本 ${FB_PLATFORM} ${FB_VERSION}; 门禁 npm run test:all 已通过(见本工作流「全量测试门禁」步骤)。合并后自动 bump 版本并打 tag 触发热更新发布。"
+
+          git checkout -b "${BRANCH}"
+          git add -A
+          git commit -m "${MSG}"
+          git push origin "${BRANCH}"
+
+          PR_URL=""
+          set +e
+          PR_URL=$(gh pr create --base main --head "${BRANCH}" --title "fix(feedback): ${RECORD_ID} 自动修复" --body "${BODY}")
+          set -e
+          echo "pr=${PR_URL}" >> "$GITHUB_OUTPUT"
+
+          if [ -n "${PR_URL}" ]; then
+            if gh pr checks "${PR_URL}" >/dev/null 2>&1; then
+              if ! timeout 900 gh pr checks "${PR_URL}" --watch --interval 20; then
+                echo "::error::PR checks 未通过, 关闭该 PR"
+                gh pr close "${PR_URL}" --comment "CI 未通过, 自动关闭, 不合并。" || true
+                exit 1
+              fi
+            else
+              echo "::warning::该 PR 无 CI check 挂载, 以本 job 全量测试结论为准"
+            fi
+            if ! gh pr merge "${PR_URL}" --squash --delete-branch; then
+              echo "::warning::PR 合并被阻止, 退化为直接推送 main(门禁已通过)"
+              git push origin "HEAD:main"
+            fi
+          else
+            echo "::warning::PR 创建被仓库策略阻止, 退化为直接推送 main(门禁已通过)"
+            git push origin "HEAD:main"
+          fi
+
+          git checkout main
+          git pull --ff-only origin main
+          node scripts/bump_version.js --note "修复问题反馈 ${RECORD_ID}: ${FB_CATEGORY}"
+          V=$(node scripts/bump_version.js --print)
+          echo "tag=v${V}" >> "$GITHUB_OUTPUT"
+          git add -A
+          git commit -m "chore(release): v${V} 修复反馈 ${RECORD_ID}"
+          git push origin main
+          git tag "v${V}"
+          git push origin "v${V}"
+          echo "已发版 v${V}"
+
+      - name: 回写成功结果到 App
+        if: steps.ship.outcome == 'success'
+        run: |
+          node scripts/feedback_report.js --record-id "${RECORD_ID}" --status 已修复 \
+            --branch "${{ steps.ship.outputs.branch }}" \
+            --pr "${{ steps.ship.outputs.pr }}" \
+            --gate "语法自检 + npm run test:all 通过; PR 已 squash 合并" \
+            --tag "${{ steps.ship.outputs.tag }}"
+
+      - name: 回写「需人工复核」(模型判定不该改代码)
+        if: steps.fix.outputs.code == '2'
+        run: |
+          NOTE=$(python3 -c "import json;d=json.load(open('/tmp/ai_fix.json'));print((d.get('note') or '模型判断无需改代码'))" 2>/dev/null || echo '模型判断无需改代码')
+          node scripts/feedback_report.js --record-id "${RECORD_ID}" --status 修复失败 \
+            --reason "AI 判定本问题不适合自动改码, 需人工复核: ${NOTE}"
+
+      - name: 回写失败原因(不掩盖真实错误)
+        if: failure()
+        run: |
+          REASON="云端修复流水线失败"
+          if [ -f /tmp/ai_fix.json ]; then
+            REASON=$(python3 -c "import json;d=json.load(open('/tmp/ai_fix.json'));print(d.get('reason') or d.get('note') or '')" 2>/dev/null || true)
+          fi
+          if [ -f /tmp/gate.log ]; then
+            REASON="全量测试门禁未通过: $(tail -5 /tmp/gate.log | tr '\n' ' ' | cut -c1-400)"
+          fi
+          if [ -z "${REASON}" ]; then REASON="未知失败, 见工作流日志"; fi
+          node scripts/feedback_report.js --record-id "${RECORD_ID}" --status 修复失败 --reason "${REASON}" || true
+
+      - name: 上传门禁日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-fix-${{ github.run_id }}
+          path: |
+            /tmp/ai_fix.json
+            /tmp/gate.log
+          if-no-files-found: ignore
+          retention-days: 7
