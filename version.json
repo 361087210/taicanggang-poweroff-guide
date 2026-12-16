@@ -1,7 +1,7 @@
 {
   "version": "10.32.2",
   "versionCode": 103202,
-  "apkSize": "",
+  "apkSize": "18.8MB",
   "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.32.2/tcg_poweroff_v10.32.2.apk",
   "releaseNotes": [
     "【V10.32.2】同步超时误报彻底根除：手动/自动同步看门狗放宽到 600 秒，且分片上传的「文字进度」也续期，不再把正在传的第 N 片判成卡死",
