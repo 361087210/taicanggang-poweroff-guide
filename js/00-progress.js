@@ -131,17 +131,23 @@
   function _noopHandle(){
     if(_NOOP) return _NOOP;
     var f = function(){ return _NOOP; };
-    _NOOP = {open:f, set:f, inc:f, stage:f, success:f, fail:f, close:f, isOpen:function(){return false;}, run:function(t,fn){return Promise.resolve().then(function(){return fn&&fn(_NOOP);});}, _snapshot:function(){return {open:false,percent:0,lastFail:''};}};
+    _NOOP = {open:f, set:f, inc:f, stage:f, success:f, fail:f, close:f, touch:f, isOpen:function(){return false;}, run:function(t,fn){return Promise.resolve().then(function(){return fn&&fn(_NOOP);});}, _snapshot:function(){return {open:false,percent:0,lastFail:''};}};
     return _NOOP;
   }
 
   /* V10.31.2: 看门狗 —— 模态遮罩一旦残留，用户点不动任何按钮，只能杀进程，
    * 体感等同"软件崩溃"。任何任务超时（默认 240s，可用 opts.timeoutMs 覆盖）
    * 必须自动落到可关闭的失败态，绝不允许无限期占着屏幕。 */
+  /* V10.32.0 修复「同步超时误报」: 看门狗语义从「总耗时」改为「无进展时长」。
+   * 旧实现只在 open() 时开始计时, 一键上传几十个视频(真实耗时可达十几分钟)时
+   * 明明进度在走, 240s 一到照样弹「操作超时未完成」, 用户看到的就是同步坏了。
+   * 现在每次 set()/stage()/touch() 都会续期, 只有真正卡死(无任何进展)才超时。 */
   function _armWatchdog(ms){
     _clearWatchdog();
     var t = Number(ms);
     if(!isFinite(t) || t <= 0) t = 240000;
+    _state.watchdogMs = t;
+    _state.watchdogAt = _now();
     _state.watchdog = global.setTimeout(function(){
       _state.watchdog = null;
       if(!_state.open) return;
@@ -151,6 +157,17 @@
     }, t);
   }
   function _clearWatchdog(){ if(_state.watchdog){ global.clearTimeout(_state.watchdog); _state.watchdog = null; } }
+
+  /* 有进展就续期(节流, 避免高频 set 反复重建定时器)
+   * V10.32.0 修正: 节流窗口必须小于超时窗口。旧实现固定 3s 节流, 当调用方把
+   * timeoutMs 设成 1200 这类短值时, 3s 内所有 set 都不续期, 看门狗照样误报。 */
+  function _touchWatchdog(){
+    if(!_state.open || !_state.watchdogMs) return;
+    var gap = Math.min(3000, Math.max(200, Math.floor(_state.watchdogMs / 3)));
+    if(_now() - (_state.watchdogAt || 0) < gap) return;
+    _armWatchdog(_state.watchdogMs);
+  }
+  function touch(){ _touchWatchdog(); return api; }
 
   function open(opts){
     opts = opts || {};
@@ -213,6 +230,7 @@
       _state.percent = Math.max(0, Math.min(99, percent));
     }
     if(text != null) _state.pendingText = text;
+    _touchWatchdog();
     if(_state.rafPending) return api;
     _state.rafPending = true;
     var raf = global.requestAnimationFrame || function(fn){ return global.setTimeout(fn, 16); };
@@ -233,6 +251,7 @@
     for(var i = 0; i < nodes.length; i++){
       if(nodes[i].getAttribute('data-stage') === String(name)){
         nodes[i].className = 'tcg-stage tcg-stage--' + (st || 'done');
+        _touchWatchdog();
         break;
       }
     }
@@ -247,6 +266,9 @@
     _clearTimer();
     _clearWatchdog();
     if(_el){
+      /* V10.32.0: 看门狗先报超时、随后任务真跑完时, 必须撤掉失败态,
+       * 否则弹窗同时带 --fail 和 --ok, 图标/底色停在「失败」。 */
+      _el.classList.remove('tcg-progress--fail');
       _el.classList.add('tcg-progress--ok');
       var t = _q('tcg-progress-title');
       if(t) t.textContent = '已完成';
@@ -272,6 +294,7 @@
     _clearWatchdog();
     _state.lastFail = String(detail && detail.stack ? detail.stack : (detail || text || ''));
     if(_el){
+      _el.classList.remove('tcg-progress--ok');
       _el.classList.add('tcg-progress--fail');
       var t = _q('tcg-progress-title');
       if(t) t.textContent = '操作失败';
@@ -380,7 +403,7 @@
 
   var api = {
     open: open, set: set, inc: inc, stage: stage,
-    success: success, fail: fail, close: close, isOpen: isOpen, run: run,
+    success: success, fail: fail, close: close, isOpen: isOpen, run: run, touch: touch,
     /* 测试用: 暴露内部状态只读快照 */
     _snapshot: function(){ return {open:_state.open, percent:_state.percent, lastFail:_state.lastFail}; }
   };

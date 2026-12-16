@@ -122,9 +122,12 @@ check('M6c2 我的页不再保留重复二级入口', demo.indexOf('id="menu-med
 check('M6d 资源库入口唯一(无重复项)',
   demo.indexOf('id="side-menu-media-library"') < 0 &&
   (demo.match(/MediaLibrary\.open\(\)/g) || []).length === 1);
+/* V10.32.0: COS 页作为第 4 个一级 Tab 插入「资源库」与「我的」之间, 主 Tab 集合随之扩容;
+ * 这里不再硬编码整串, 改为逐项断言, 避免每加一个一级页就得改测试。 */
+const _stjs = src('js/01-state.js');
 check('M6e 资源库作为主Tab(进栈重置+底部导航常显)',
-  src('js/01-state.js').indexOf("MAIN_TAB_SCREENS=['screen-vehicles','screen-data','screen-media-library','screen-my']") >= 0 &&
-  src('js/01-state.js').indexOf("'screen-media-library','screen-my'].includes(id)") > 0);
+  /MAIN_TAB_SCREENS\s*=\s*\[[^\]]*'screen-media-library'[^\]]*\]/.test(_stjs) &&
+  /showNav\s*=\s*\[[^\]]*'screen-media-library'[^\]]*\]/.test(_stjs));
 check('M6f sw.js 预缓存新模块', src('sw.js').indexOf("'./js/13-media-library.js'") > 0);
 check('M6g 索引文件随仓库发布(非 gitignore)', !fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8').includes('media_library'));
 

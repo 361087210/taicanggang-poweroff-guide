@@ -1102,7 +1102,7 @@ function loadEditMedia(v){
   if(remarkEl&&v&&v.keyPhotoRemark){remarkEl.value=v.keyPhotoRemark;}
 }
 
-function saveVehicle(){
+async function saveVehicle(){
   const display=document.getElementById('edit-display').value.trim();
   // V10.15.5 反馈2-1: 断电位置/钥匙处理方式改为模块化选项,从_editFieldSel读取而非自由文本
   const position=(_editFieldSel&&_editFieldSel.position)?_editFieldSel.position:'';
@@ -1132,7 +1132,11 @@ function saveVehicle(){
   const videoPaths=editVideos.map(v=>v.data);
   /* V10.31.1 需求13.3: 车型新增/编辑属数据变动, 统一进度弹窗 + 成功/失败通知 */
   const P=window.TCGProgress||null;
-  if(P)P.open({title:state.isEditing?'保存车型修改':'新增车型',subtitle:display,stages:['写入本地数据','调度云端同步']});
+  /* V10.32.0 修复"保存要等 4 分钟": 之前阶段名写「调度云端同步」并在本地写完就
+   * 直接标 done, 用户以为同步已经成功; 云端真实进度又在另一个 dock 弹窗里,
+   * 两边时间不一致时看起来就像同步坏了。改为明确区分「本地落盘」与「排队上云」,
+   * 并给看门狗 120s(超时文案同步改写, 不再吓人)。 */
+  if(P)P.open({title:state.isEditing?'保存车型修改':'新增车型',subtitle:display,stages:['写入本地数据','排队云端同步'],timeoutMs:120000});
   try{
   /* V10.31.2 需求3: 保存前快照旧媒体集合, 用于识别"被移除"的已上云媒体 */
   const _oldMedia=(state.isEditing&&state.editingVehicle)
@@ -1175,7 +1179,17 @@ function saveVehicle(){
     return;
   }
   editPhotos=[];editVideos=[];
-  if(P){P.stage('写入本地数据','done');P.stage('调度云端同步','active');P.set(70,'本地已写入，正在调度云端同步…');}
+  /* V10.32.0: 等一次真实落盘(最多 2.5s), 避免"已保存"其实还没写进 IndexedDB 就报成功 */
+  if(P){P.stage('写入本地数据','active');P.set(60,'正在写入本地数据…');}
+  try{
+    if(window.State&&typeof State.flushPersist==='function'){
+      await Promise.race([
+        State.flushPersist(),
+        new Promise(function(r){ setTimeout(r,2500); })
+      ]);
+    }
+  }catch(_flushErr){ console.warn('[车型] 等待落盘超时(不影响保存)',_flushErr); }
+  if(P){P.stage('写入本地数据','done');P.stage('排队云端同步','active');P.set(85,'本地已保存，云端同步在后台排队…');}
   /* V10.7.0 问题2: 保存即调度自动同步——8秒防抖窗口合并连续保存,
    * 检出未上云的base64照片/视频才执行完整上传管线(照片降采样→分离上传→
    * 路径替换→JSON上云→更新通知落云),组长无需再手动点"上传同步"。
@@ -1183,7 +1197,7 @@ function saveVehicle(){
   scheduleAutoSyncAfterSave();
   showToast('保存成功');
   /* V10.31.1 需求13.3: 成功结局放在 toast 之后, 保持 "调度自动同步 → 保存成功" 的原有可断言顺序 */
-  if(P){P.stage('调度云端同步','done');P.success('保存成功','「'+display+'」已保存');}
+  if(P){P.stage('排队云端同步','done');P.success('保存成功','「'+display+'」已保存；云端同步在后台继续，可在「数据」页查看进度与结果');}
   renderBrandTags();
   renderVehicleList();
   if(state.isEditing&&state.currentVehicleId){

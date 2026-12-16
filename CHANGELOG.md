@@ -2,6 +2,63 @@
 
 本文件记录太仓港商品车断电操作标准化指导平台的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [10.32.0] - 2026-12-16
+
+### 六项整改：同步超时误报与保存语义、媒体落盘外置、资源库重排版、新增 COS 页、代码收敛、系统盘保护
+
+现场两张截图对上了两个真问题：一是舌型进度弹窗卡着「调度云端同步 4 分钟」还报「操作超时未完成」，
+二是资源库一屏塞满、缩略图和按钮挤成一团。本轮按根因改，不靠调大超时糊过去。
+
+#### 🐞 修复（需求一 · 同步与超时误报）:
+- **看门狗从「总耗时」改为「无进展」**：`js/00-progress.js` 的 `_armWatchdog()` 记录 `watchdogMs` / `watchdogAt`，
+  `set()` / `stage()` / `touch()` 自动续期；一次上传几十个视频真正跑十几分钟不再被 240s 判成卡死
+- **续期节流窗口跟随超时**：固定 3s 节流在 `timeoutMs` 小于 3s 时会让所有续期失效（运行时冒烟实测复现），
+  改为 `min(3s, max(200ms, 超时/3))`
+- **成功/失败态互斥**：看门狗先报超时、任务随后真正跑完时，`success()` 撤掉 `--fail`；
+  `fail()` 撤掉 `--ok`，弹窗不再同时挂两个状态类
+- **保存不再谎报云端耗时**：`saveVehicle()` 阶段由「写入本地数据 / 调度云端同步」改为
+  「写入本地数据 / 排队云端同步」，本地 `await State.flushPersist()`（2.5s 上限）落盘后才提示成功，
+  文案明确「云端同步在后台继续」，不再出现 100% 卡 4 分钟
+- **手动/自动上传共用一把锁**：`_runAutoSyncAfterSave()` 与 `doSyncUpload()` 共用
+  `window.__tcgSyncUploadBusy`，自动同步撞上手动同步时 15s 后重试，避免并发写同一份云端 JSON
+- **浏览器内 GitHub 同步被 CSP 拦死**：`demo.html` 的 `connect-src` 补 `https://api.github.com`，
+  版本检查与 `js/09-web-sync.js` 走 GitHub Contents API 的同步不再被浏览器直接拒绝
+
+#### 🚀 性能（需求一 · 大媒体不再拖死本地写入）:
+- **IndexedDB 媒体外置**：`js/00-bootstrap.js` 新增 `media_blobs` 存储，主快照 `user_data` 只写
+  `@idb/p|v/<车型id>/<序号>.<ext>` 占位，含 base64 照片/视频的完整对象不再单条结构化克隆；
+  启动 `_embossVehicles()` 回填、`_pruneMediaBlobs()` 清孤立块，数据库版本升到 2
+- **持久化串行化**：`js/01-state.js` 新增 `_persistChain` 与 `State.flushPersist()`，
+  add/update/remove 的写盘排队执行，保存流程能等到真实落盘
+- 媒体块缺失时回填为空串而非保留占位，避免 `photoSections` 下标错位；恢复后按瘦身形态判定孤立块
+
+#### 🎨 优化（需求二 · 资源库排版）:
+- 每行改大留白卡片：56px 缩略图 + 标题 + 副信息 + 标签，去掉行内「查看」按钮，整行点击进预览
+- 顶部五张统计卡合并为一条汇总条；异常提示只在有异常时出现；搜索、筛选、车型聚焦 chip 重排为独立工具区
+- 保留 `#ml-count` / `#ml-list` / `PAGE_SIZE` / 分页 / 空态等测试依赖契约
+
+#### ✨ 新增（需求三 · COS 页，与「我的」同级）:
+- 底部导航扩为五 Tab：车型 / 数据 / 资源库 / **COS** / 我的；`MAIN_TAB_SCREENS`、`navMap`、`showNav` 同步
+- `js/16-cos-browser.js`：实时列举桶内对象（前缀、大小、时间、缩略图），支持全部 / 车型图片 / 资源库分类、
+  关键字搜索、图片与视频预览、复制直链、加载更多；页面只读，不删不改登记表
+- `sts-service/cos-list.js` + `sts-service/index.js` 的 `action=list`：COS V1 签名 ListBucket、XML 解析、
+  前缀白名单（`vehicle_images/`、`media-library/`、`media-library/baseline/`）、12s 超时、零新增依赖
+- 云函数未升级时客户端自动降级为「本地索引 + 云端存在性校验」，并在页面上标明数据来源，不白屏、不假装有数据
+
+#### 🧹 优化（需求四 · 代码质量）:
+- 资源库与 COS 页共用同一套缩略图与状态映射，删掉重复的逐条 `<video>` 渲染与冗余内联样式
+- 旧测试断言改为按 `MAIN_TAB_SCREENS` 判断，不再硬编码「四个主 Tab」，避免每次加页就假失败
+
+#### 🛡️ 保护（需求六 · 系统盘）:
+- Service Worker 缓存版本升到 `tcg-poweroff-v10.32.0`，`14/15/16` 号脚本纳入预缓存（纯文本，不落媒体大文件）
+- 本轮验证只跑定向契约与无数据渲染冒烟，不执行会产生 coverage / 大报告的 `test:all`
+
+#### ✅ 验证:
+- `tests/test_v10320_cos_and_sync.js`：37 项契约全绿（含看门狗节流、状态互斥、CSP、COS 只读与白名单）
+- 真实 Chromium 冒烟 14 项：五 Tab 导航、COS 页降级说明、资源库 50 行无横向溢出、卡片点击进预览、看门狗不误报
+- 既有回归：`test_v10257_media_library` 87 / `test_v10273_media_link` 23 / `test_nav_login_guard` 14 /
+  `test_cos_contract` 78 / `test_v10312_five_requirements` 75 全部通过
+
 ## [10.31.2] - 2026-12-16
 
 ### 五项整改：双向同步与备份恢复、缩略图全覆盖、媒体增删改上云、媒体数量解限、弹窗稳定性

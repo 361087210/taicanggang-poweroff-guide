@@ -630,6 +630,46 @@
     return base.replace(/\/+$/, '') + '/' + String(key).split('/').map(encodeURIComponent).join('/');
   }
 
+  /** V10.32.0: 列举 COS 对象 —— 给「COS」一级页提供真实文件清单。
+   *  为什么不在客户端直连 ListBucket: policy.js 刻意不下发 GetBucket/ListBucket,
+   *  任何拿到临时密钥的人都无法遍历整个桶。这里改走 cos-sts 云函数 action=list,
+   *  由服务端用永久密钥签名列举, 只回传 key/size/lastModified。
+   *  @returns {Promise<{ok:boolean, items:Array, truncated:boolean, nextMarker:string}>}
+   *  失败语义: 旧版云函数不认 action → 返回的是 credentials(无 items) → 抛
+   *  TCG_COS_LIST_UNSUPPORTED, 调用方据此回退到本地索引视图。 */
+  function listObjects(opts) {
+    opts = opts || {};
+    var endpoint = (getStsConfig() || {}).url || CFG.COS_STS_ENDPOINT;
+    var linkKey = _linkKey || (window.TCG && window.TCG.getLinkKey && window.TCG.getLinkKey()) || '';
+    if (!endpoint) return Promise.reject(new Error('TCG_COS_LIST_UNSUPPORTED'));
+    if (!linkKey) return Promise.reject(new Error('TCG_COS_NO_LINKKEY'));
+    return fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Link-Key': linkKey },
+      body: JSON.stringify({
+        action: 'list',
+        prefix: opts.prefix || '',
+        marker: opts.marker || '',
+        limit: opts.limit || 100,
+      }),
+    }).then(function (r) {
+      if (r.status < 200 || r.status >= 300) {
+        throw new Error('TCG_COS_LIST_HTTP_' + r.status);
+      }
+      return r.json();
+    }).then(function (j) {
+      if (!j || !Array.isArray(j.items)) throw new Error('TCG_COS_LIST_UNSUPPORTED');
+      return {
+        ok: true,
+        items: j.items,
+        truncated: !!j.truncated,
+        nextMarker: j.nextMarker || '',
+        bucket: j.bucket || CFG.COS_BUCKET,
+        region: j.region || CFG.COS_REGION,
+      };
+    });
+  }
+
   /** 连通性测试（数据同步页「测试连接」）：清缓存后强制取一次凭证 */
   function testConnection() {
     _cachedCred = null;
@@ -649,6 +689,7 @@
     setStsOverride: setStsOverride,
     getStsConfig: getStsConfig,
     testConnection: testConnection,
+    listObjects: listObjects,
     sha256Hex: sha256Hex,
     buildKey: buildKey,
     upload: upload,

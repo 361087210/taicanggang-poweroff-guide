@@ -8,7 +8,7 @@
 
 const VERSION_HISTORY = [
   {
-    version: 'V10.31.2',
+    version: 'V10.32.0',
     date: '2026-12-15',
     highlight: '进度弹窗全量覆盖: 导出/车型保存与删除/反馈提交/回收站恢复与彻底删除全部接入统一进度与成败通知',
     features: [
@@ -951,7 +951,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.31.2'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.32.0'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 

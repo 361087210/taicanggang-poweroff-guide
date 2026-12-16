@@ -1421,31 +1421,167 @@ function _tcgDb(){
   if(_tcgDbConn)return Promise.resolve(_tcgDbConn);
   return new Promise((resolve,reject)=>{
     if(!window.indexedDB){reject(new Error('indexedDB不可用'));return;}
-    const req=indexedDB.open('tcg_poweroff',1);
+    const req=indexedDB.open('tcg_poweroff',2);
     req.onupgradeneeded=()=>{
       const db=req.result;
       if(!db.objectStoreNames.contains('vehicles'))db.createObjectStore('vehicles');
+      // V10.32.0: 内联照片/视频外置存储（主快照只留占位引用）
+      if(!db.objectStoreNames.contains('media_blobs'))db.createObjectStore('media_blobs');
     };
     req.onsuccess=()=>{_tcgDbConn=req.result;resolve(_tcgDbConn);};
     req.onerror=()=>reject(req.error||new Error('IndexedDB打开失败'));
   });
 }
 
+/* ===========================================================
+ * V10.32.0 本地持久化瘦身（用户反馈: 保存车型要等 4 分钟, 进度条假死）
+ * -----------------------------------------------------------
+ * 旧状: 每次增删改都把 VEHICLES 含 base64 照片/视频的整体快照塞进一条记录,
+ *   IndexedDB 结构化克隆要复制上百 MB 字符串, 主线程被长时间占死,
+ *   进度弹窗的 240s 看门狗先触发"操作超时未完成", 随后 success 又盖回来,
+ *   用户看到的就是"保存完成 + 耗时 4 分钟 + 同步异常"。
+ * 现方案: 大体积 data: 串按 (车型id, 字段, 序号) 单独存 objectStore('media_blobs'),
+ *   主快照只留 '@idb/…' 占位引用, 克隆量从上百 MB 降到几十 KB;
+ *   读取时再回填成原始 data: 串, 上层所有代码零改动。
+ * 不变量: 内存里的 VEHICLES 始终是完整数据, 只有落盘记录是瘦身形态。
+ * =========================================================== */
+const IDB_MEDIA_STORE='media_blobs';
+const IDB_MEDIA_PREFIX='@idb/';
+let _idbMediaPruned=false;
+
+/** 是否为内联 data: 大对象（需要外置存储的那种） */
+function _isInlineMedia(s){ return typeof s==='string' && s.slice(0,5)==='data:'; }
+
+/** 从 data: URL 取扩展名, 仅用于可读的存储键 */
+function _mediaExt(s){
+  const m=/^data:[^/]+\/([a-z0-9.+-]+)[;,]/i.exec(s);
+  return (m?m[1]:'bin').replace(/[^a-z0-9]/gi,'')||'bin';
+}
+
+/** 生成瘦身副本 + 待写入的媒体键值对（不修改原对象/原数组） */
+function _slimVehiclesForPersist(){
+  const puts=[];
+  const slim=VEHICLES.map(function(v){
+    const fields=[['photoPaths','p'],['videoPaths','v']];
+    let cloned=null;
+    fields.forEach(function(pair){
+      const field=pair[0], tag=pair[1];
+      const arr=v[field];
+      if(!Array.isArray(arr)) return;
+      let touched=false;
+      const next=arr.map(function(item,idx){
+        if(!_isInlineMedia(item)) return item;
+        touched=true;
+        const key=tag+'/'+(v.id||'x')+'/'+idx+'.'+_mediaExt(item);
+        puts.push([key,item]);
+        return IDB_MEDIA_PREFIX+key;
+      });
+      if(touched){
+        if(!cloned) cloned=Object.assign({},v);
+        cloned[field]=next;
+      }
+    });
+    return cloned||v;
+  });
+  return {slim:slim, puts:puts};
+}
+
+/** 把瘦身记录里的占位引用原地回填成 data: 串, 返回回填条数 */
+async function _embossVehicles(list){
+  const slots=[];
+  list.forEach(function(v){
+    ['photoPaths','videoPaths'].forEach(function(field){
+      const arr=v&&v[field];
+      if(!Array.isArray(arr)) return;
+      arr.forEach(function(item,idx){
+        if(typeof item==='string' && item.indexOf(IDB_MEDIA_PREFIX)===0){
+          slots.push({arr:arr, idx:idx, key:item.slice(IDB_MEDIA_PREFIX.length)});
+        }
+      });
+    });
+  });
+  if(!slots.length) return 0;
+  try{
+    const db=await _tcgDb();
+    const tx=db.transaction(IDB_MEDIA_STORE,'readonly');
+    const store=tx.objectStore(IDB_MEDIA_STORE);
+    const got=await Promise.all(slots.map(function(s){
+      return new Promise(function(resolve){
+        const rq=store.get(s.key);
+        rq.onsuccess=function(){ resolve(rq.result==null?null:rq.result); };
+        rq.onerror=function(){ resolve(null); };
+      });
+    }));
+    let n=0;
+    slots.forEach(function(s,i){
+      if(typeof got[i]==='string'){ s.arr[s.idx]=got[i]; n++; }
+      else { s.arr[s.idx]=''; } // 缺失块置空: 保持数组下标(photoSections/photoLabels 按位对齐), 显示为无图
+    });
+    const miss=slots.length-n;
+    if(miss) console.warn('[持久化] 有 '+miss+' 项内联媒体未能回填(可能已被系统清理)');
+    return n;
+  }catch(e){
+    console.warn('[持久化] 内联媒体回填失败:',e.message||e);
+    return 0;
+  }
+}
+
+/** 清理不再被快照引用的媒体块（每次启动最多一次, 空转成本极低） */
+function _pruneMediaBlobs(db,slimVehicles){
+  if(_idbMediaPruned) return;
+  _idbMediaPruned=true;
+  const alive=new Set();
+  slimVehicles.forEach(function(v){
+    ['photoPaths','videoPaths'].forEach(function(field){
+      const arr=v&&v[field];
+      if(!Array.isArray(arr)) return;
+      arr.forEach(function(item){
+        if(typeof item==='string' && item.indexOf(IDB_MEDIA_PREFIX)===0) alive.add(item.slice(IDB_MEDIA_PREFIX.length));
+      });
+    });
+  });
+  try{
+    const tx=db.transaction(IDB_MEDIA_STORE,'readwrite');
+    const store=tx.objectStore(IDB_MEDIA_STORE);
+    let removed=0;
+    const rq=store.openCursor();
+    rq.onsuccess=function(){
+      const cur=rq.result;
+      if(!cur) return;
+      if(!alive.has(cur.key)){ cur.delete(); removed++; }
+      cur.continue();
+    };
+    tx.oncomplete=function(){ if(removed) console.log('[持久化] 清理孤立媒体块 '+removed+' 个'); };
+  }catch(e){ /* 清理失败不影响主流程 */ }
+}
+
 /**
- * 持久化当前VEHICLES全量快照(增删改/同步合并后调用)
+ * 持久化当前VEHICLES快照（大对象外置 + 主记录瘦身）
  * fire-and-forget语义: 调用方可不await,失败仅告警不阻塞
  * @returns {Promise<boolean>} 是否写入成功
  */
 async function persistVehicles(){
   try{
     const db=await _tcgDb();
+    const packed=_slimVehiclesForPersist();
+    if(packed.puts.length){
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction(IDB_MEDIA_STORE,'readwrite');
+        const store=tx.objectStore(IDB_MEDIA_STORE);
+        packed.puts.forEach(function(pair){ store.put(pair[1],pair[0]); });
+        tx.oncomplete=resolve;
+        tx.onerror=()=>reject(tx.error||new Error('媒体块写入失败'));
+        tx.onabort=()=>reject(tx.error||new Error('媒体块写入中止'));
+      });
+    }
     await new Promise((resolve,reject)=>{
       const tx=db.transaction('vehicles','readwrite');
-      tx.objectStore('vehicles').put({timestamp:new Date().toISOString(),appVersion:'v'+APP_VERSION,vehicles:VEHICLES},'user_data');
-      tx.oncomplete=()=>resolve();
+      tx.objectStore('vehicles').put({timestamp:new Date().toISOString(),appVersion:'v'+APP_VERSION,vehicles:packed.slim},'user_data');
+      tx.oncomplete=resolve;
       tx.onerror=()=>reject(tx.error||new Error('事务写入失败'));
       tx.onabort=()=>reject(tx.error||new Error('事务中止'));
     });
+    _pruneMediaBlobs(db,packed.slim);
     return true;
   }catch(e){
     console.warn('[持久化] 车辆数据写入失败:',e.message||e);
@@ -1468,8 +1604,12 @@ async function loadPersistedVehicles(){
       rq.onerror=()=>reject(rq.error||new Error('读取失败'));
     });
     if(data&&Array.isArray(data.vehicles)&&data.vehicles.length){
+      await _embossVehicles(data.vehicles);
       // A3状态守卫: 快照恢复走State.replaceVehicles(原地整体替换,保持const引用不变)
       State.replaceVehicles(data.vehicles);
+      // 注意: 此时 data.vehicles 已被回填成完整 data: 串, 直接拿去 prune 会把
+      // 所有媒体块判成孤立而全删。必须用瘦身形态(占位引用)算存活集合。
+      _pruneMediaBlobs(db,_slimVehiclesForPersist().slim);
       console.log('[持久化] 已恢复本地车辆数据:',VEHICLES.length,'条 (快照时间:'+(data.timestamp||'?')+')');
       return true;
     }
@@ -1662,7 +1802,7 @@ function invalidateDataFolderCache(){
 }
 
 // ===================== APP VERSION & UPDATE =====================
-const APP_VERSION='10.31.2';
+const APP_VERSION='10.32.0';
 // V10.16.4 安全加固: 空闲超时(30分钟无操作自动登出)
 const IDLE_TIMEOUT=30*60*1000;
 let _lastActivity=Date.now();

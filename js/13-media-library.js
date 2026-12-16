@@ -1792,31 +1792,35 @@ function thumbHtml(a){
     'onerror="this.replaceWith(Object.assign(document.createElement(\'div\'),{className:\'w-14 h-14 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-xs shrink-0\',textContent:\'加载失败\'}))">';
 }
 
+
+/* V10.32.0 资源库行重构：旧版一行塞「文件名+车型路径+状态+云端+大小+已指纹+低清+查看」7 类信息，
+ * 小屏上挤成一片、每行三行文字加 5 个徽标，横向还被"查看"按钮吃掉宽度。
+ * 新结构：一行一个媒体 —— 大缩略图 + 标题 + 一行弱化元信息（车型 · 大小 · 云端）；
+ * 只有异常状态（缺失/共享/未归类/断链…）才出徽标，正常行不再挂"正常"标签。
+ * 整行可点预览，去掉独立"查看"按钮。 */
 function rowHtml(a){
   const st = STATUS_META[a.status] || STATUS_META.ok;
-  /* 标题: 断链行给 a.title(车型/目录名); 其余用**文件名**(车型名在下行显示, 避免连写两遍) */
   const title = a.title || String(a.path || '').split('/').pop();
-  return '<div class="flex items-center gap-3 p-2 bg-white rounded-xl active:bg-gray-50' +
-    (a.path === _focusPath ? ' ring-2 ring-blue-400' : '') + '" ' +
-    'data-ml-key="' + esc(a.path) + '">' +
+  const abnormal = !!a.status && a.status !== 'ok' && a.status !== 'new';
+  const meta = [];
+  if(a.vehicleText) meta.push(esc(a.vehicleText));
+  if(a.sizeText) meta.push(esc(a.sizeText));
+  if(a.cloudState === 'present') meta.push('云端✓');
+  else if(a.cloudState === 'absent') meta.push('云端✗');
+  const tags = [];
+  if(abnormal) tags.push('<span class="ml-tag ' + st.cls + '">' + esc(st.label) + '</span>');
+  if(a.status === 'new') tags.push('<span class="ml-tag ' + st.cls + '">待入库</span>');
+  if(a.lowRes) tags.push('<span class="ml-tag bg-fuchsia-50 text-fuchsia-700">低清' + (a.resText ? ' ' + esc(a.resText) : '') + '</span>');
+  return '<div class="ml-row' + (a.path === _focusPath ? ' is-focus' : '') + '" ' +
+    'data-ml-key="' + esc(a.path) + '" ' +
+    'onclick="MediaLibrary.preview(\'' + esc(a.path) + '\')">' +
       thumbHtml(a) +
-      '<div class="min-w-0 flex-1">' +
-        '<div class="text-sm text-gray-800 truncate">' + esc(title) + '</div>' +
-        '<div class="text-xs text-gray-400 truncate mt-0.5">' + esc(a.vehicleText || a.path) + '</div>' +
-        '<div class="flex items-center gap-1.5 mt-1">' +
-          '<span class="px-1.5 py-0.5 rounded text-[10px] ' + st.cls + '">' + esc(st.label) + '</span>' +
-          (a.cloudState
-            ? '<span class="px-1.5 py-0.5 rounded text-[10px] ' +
-              (a.cloudState === 'present' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-500') + '">' +
-              (a.cloudState === 'present' ? '云端✓' : '云端✗') + '</span>'
-            : '') +
-          (a.sizeText ? '<span class="text-[10px] text-gray-400">' + esc(a.sizeText) + '</span>' : '') +
-          (a.sha256 ? '<span class="text-[10px] text-gray-400">已指纹</span>' : '') +
-          (a.lowRes ? '<span class="px-1.5 py-0.5 rounded text-[10px] bg-fuchsia-50 text-fuchsia-700">低清' + (a.resText ? ' ' + a.resText : '') + '</span>' : '') +
-        '</div>' +
+      '<div class="ml-row-main">' +
+        '<div class="ml-row-title">' + esc(title) + '</div>' +
+        (meta.length ? '<div class="ml-row-sub">' + meta.join(' · ') + '</div>' : '') +
+        (tags.length ? '<div class="ml-row-tags">' + tags.join('') + '</div>' : '') +
       '</div>' +
-      '<button onclick="event.stopPropagation();MediaLibrary.preview(\'' + esc(a.path) + '\')" ' +
-        'class="px-2 py-1 text-xs text-blue-600 shrink-0">查看</button>' +
+      '<svg class="ml-row-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>' +
     '</div>';
 }
 
@@ -2027,6 +2031,7 @@ function filteredAssets(){
 }
 
 /* 计数 + 列表 + 分页; 搜索时只重画这一段, 避免整页重建导致输入框失焦 */
+
 function listBlockHtml(){
   /* 「断链」是纯派生的诊断行(无主目录/改名失配/无素材), 不参与媒体分页索引 */
   const shown = filteredAssets();
@@ -2035,21 +2040,22 @@ function listBlockHtml(){
   if(_page > pages - 1) _page = pages - 1;
   const cap = shown.slice(_page * PAGE_SIZE, _page * PAGE_SIZE + PAGE_SIZE);
   const empty = !cap.length
-    ? '<div class="text-center text-sm text-gray-400 py-8">' +
+    ? '<div class="ml-empty">' +
       (_vehicleFocus
         ? '这台车还没有媒体资产（可在资源库上传，或补拍后重新生成索引）'
         : '没有匹配的资产' + (_query ? '（关键字：' + esc(_query) + '）' : '')) +
       '</div>'
     : '';
   return '' +
-    '<div id="ml-count" class="px-4 mt-2 text-[11px] text-gray-400">' +
+    '<div id="ml-count" class="ml-count">' +
       '共 ' + shown.length + ' 项' +
       (shown.length > PAGE_SIZE ? ' · 第 ' + (_page + 1) + '/' + pages + ' 页' : '') +
       ' · 索引生成 ' + esc(((_data && _data.generatedAt) || '').replace('T', ' ').slice(0, 16)) +
     '</div>' +
-    '<div class="px-4 mt-2 space-y-2" id="ml-list">' + (cap.map(rowHtml).join('') || empty) + '</div>' +
+    '<div class="ml-list" id="ml-list">' + (cap.map(rowHtml).join('') || empty) + '</div>' +
     pagerHtml(shown.length, pages);
 }
+
 
 function bodyHtml(){
   if(_error){
@@ -2064,53 +2070,54 @@ function bodyHtml(){
   const broken = brokenRows(_data);
   st.broken = broken.length;
 
-  const statCards = [
-    ['资产', st.total, 'text-gray-800'],
-    ['照片', st.photos, 'text-blue-600'],
-    ['视频', st.videos, 'text-indigo-600'],
-    ['缺失', st.missing, st.missing ? 'text-red-600' : 'text-gray-400'],
-    ['共享', st.shared, 'text-amber-600']
-  ].map(function(x){
-    return '<div class="flex-1 bg-white rounded-xl px-2 py-2 text-center">' +
-      '<div class="text-lg font-bold ' + x[2] + '">' + x[1] + '</div>' +
-      '<div class="text-[10px] text-gray-400 mt-0.5">' + x[0] + '</div></div>';
-  }).join('');
+  /* V10.32.0: 5 个小统计卡横排 → 一张主统计卡（资产/照片/视频三段）+ 仅异常时才出现的告警条。
+   * 旧版把 资产/照片/视频/缺失/共享 平铺 5 格，字号被压到 10px，缺失与共享还用两种彩色抢注意力。 */
+  const stats = '<div class="ml-stats">' +
+      '<div class="ml-stat ml-stat-main"><b>' + st.total + '</b><span>资产</span></div>' +
+      '<div class="ml-stat"><b>' + st.photos + '</b><span>照片</span></div>' +
+      '<div class="ml-stat"><b>' + st.videos + '</b><span>视频</span></div>' +
+    '</div>';
+
+  const alerts = [];
+  if(st.missing) alerts.push('<button class="ml-alert is-warn" onclick="MediaLibrary.setFilter(\'missing\')">缺失 ' + st.missing + ' 项</button>');
+  if(st.shared) alerts.push('<button class="ml-alert is-info" onclick="MediaLibrary.setFilter(\'shared\')">共享 ' + st.shared + ' 项</button>');
+  const alertsHtml = alerts.length ? '<div class="ml-alerts">' + alerts.join('') + '</div>' : '';
 
   return '' +
-    '<div class="px-4 mt-2 flex gap-2">' + statCards + '</div>' +
+    stats + alertsHtml +
     (broken.length
       ? '<div class="px-4 mt-2"><button onclick="MediaLibrary.setFilter(&quot;broken&quot;)" ' +
         'class="w-full text-left px-3 py-2 rounded-xl bg-amber-50 text-amber-800 text-xs leading-relaxed">' +
-        '⚑ 车型与资源有 ' + broken.length + ' 处对不上：' +
+        '车型与资源有 ' + broken.length + ' 处对不上：' +
         (broken.filter(function(x){ return x.status === 'nomedia'; }).length) + ' 台无素材 · ' +
         (broken.filter(function(x){ return x.status === 'unowned'; }).length) + ' 个无主目录 · ' +
         (broken.filter(function(x){ return x.status === 'renamed'; }).length) + ' 条改名失配' +
         ((_data.stats && _data.stats.lowRes) ? ' · 低清 ' + _data.stats.lowRes + ' 项' : '') +
         '<span class="underline ml-1">点此查看</span></button></div>'
       : '') +
-    '<div class="px-4 mt-3 flex gap-2">' +
+    /* 搜索与导出同一行；输入框吃掉剩余宽度，导出降级为图标按钮，不再和大输入框抢位置 */
+    '<div class="ml-searchbar">' +
       '<input id="ml-search" value="' + esc(_query) + '" placeholder="搜索车型 / 文件名" ' +
-        'oninput="MediaLibrary.setQuery(this.value)" ' +
-        'class="flex-1 px-3 py-2 rounded-xl bg-white border border-gray-200 text-sm outline-none">' +
-      '<button onclick="MediaLibrary.exportMissing()" class="px-3 py-2 rounded-xl bg-white border border-gray-200 text-xs text-gray-600">复制缺失清单</button>' +
+        'oninput="MediaLibrary.setQuery(this.value)" class="ml-search">' +
+      '<button onclick="MediaLibrary.exportMissing()" class="ml-ghost-btn" title="复制缺失清单">清单</button>' +
     '</div>' +
     (_vehicleFocus
       ? '<div class="px-4 mt-2"><button onclick="MediaLibrary.clearVehicleFocus()" ' +
-        'class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-[11px]">只看车型：' +
-        esc(_vehicleFocus.display) + ' ×</button></div>'
+        'class="ml-tag bg-blue-50 text-blue-700">只看车型：' + esc(_vehicleFocus.display) + ' ×</button></div>'
       : '') +
-    '<div class="px-4 mt-2 flex gap-2 scroll-x pb-1">' + FILTERS.map(function(f){ return chipHtml(f, st); }).join('') + '</div>' +
-    '<div class="px-4 mt-2 text-[11px] ' + (_cloudErr ? 'text-red-500' : 'text-gray-400') + '">' +
+    '<div class="ml-filters">' + FILTERS.map(function(f){ return chipHtml(f, st); }).join('') + '</div>' +
+    '<div class="ml-cloud ' + (_cloudErr ? 'is-err' : '') + '">' +
       (_cloudErr ? esc(_cloudErr)
         : (_cloud
-            ? '云端实测：照片 ' + _cloud.photos + ' · 视频 ' + _cloud.videos + ' · 无台账 ' +
+            ? '云端 ' + _cloud.photos + ' 照 · ' + _cloud.videos + ' 视频 · 无台账 ' +
               (_cloud.orphans || []).filter(function(a){ return a && !isTrashed(a.path) && !isPurged(a.path); }).length +
               ' · ' + new Date(_cloud.at).toTimeString().slice(0, 5)
-            : '台账为仓库索引快照，可能滞后；点右上「核对云端」与飞书实际文件对账')) +
+            : '台账为索引快照，点右上「核对云端」与飞书实际文件对账')) +
     '</div>' +
     '<div id="ml-body">' + listBlockHtml() + '</div>' +
     '<div class="pb-6"></div>';
 }
+
 
 function render(){
   const el = document.getElementById('screen-media-library');
@@ -2118,21 +2125,20 @@ function render(){
   el.innerHTML = '' +
     /* 头部固定; 正文放进 .scroll-y flex-1 —— .screen 是 flex 列容器(overflow:hidden),
      * 直接子项默认 flex-shrink:1, 带 overflow 的行会被压塌(实测筛选条高度 4px)。
-     * V10.31.0: 资源库提权为一级 Tab, 去掉返回箭头(底部导航直达); 窄屏把 5 个操作
-     *   按钮从一行改成「主操作 + 次级工具条」两层, 消除标题被按钮挤没的问题。 */
-    '<div class="pt-12 px-4 pb-2 flex items-center gap-2 shrink-0 bg-gray-50">' +
+     * V10.32.0: 头部只留 标题/副标题 + 主操作 + 图标按钮, 订阅类操作全部下沉到次级工具条,
+     *   避免窄屏标题被一排按钮挤没。 */
+    '<div class="ml-head">' +
       '<div class="flex-1 min-w-0"><h2 class="text-lg font-bold">资源库</h2>' +
-        '<p class="text-[11px] text-gray-400 mt-0.5 truncate">车型照片 · 视频 · 缺失与共享台账</p></div>' +
-      (_canEdit() ? '<button onclick="MediaLibrary.uploadFlow()" class="px-3 py-1.5 rounded-full bg-blue-600 text-white text-xs font-medium whitespace-nowrap">上传</button>' : '') +
-      '<button onclick="MediaLibrary.refresh(true)" aria-label="刷新台账" class="w-8 h-8 rounded-full bg-white border border-gray-200 text-gray-500 flex items-center justify-center shrink-0">' +
+        '<p class="text-[11px] text-gray-400 mt-0.5 truncate">照片 · 视频 · 缺失与共享台账</p></div>' +
+      (_canEdit() ? '<button onclick="MediaLibrary.uploadFlow()" class="ml-primary-btn">上传</button>' : '') +
+      '<button onclick="MediaLibrary.refresh(true)" aria-label="刷新台账" class="ml-icon-btn">' +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M21 12a9 9 0 11-3-6.7M21 3v6h-6"/></svg></button>' +
     '</div>' +
-    '<div class="px-4 pb-2 flex items-center gap-2 scroll-x shrink-0">' +
-      '<button onclick="MediaLibrary.checkCloud()" class="px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] ' + (_cloudBusy ? 'text-gray-400' : 'text-emerald-600') + ' whitespace-nowrap">' + (_cloudBusy ? '核对中…' : '核对云端') + '</button>' +
-      '<button onclick="MediaLibrary.toggleTrash()" class="px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] ' +
-        (_trashMode ? 'text-amber-600 font-medium' : 'text-gray-500') + ' whitespace-nowrap">回收站' +
+    '<div class="ml-toolbar">' +
+      '<button onclick="MediaLibrary.checkCloud()" class="ml-tool ' + (_cloudBusy ? 'is-busy' : 'is-ok') + '">' + (_cloudBusy ? '核对中…' : '核对云端') + '</button>' +
+      '<button onclick="MediaLibrary.toggleTrash()" class="ml-tool ' + (_trashMode ? 'is-amber' : '') + '">回收站' +
         (trashCount() ? (' ' + trashCount()) : '') + '</button>' +
-      (_trashMode ? '<button onclick="MediaLibrary.toggleTrash()" class="px-2.5 py-1 rounded-full bg-amber-50 text-[11px] text-amber-700 whitespace-nowrap">退出回收站</button>' : '') +
+      (_trashMode ? '<button onclick="MediaLibrary.toggleTrash()" class="ml-tool is-amber">退出回收站</button>' : '') +
     '</div>' +
     '<div class="flex-1 scroll-y min-h-0 pb-24">' + bodyHtml() + '</div>';
   /* 详情页跳转过来时, 把目标行滚到视口中间(高亮已在 rowHtml 里) */

@@ -37,7 +37,8 @@ function _activateScreen(id){
   const tab=id.replace('screen-','');
   document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
   // V10.31.0: 资源库提权为一级栏, 底部导航顺序 = 车型/数据/资源库/我的
-  const navMap={'vehicles':0,'data':1,'media-library':2,'my':3};
+  // V10.32.0: 新增 COS 一级页 → 车型/数据/资源库/COS/我的
+  const navMap={'vehicles':0,'data':1,'media-library':2,'cos':3,'my':4};
   const navIdx=navMap[tab];
   if(navIdx!==undefined){
     const tabs=document.querySelectorAll('.nav-tab');
@@ -47,7 +48,7 @@ function _activateScreen(id){
   if(id==='screen-vehicles')renderVehicleList();
   if(id==='screen-data')renderDataList();
   if(id==='screen-my')renderMemberList();
-  const showNav=['screen-vehicles','screen-data','screen-media-library','screen-my'].includes(id);
+  const showNav=['screen-vehicles','screen-data','screen-media-library','screen-cos','screen-my'].includes(id);
   document.getElementById('bottom-nav').style.display=showNav?'flex':'none';
   document.getElementById('fab-add').style.display=(id==='screen-vehicles'&&canEdit())?'flex':'none';
   if(id==='screen-my'){
@@ -98,7 +99,8 @@ function _activateScreen(id){
  * V5.7加固: ①连续重复页去重 ②栈深度上限20防泄漏 ③登录族页面不入栈
  */
 // V10.31.0: 资源库(screen-media-library)提权为一级 Tab, 主Tab点击不进历史栈
-const MAIN_TAB_SCREENS=['screen-vehicles','screen-data','screen-media-library','screen-my'];
+// V10.32.0: COS 页与「我的」同级, 同为一级 Tab（返回键回主 Tab 时不会退栈）
+const MAIN_TAB_SCREENS=['screen-vehicles','screen-data','screen-media-library','screen-cos','screen-my'];
 const LOGIN_FAMILY_SCREENS=['screen-login','screen-register','screen-forgot'];
 function showScreen(id){
   // R4 V10.19.3 纵深防御: 已登录用户不得进入登录族页面(注册/登录/忘记密码)。
@@ -238,11 +240,24 @@ function clearLocalDirty(ids){
   _localDirtySave();
 }
 
+/* V10.32.0: 持久化串行队列
+ * 背景: 连续保存/同步合并会并发 persistVehicles(), 多个 IndexedDB 事务互相排队甚至
+ * 互相顶撞, 用户侧表现为"保存卡住"。改为一条链串行写入, 并对外暴露最后一次
+ * 写入的 Promise(State.flushPersist), 让保存流程可以确认"已落盘"再报成功。 */
+let _persistChain=Promise.resolve(true);
+function _persistNow(){
+  _persistChain=_persistChain.then(function(){ return persistVehicles(); })
+    .catch(function(e){ console.warn('[持久化] 队列写入失败:',(e&&e.message)||e); return false; });
+  return _persistChain;
+}
+
 const State={
   /** 只读副本: 修改副本不影响内部数组(替代直接引用VEHICLES的读侧用法) */
   get vehicles(){return VEHICLES.slice();},
   /** 只读副本: 同上(USERS) */
   get users(){return USERS.slice();},
+  /** V10.32.0: 等待当前持久化队列写完(保存流程用来确认已落盘) */
+  flushPersist(){return _persistChain;},
   /**
    * 新增车辆(创建语义): id自增+必填兜底+拼音+入列+持久化
    * 与旧saveVehicle新增分支逐字段一致(含steps/keyFrame/keyContainer空兜底)
@@ -275,7 +290,7 @@ const State={
      * 加 ||{} 只会制造"已做空值防护"的假象(入参为空依然抛, 与修复前一致)。 */
     Object.keys(data).forEach(k=>{ if(!(k in v)) v[k]=data[k]; });
     VEHICLES.push(v);
-    persistVehicles(); // V10.6.0 问题4: 车辆数据(含文字图片照片)立即持久化,重启不丢,可同步飞书
+    _persistNow(); // V10.6.0 问题4: 车辆数据立即持久化; V10.32.0 改走串行队列
     if(typeof markLocalDirty==='function')markLocalDirty(v.id,'add');   // V10.31.2: 未上云前禁止被云端镜像反删
     if(window.Audit&&window.Audit.track)window.Audit.track('vehicle.create','vehicle',v.id,{brand:v.brand,series:v.series,display:v.display});
     return v;
@@ -300,7 +315,7 @@ const State={
     const v=VEHICLES.find(x=>x.id===id);
     if(!v)return null;
     Object.assign(v,patch);
-    persistVehicles(); // V10.6.0 问题4: 同上
+    _persistNow(); // V10.6.0 问题4: 同上; V10.32.0 改走串行队列
     if(typeof markLocalDirty==='function')markLocalDirty(id,'edit');   // V10.31.2: 未上云前禁止被云端旧值覆盖
     if(window.Audit&&window.Audit.track)window.Audit.track('vehicle.update','vehicle',id,{detail:Object.keys(patch||{}).join(',')});
     return v;
@@ -352,7 +367,7 @@ const State={
    */
   removeVehicle(id){
     const idx=VEHICLES.findIndex(v=>v.id===id);
-    if(idx>-1){const removed=VEHICLES[idx];VEHICLES.splice(idx,1);persistVehicles();
+    if(idx>-1){const removed=VEHICLES[idx];VEHICLES.splice(idx,1);_persistNow();
       if(typeof markLocalDirty==='function')markLocalDirty(id,'del');   // V10.31.2: 未上云前禁止被云端记录"复活"
       if(window.Audit&&window.Audit.track)window.Audit.track('vehicle.delete','vehicle',id,{brand:removed.brand,display:removed.display});return true;} // V10.6.0 问题4: 删除同步持久化
     return false;

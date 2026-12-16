@@ -194,8 +194,9 @@ sleep(20).then(function () {
   return sleep(30).then(function () {
     const h = env2.els['screen-media-library'].innerHTML;
     check('L4a 自动翻到资产所在分页', h.indexOf('第 2/3 页') >= 0, h.match(/第 \d+\/\d+ 页/));
-    check('L4b 目标行被高亮', h.indexOf('ring-2 ring-blue-400') >= 0 && h.indexOf(target) >= 0);
-    check('L4c 非目标行不高亮', (h.match(/ring-2 ring-blue-400/g) || []).length === 1);
+    /* V10.32.0: 资源库行改为卡片布局, 定位高亮由 .ml-row.is-focus 承担(旧版用 tailwind ring) */
+    check('L4b 目标行被高亮', h.indexOf('is-focus') >= 0 && h.indexOf(target) >= 0);
+    check('L4c 非目标行不高亮', (h.match(/is-focus/g) || []).length === 1);
 
     /* ---------------- L5 接线 ---------------- */
     section('L5 前端接线');

@@ -1820,7 +1820,7 @@ async function _syncUploadPipeline(onProgress){
 
 function doSyncUpload(){
   if(!canEdit()){showToast('组员无上传权限，请使用"从飞书获取数据"');return;}
-  if((typeof window!=='undefined'&&window.__tcgSyncUploadBusy)){showToast('同步正在进行，请稍候');return;}
+  if((typeof window!=='undefined'&&window.__tcgSyncUploadBusy)){showToast(_autoSyncBusy?'自动同步进行中，请等它跑完再手动上传':'同步正在进行，请稍候');return;}
   showConfirm('确认上传','上传将覆盖飞书云端现有数据，请先确认已备份。',async()=>{
     if((typeof window!=='undefined'&&window.__tcgSyncUploadBusy))return;
     try{if(typeof window!=='undefined')window.__tcgSyncUploadBusy=true;}catch(e){};
@@ -1985,6 +1985,15 @@ function scheduleAutoSyncAfterSave(){
 async function _runAutoSyncAfterSave(){
   _autoSyncTimer=null;
   if(_autoSyncBusy||!canEdit())return;
+  /* V10.32.0【同步互斥】: 旧版只防"自动同步自己重入"，手动「上传同步」与自动同步可以同时跑，
+   * 两条管线会各自遍历同一批 base64 媒体并同时上传，媒体在内存里翻倍、飞书同名文件互相覆盖，
+   * 用户看到的就是"同步半天没结果/进度乱跳/超时"。现在两条链路共用一把锁：
+   * 手动同步占用时自动同步让路并延后重试，自动同步占用时手动同步会被明确拦下。 */
+  if((typeof window!=='undefined'&&window.__tcgSyncUploadBusy)){
+    addSyncLog('手动同步进行中，自动同步稍后重试','gray');
+    _autoSyncTimer=setTimeout(_runAutoSyncAfterSave,15000);
+    return;
+  }
   const pending=detectPendingLocalMedia();
   const _fpChanged=_mediaFpChanged();
   const _ML=(typeof MediaLibrary!=='undefined')?MediaLibrary:null;
@@ -2011,6 +2020,7 @@ async function _runAutoSyncAfterSave(){
   /* V10.31.2: 无 base64 新增但媒体路径集合变了(删图/删车/换图), 或存在未上云车型意图, 都要上云 */
   if(!pending.photos&&!pending.videos&&!_fpChanged&&!_dirtyCount)return;
   _autoSyncBusy=true;
+  try{ if(typeof window!=='undefined')window.__tcgSyncUploadBusy=true; }catch(e){}
   /* V10.31.0(用户第13.3条): 自动同步也要有进度与结果反馈, 但它是"用户没主动点"
    * 的后台动作, 直接弹模态会打断正在录入的人。故改用 dock 浮层(右下角):
    *   ① 1.5 秒内完成的快速同步完全不打扰(不弹);
@@ -2054,6 +2064,7 @@ async function _runAutoSyncAfterSave(){
   }finally{
     if(_dockTimer)clearTimeout(_dockTimer);
     _autoSyncBusy=false;
+    try{ if(typeof window!=='undefined')window.__tcgSyncUploadBusy=false; }catch(e){}
   }
 }
 
