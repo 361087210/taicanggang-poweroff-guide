@@ -1,9 +1,11 @@
 {
-  "version": "10.33.0",
-  "versionCode": 103300,
+  "version": "10.33.1",
+  "versionCode": 103301,
   "apkSize": "18.8MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.33.0/tcg_poweroff_v10.33.0.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.33.1/tcg_poweroff_v10.33.1.apk",
   "releaseNotes": [
+    "【V10.33.1】发布对齐版本：内容与 10.33.0 一致的六项需求闭环，修正发版 tag 与主干不一致",
+    "【V10.33.1】六项现场需求闭环正式发布：车型媒体与云端强关联、反馈修复发版自动化、COS 页可增删改查、弹窗进度可隐藏可关闭、品牌车系字典上云",
     "【V10.33.0】车型媒体增删改查与云端同步强关联：编辑页删/换的媒体一律进墓碑+回收站+云端删除队列，模块未就绪先进兜底队列下次保存回放，云端不再残留错图错视频",
     "【V10.33.0】问题反馈闭环打通：反馈→云端AI分析→App弹窗通知→组长审批→自动修复→全量测试门禁→合并打tag发版，门禁不过不合并",
     "【V10.33.0】COS页支持上传/改名/永久删除，写操作服务端鉴权，改名删除后自动同步车型引用与媒体台账",
