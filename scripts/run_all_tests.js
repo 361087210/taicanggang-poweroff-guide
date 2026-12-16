@@ -136,6 +136,7 @@ const TEST_SUITES = [
   'test:v10311-progress',
   'test:v10312-five',
   'test:v10320-cos-sync',
+  'test:deadcode',
   'test:v10320-cos-browser',
   'test:media-source-bench',
   'test:cross'

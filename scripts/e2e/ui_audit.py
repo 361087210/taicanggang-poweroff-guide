@@ -154,10 +154,14 @@ def main():
             try { sig = await signSession(u.id, u.phone, ts, u.password); } catch (e) {}
             localStorage.setItem('tcg_session', JSON.stringify({ uid: u.id, phone: u.phone, ts, sig }));
             await new Promise((res, rej) => {
-                const req = indexedDB.open('tcg_poweroff', 1);
+                /* V10.32.2: 不写死版本号。页面已把库升到 v2(新增 media_blobs 媒体外置存储),
+                      这里再传 1 会抛 VersionError: requested version(1) < existing(2),
+                      整个审计脚本直接崩。不传版本 = 打开现有最高版本, 库不存在时才建 v1。 */
+                const req = indexedDB.open('tcg_poweroff');
                 req.onupgradeneeded = () => {
                     const db = req.result;
                     if (!db.objectStoreNames.contains('vehicles')) db.createObjectStore('vehicles');
+                    if (!db.objectStoreNames.contains('media_blobs')) db.createObjectStore('media_blobs');
                 };
                 req.onerror = () => rej(req.error);
                 req.onsuccess = () => {
@@ -206,11 +210,13 @@ def main():
             ('关于', "showScreen('screen-about')"),
             ('车型编辑', "showScreen('screen-edit')"),
             ('缓存管理', "openCacheManager()"),
+            # V10.32.2: COS 页是一级导航(与「我的」同级), 必须一起过溢出门禁
+            ('COS 页', "CosBrowser.open()"),
         ]
         for name, js in pages:
             try:
                 page.evaluate(js)
-                page.wait_for_timeout(900)
+                page.wait_for_timeout(1600)
                 audit(name)
             except Exception as e:
                 print('  [%s] 切换失败: %s' % (name, e))

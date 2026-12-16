@@ -2,6 +2,44 @@
 
 本文件记录太仓港商品车断电操作标准化指导平台的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [10.32.2] - 2026-12-16
+
+### 同步误报清零、资源库排版舒展、COS 页提档、无效代码守卫
+
+本轮针对四条现场反馈：同步仍报「操作超时未完成 / 保存后假死」、资源库排版拥挤、
+COS 页可读性、代码里堆积的无效函数。
+
+#### 🐞 修复:
+- **同步超时误报（截图1「操作超时未完成 8%」）**：手动同步与保存后自动同步的进度看门狗由默认 240 秒放宽到 600 秒；
+  更关键的是分片上传阶段只回调文本进度（`pct=null`），旧实现只在数字进度时刷新看门狗，
+  导致正在传第 N 片也被判成「无进展」而中止。现在文本进度同样续期，只有进度与文本都为空才跳过。
+- **保存后假死（截图2「已完成」但界面不动）**：`saveVehicle` 原先把「最多 2.5 秒落盘等待」放在最前面，
+  用户点保存后要干等数秒才看到页面跳转。现在改为先刷新列表、跳转页面、调度后台同步，
+  最后再等真实落盘并提示成功，操作手感即时，文案也不再谎称云端已完成。
+- **E2E 脚本 IndexedDB 版本冲突**：`restore_sync_check.py` / `touch_swipe_check.py` / `thumb_coverage_check.py` / `ui_audit.py`
+  写死 `indexedDB.open('tcg_poweroff', 1)`，而应用已升到 v2，审计直接抛 `VersionError`。改为不传版本并补建 `media_blobs`。
+
+#### 🎨 优化:
+- **资源库排版**：行内间距 10px→12px、内边距 8px/10px→10px/12px，缩略图收小后标题/副信息/标签三层视觉分块，不再挤成一坨。
+- **COS 页点击区**：目录筛选 chip 由 27px 高提到 36px（`inline-flex + min-height`），提档按钮 32px→36px，
+  UI 审计中 COS 页小点击区由 5 处降为 0 处；COS 页同时纳入一级导航溢出审计。
+- **COS 页能力提档**：每页 200 条自动翻页（上限 10 页 / 2000 对象），分类改为按文件类型，新增目录 chip 过滤，
+  首屏只渲染 120 行、按需增量渲染，桶里文件多也不卡。
+
+#### 🧹 代码清理:
+- 删除 7 个零调用函数：`uploadJsonToFeishu`、`sanitizeStr`、`isValidPhone`、`downloadUpdate`、
+  `pruneDuplicateCloudFiles`（与 `uploadJsonToFolder` 的「先快照旧档再删」链路重复）、`debounce`、旧版 `generateExcel`。
+- 新增 `scripts/check_dead_code.js` 与 `npm run test:deadcode`，扫描 `js/*.js` 函数定义与引用，
+  硬死代码直接非零退出；已纳入 `test:all`（104 个套件），当前死代码 0 个。
+- 测试/契约依赖的 4 个保留入口（`mediaDirectUrlAlias`、`navTop`、`autoApproveLegacyPendingUsers`、`assertFeedbackFields`）
+  登记进 ALLOW 白名单并注明原因，避免误删。
+
+#### ✅ 验证:
+- `npm run test:all`：通过 104 / 失败 0
+- `npm run audit:ui`：14 个页面溢出/裁切 0 处，总计问题 0 处
+- `node scripts/check_dead_code.js`：函数定义 713 个，硬死代码 0 个
+- Service Worker 缓存升至 `tcg-poweroff-v10.32.2`，旧缓存自动失效
+
 ## [10.32.1] - 2026-12-16
 
 ### 10.32.0 收尾：CI 覆盖率硬失败修复、COS 页交互加固、持久化队列兼容、版本重发

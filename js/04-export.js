@@ -65,25 +65,6 @@ async function ensureExportLibs(){
   })();
   return window.__exportLibsLoading;
 }
-
-function generateExcel(vehicles){
-  const data=vehicles.map(v=>({
-    'ID':v.id,'品牌':v.brand,'车系':v.series,'配置':v.config,'显示名称':v.display,
-    '动力类型':v.powerType,'车辆尺寸':v.size||'','断电位置':v.position,
-    '断电步骤':v.steps.map((s,i)=>(i+1)+'. '+s).join('\n'),
-    '钥匙-框架':(v.keyFrame||[]).join('\n'),
-    '钥匙-集装箱':(v.keyContainer||[]).join('\n'),
-    '备注':v.remarks||'','照片数量':v.photos||0,
-    '照片路径':(v.photoPaths||[]).join('; '),'视频数量':v.videos||0,
-    '视频路径':(v.videoPaths||[]).join('; ')
-  }));
-  const ws=XLSX.utils.json_to_sheet(data);
-  ws['!cols']=[{wch:5},{wch:10},{wch:12},{wch:10},{wch:20},{wch:8},{wch:15},{wch:20},{wch:50},{wch:30},{wch:30},{wch:15},{wch:8},{wch:40},{wch:5},{wch:40}];
-  const wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,ws,'断电指导数据');
-  return XLSX.write(wb,{bookType:'xlsx',type:'array'});
-}
-
 /**
  * ===================== V5.8 导出分享方案对齐(基准: 安装包V1.8 React版) =====================
  * 背景: 车辆详情/数据中心导出需与新版安装包行为一致,老用户换机/混用两端时文档结构与文件名不混淆。

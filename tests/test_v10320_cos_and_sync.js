@@ -171,9 +171,10 @@ check('3.9 预览/复制直链可用（图片、视频、其它类型有明确�
   /function preview\(key\)/.test(COSB) && /function copyLink\(key\)/.test(COSB) &&
   /该类型不支持预览/.test(COSB));
 
-check('3.10 分类只按桶内真实前缀划分，不臆造空目录',
+check('3.10 目录筛选只按桶内真实顶层前缀划分，不臆造空目录',
   COSB.indexOf("'web-data/'") < 0 &&
-  /id: 'vehicle_images\/'/.test(COSB) && /id: 'media-library\/'/.test(COSB));
+  /var DIRS = \['', 'vehicle_images\/', 'vehicle_thumbs\/', 'media-library\/', '_inventory\/'\]/.test(COSB) &&
+  /function dirOf\(key\)/.test(COSB));
 
 /* ============================================================
  * 需求 4：代码质量
@@ -184,8 +185,9 @@ check('4.1 语法可解析：全部改动文件 node --check 通过（构建期�
 
 check('4.2 COS 页搜索与整页共用同一套正文生成，无两份逻辑',
   /function bodyHtml\(\)/.test(COSB) &&
-  (COSB.match(/body\.innerHTML = bodyHtml\(\)/g) || []).length === 1 &&
-  (COSB.match(/bodyHtml\(\)/g) || []).length >= 2);
+  /function rowHtml\(it\)/.test(COSB) &&
+  (COSB.match(/class="cos-row"/g) || []).length === 1 &&
+  (COSB.match(/body\.innerHTML = bodyHtml\(\)/g) || []).length >= 2);
 
 check('4.3 COS 页不再保留未使用的 list 变量', !/var list = filtered\(\);\s*\n\s*var head/.test(COSB));
 
@@ -229,6 +231,44 @@ check('6.1 写盘失败降级为告警，不抛异常打断业务',
 
 check('6.2 媒体块清理有单次开关，避免每次写入都全表扫描',
   /_idbMediaPruned/.test(BOOT));
+
+/* ============================================================
+ * 需求 7：V10.32.2 资源库降拥挤 + COS 提档 + 折叠筛选
+ * ============================================================ */
+section('需求 7：资源库降拥挤与 COS 提档');
+
+check('7.1 资源库筛选按 hot 折叠，常驻项不超过 5 个',
+  /hot: true/.test(MEDIA) &&
+  /FILTERS\.filter\(function\(f\)\{ return f\.hot; \}\)/.test(MEDIA) &&
+  /toggleMoreFilters/.test(MEDIA));
+
+check('7.2 「更多筛选」展开时才渲染折叠项',
+  /_moreFilters\s*\?/.test(MEDIA) && /ml-filters-more/.test(MEDIA));
+
+check('7.3 选中折叠筛选时自动展开，避免用户看不到当前条件',
+  /if\(hit && !hit\.hot\) _moreFilters = true;/.test(MEDIA));
+
+check('7.4 头部核对云端/回收站/清单收进「更多」菜单，首屏少一行工具栏',
+  /id="ml-menu"/.test(MEDIA) && /toggleMenu/.test(MEDIA) &&
+  !/class="ml-toolbar"/.test(MEDIA));
+
+check('7.5 保留 scroll-x 筛选条 class 串，不破坏既有交互契约',
+  /ml-filters flex gap-2 scroll-x pb-1/.test(MEDIA));
+
+check('7.6 资源库缩略图缩小一档，行内留白改为舒展(12px 间距，不再挤成一团)',
+  !/w-14 h-14/.test(MEDIA) && /w-12 h-12/.test(MEDIA) &&
+  /\.ml-row\{display:flex;align-items:center;gap:12px;padding:10px 12px/.test(src('css/app.css')));
+
+check('7.7 COS 页提供「提档」入口，复用资源库上传流程',
+  /id="cos-upload"/.test(COSB) && /MediaLibrary\.uploadFlow/.test(COSB));
+
+check('7.8 COS 空态区分「本机未登记」与「桶内为空」，不再含糊',
+  /本机还没有已登记的 COS 文件/.test(COSB) && /桶内这个目录暂时没有文件/.test(COSB));
+
+check('7.9 折叠菜单/更多筛选/提档按钮有样式，不出现裸控件',
+  /\.ml-menu\{/.test(src('css/app.css')) &&
+  /\.ml-chip-more\{/.test(src('css/app.css')) &&
+  /\.cos-btn\.is-primary\{/.test(src('css/app.css')));
 
 console.log('\n==============================================================');
 console.log('V10.32.0 整改回归: 通过 ' + pass + ' / 失败 ' + fail + ' / 总计 ' + (pass + fail));

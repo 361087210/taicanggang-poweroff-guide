@@ -56,8 +56,12 @@ section('需求1 双向同步与备份拉取');
   check('1.1b 上传动作先于删除旧档（禁止先删后传）', iUpload > 0 && iDel > 0 && iUpload < iDel,
     iUpload > 0 && iDel > 0 ? ('upload@' + iUpload + ' del@' + iDel) : '未定位到调用');
   check('1.1c 全部重试失败后抛错而不是静默返回', /throw\s+lastErr/.test(body));
-  check('1.1d 同名多档收敛函数存在（历史遗留多档会被清掉）',
-    /function pruneDuplicateCloudFiles\(/.test(SYNC));
+  /* V10.32.2: 原 1.1d 要求存在一个独立的 pruneDuplicateCloudFiles 收敛函数,
+   * 但该函数从未被任何路径调用(死代码), 真正的收敛已由 1.1b 的
+   * "上传前快照旧档 token → 上传成功 → 逐个删旧档"完成, 且能连历史多档一起清。
+   * 断言改为守护这条真正生效的链路: 旧档 token 必须以数组形式先存后用。 */
+  check('1.1d 历史遗留同名多档会被收敛（旧档 token 先快照、上传后逐个删除）',
+    /oldTokens=\([\s\S]{0,120}?\.filter\(f=>f\.name===docName\)/.test(body) && /for\(const ft of oldTokens\)/.test(body));
 })();
 
 /* 1.2 下载侧：必须区分"云端合并结果"与"本地新操作"，

@@ -446,27 +446,6 @@ function toggleSwitch(el){el.classList.toggle('on');}
 
 // ===================== V5.8.2 输入验证与错误边界(方案5代码优化) =====================
 /**
- * 验证字符串输入——防止注入和脏数据
- * @param {*} val - 待验证值
- * @param {number} [maxLen=200] - 最大长度
- * @returns {string} 清理后的字符串
- */
-function sanitizeStr(val,maxLen){
-  maxLen=maxLen||200;
-  if(typeof val!=='string')return'';
-  return val.replace(/[<>"'&]/g,'').slice(0,maxLen);
-}
-
-/**
- * 验证手机号格式
- * @param {string} phone - 手机号
- * @returns {boolean} 是否合法
- */
-function isValidPhone(phone){
-  return/^1[3-9]\d{9}$/.test(phone||'');
-}
-
-/**
  * 安全执行异步函数——错误边界包装器
  * @param {Function} fn - 异步函数
  * @param {string} [context] - 错误上下文描述
@@ -481,23 +460,6 @@ async function safeAsync(fn,context){
     return null;
   }
 }
-
-/**
- * 防抖函数——性能优化(方案5步骤三)
- * @param {Function} fn - 目标函数
- * @param {number} [delay=300] - 延迟毫秒
- * @returns {Function} 防抖后的函数
- */
-function debounce(fn,delay){
-  delay=delay||300;
-  let timer=null;
-  return function(){
-    const args=arguments,ctx=this;
-    clearTimeout(timer);
-    timer=setTimeout(()=>fn.apply(ctx,args),delay);
-  };
-}
-
 // ===================== TOAST =====================
 function showToast(msg){
   const t=document.getElementById('toast');
@@ -722,13 +684,6 @@ function downloadApkDirect(){
   openExternal(url);
   addSyncLog('用户触发直链下载: '+url,'blue');
   showToast('已开始下载,请在通知栏查看进度');
-}
-
-/**
- * 兼容旧入口(V5.3.2及以前版本界面调用) - 统一并入直链通道
- */
-function downloadUpdate(){
-  downloadApkDirect();
 }
 
 function downloadFromFeishu(){

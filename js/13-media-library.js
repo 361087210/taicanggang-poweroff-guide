@@ -33,20 +33,22 @@ const STATUS_META = {
   renamed: { label: '改名失配', cls: 'bg-rose-50 text-rose-700' },
   nomedia: { label: '无素材', cls: 'bg-slate-100 text-slate-600' }
 };
+/* V10.32.2: hot=true 的几项常驻筛选条, 其余收进「更多筛选」, 避免 10 个 chip 横向挤成一排 */
 const FILTERS = [
-  { id: 'all',     label: '全部' },
-  { id: 'missing', label: '缺失' },
+  { id: 'all',     label: '全部',   hot: true },
+  { id: 'photo',   label: '照片',   hot: true },
+  { id: 'video',   label: '视频',   hot: true },
+  { id: 'missing', label: '缺失',   hot: true },
+  /* V10.26.5: 车型信息与资源对不上（删车/改名/新增无素材） */
+  { id: 'broken',  label: '断链',   hot: true },
   { id: 'shared',  label: '共享' },
   { id: 'new',     label: '新增' },
   { id: 'remote',  label: '云端视频' },
   { id: 'orphan',  label: '未归类/孤儿' },
-  { id: 'photo',   label: '照片' },
-  { id: 'video',   label: '视频' },
-  { id: 'lowres',  label: '低清' },
-  /* V10.26.5: 车型信息与资源对不上（删车/改名/新增无素材） */
-  { id: 'broken',  label: '断链' }
+  { id: 'lowres',  label: '低清' }
 ];
 
+let _moreFilters = false;  // V10.32.2: 「更多筛选」是否展开
 let _data = null;         // 最近一次加载的索引
 let _loading = false;
 let _error = '';
@@ -1763,7 +1765,7 @@ function thumbHtml(a){
   /* V10.26.5: 断链行(无主目录/改名失配/无素材)没有可显示的图, 用文字占位, 别放坏 <img> */
   if(a.status === 'unowned' || a.status === 'renamed' || a.status === 'nomedia'){
     const txt = a.status === 'unowned' ? '目录' : (a.status === 'renamed' ? '改名' : '无素材');
-    return '<div class="w-14 h-14 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-[10px] shrink-0">' + txt + '</div>';
+    return '<div class="w-12 h-12 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-[10px] shrink-0">' + txt + '</div>';
   }
   if(a.kind === 'video'){
     /* V10.31.2: 资源库视频此前只有一个灰色 ▶ 方块, 等于没有缩略图。
@@ -1772,9 +1774,9 @@ function thumbHtml(a){
       var _vs = '';
       try{ _vs = _assetUrl(a.path); }catch(e){ _vs = a.path; }
       return mediaThumbBox(_vs, {display: (a.vehicles && a.vehicles[0] && a.vehicles[0].display) || '', label: '视频',
-        title: a.title || '', boxCls: 'w-14 h-14 rounded-lg overflow-hidden bg-gray-100 shrink-0 relative', imgCls: 'w-full h-full object-cover'});
+        title: a.title || '', boxCls: 'w-12 h-12 rounded-lg overflow-hidden bg-gray-100 shrink-0 relative', imgCls: 'w-full h-full object-cover'});
     }
-    return '<div class="w-14 h-14 rounded-lg bg-gradient-to-br from-slate-700 to-slate-500 flex items-center justify-center text-white text-lg shrink-0">▶</div>';
+    return '<div class="w-12 h-12 rounded-lg bg-gradient-to-br from-slate-700 to-slate-500 flex items-center justify-center text-white text-lg shrink-0">▶</div>';
   }
   if(a.status === 'missing' || a.status === 'orphan'){
     /* V10.31.2: 台账标记"缺失/无主"的行, 只要还带 path 就先尝试渲染缩略图。
@@ -1782,14 +1784,14 @@ function thumbHtml(a){
      * "无图"等于丢缩略图; 只有真的加载失败才由 onerror 换成文字占位。 */
     if(a.path){
       return '<img loading="lazy" decoding="async" src="' + esc(_assetUrl(a.path)) + '" alt="" ' +
-        'class="w-14 h-14 rounded-lg object-cover bg-gray-100 shrink-0" ' +
-        'onerror="this.replaceWith(Object.assign(document.createElement(\'div\'),{className:\'w-14 h-14 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-xs shrink-0\',textContent:\'无图\'}))">';
+        'class="w-12 h-12 rounded-lg object-cover bg-gray-100 shrink-0" ' +
+        'onerror="this.replaceWith(Object.assign(document.createElement(\'div\'),{className:\'w-12 h-12 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-xs shrink-0\',textContent:\'无图\'}))">';
     }
-    return '<div class="w-14 h-14 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-xs shrink-0">无图</div>';
+    return '<div class="w-12 h-12 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-xs shrink-0">无图</div>';
   }
   return '<img loading="lazy" decoding="async" src="' + esc(_assetUrl(a.path)) + '" alt="" ' +
-    'class="w-14 h-14 rounded-lg object-cover bg-gray-100 shrink-0" ' +
-    'onerror="this.replaceWith(Object.assign(document.createElement(\'div\'),{className:\'w-14 h-14 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-xs shrink-0\',textContent:\'加载失败\'}))">';
+    'class="w-12 h-12 rounded-lg object-cover bg-gray-100 shrink-0" ' +
+    'onerror="this.replaceWith(Object.assign(document.createElement(\'div\'),{className:\'w-12 h-12 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-xs shrink-0\',textContent:\'加载失败\'}))">';
 }
 
 
@@ -2099,21 +2101,28 @@ function bodyHtml(){
     '<div class="ml-searchbar">' +
       '<input id="ml-search" value="' + esc(_query) + '" placeholder="搜索车型 / 文件名" ' +
         'oninput="MediaLibrary.setQuery(this.value)" class="ml-search">' +
-      '<button onclick="MediaLibrary.exportMissing()" class="ml-ghost-btn" title="复制缺失清单">清单</button>' +
     '</div>' +
     (_vehicleFocus
       ? '<div class="px-4 mt-2"><button onclick="MediaLibrary.clearVehicleFocus()" ' +
         'class="ml-tag bg-blue-50 text-blue-700">只看车型：' + esc(_vehicleFocus.display) + ' ×</button></div>'
       : '') +
-    '<div class="ml-filters flex gap-2 scroll-x pb-1">' + FILTERS.map(function(f){ return chipHtml(f, st); }).join('') + '</div>' +
-    '<div class="ml-cloud ' + (_cloudErr ? 'is-err' : '') + '">' +
-      (_cloudErr ? esc(_cloudErr)
-        : (_cloud
-            ? '云端 ' + _cloud.photos + ' 照 · ' + _cloud.videos + ' 视频 · 无台账 ' +
-              (_cloud.orphans || []).filter(function(a){ return a && !isTrashed(a.path) && !isPurged(a.path); }).length +
-              ' · ' + new Date(_cloud.at).toTimeString().slice(0, 5)
-            : '台账为索引快照，点右上「核对云端」与飞书实际文件对账')) +
+    /* V10.32.2: 常用 5 项常驻, 其余收进「更多筛选」; 云端核对说明只在有结果或报错时出现, 不再常驻占一行 */
+    '<div class="ml-filters flex gap-2 scroll-x pb-1">' +
+      FILTERS.filter(function(f){ return f.hot; }).map(function(f){ return chipHtml(f, st); }).join('') +
+      '<button onclick="MediaLibrary.toggleMoreFilters()" class="ml-chip-more' + (_moreFilters ? ' is-open' : '') + '">' +
+        (_moreFilters ? '收起' : '更多') + '</button>' +
     '</div>' +
+    (_moreFilters
+      ? '<div class="ml-filters-more">' + FILTERS.filter(function(f){ return !f.hot; }).map(function(f){ return chipHtml(f, st); }).join('') + '</div>'
+      : '') +
+    ((_cloud || _cloudErr)
+      ? '<div class="ml-cloud ' + (_cloudErr ? 'is-err' : '') + '">' +
+          (_cloudErr ? esc(_cloudErr)
+            : '云端 ' + _cloud.photos + ' 照 · ' + _cloud.videos + ' 视频 · 无台账 ' +
+              (_cloud.orphans || []).filter(function(a){ return a && !isTrashed(a.path) && !isPurged(a.path); }).length +
+              ' · ' + new Date(_cloud.at).toTimeString().slice(0, 5)) +
+        '</div>'
+      : '') +
     '<div id="ml-body">' + listBlockHtml() + '</div>' +
     '<div class="pb-6"></div>';
 }
@@ -2133,12 +2142,15 @@ function render(){
       (_canEdit() ? '<button onclick="MediaLibrary.uploadFlow()" class="ml-primary-btn">上传</button>' : '') +
       '<button onclick="MediaLibrary.refresh(true)" aria-label="刷新台账" class="ml-icon-btn">' +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M21 12a9 9 0 11-3-6.7M21 3v6h-6"/></svg></button>' +
-    '</div>' +
-    '<div class="ml-toolbar">' +
-      '<button onclick="MediaLibrary.checkCloud()" class="ml-tool ' + (_cloudBusy ? 'is-busy' : 'is-ok') + '">' + (_cloudBusy ? '核对中…' : '核对云端') + '</button>' +
-      '<button onclick="MediaLibrary.toggleTrash()" class="ml-tool ' + (_trashMode ? 'is-amber' : '') + '">回收站' +
-        (trashCount() ? (' ' + trashCount()) : '') + '</button>' +
-      (_trashMode ? '<button onclick="MediaLibrary.toggleTrash()" class="ml-tool is-amber">退出回收站</button>' : '') +
+      /* V10.32.2: 核对云端/回收站/清单收进「更多」, 头部只留上传 + 刷新, 首屏少一行工具栏 */
+      '<button onclick="MediaLibrary.toggleMenu(event)" aria-label="更多操作" class="ml-icon-btn">' +
+        '<svg viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>' +
+      '<div id="ml-menu" class="ml-menu hidden">' +
+        '<button onclick="MediaLibrary.checkCloud();MediaLibrary.closeMenu()" class="ml-menu-item ' + (_cloudBusy ? 'is-busy' : '') + '">' + (_cloudBusy ? '核对中…' : '核对云端') + '</button>' +
+        '<button onclick="MediaLibrary.toggleTrash();MediaLibrary.closeMenu()" class="ml-menu-item' + (_trashMode ? ' is-amber' : '') + '">' +
+          (_trashMode ? '退出回收站' : '回收站') + (trashCount() ? (' · ' + trashCount()) : '') + '</button>' +
+        '<button onclick="MediaLibrary.exportMissing();MediaLibrary.closeMenu()" class="ml-menu-item">复制缺失清单</button>' +
+      '</div>' +
     '</div>' +
     '<div class="flex-1 scroll-y min-h-0 pb-24">' + bodyHtml() + '</div>';
   /* 详情页跳转过来时, 把目标行滚到视口中间(高亮已在 rowHtml 里) */
@@ -2310,10 +2322,32 @@ function refresh(force){
 /* 交互 */
 
 function setFilter(id){
-  _filter = FILTERS.some(function(f){ return f.id === id; }) ? id : 'all';
+  const hit = FILTERS.filter(function(f){ return f.id === id; })[0];
+  _filter = hit ? id : 'all';
+  /* 选中的是折叠起来的筛选项时自动展开, 否则用户看不到当前筛选 */
+  if(hit && !hit.hot) _moreFilters = true;
   _page = 0;
   _focusPath = '';
   render();
+}
+
+/* V10.32.2: 「更多筛选」展开/收起 */
+function toggleMoreFilters(){
+  _moreFilters = !_moreFilters;
+  render();
+}
+
+/* V10.32.2: 头部「更多」菜单 */
+function toggleMenu(e){
+  if(e && e.stopPropagation) e.stopPropagation();
+  const m = document.getElementById('ml-menu');
+  if(!m) return;
+  m.classList.toggle('hidden');
+}
+
+function closeMenu(){
+  const m = document.getElementById('ml-menu');
+  if(m) m.classList.add('hidden');
 }
 
 function setPage(n){
@@ -2457,6 +2491,9 @@ window.MediaLibrary = {
   open: open,
   refresh: refresh,
   setFilter: setFilter,
+  toggleMoreFilters: toggleMoreFilters,
+  toggleMenu: toggleMenu,
+  closeMenu: closeMenu,
   setQuery: setQuery,
   preview: preview,
   closePreview: closePreview,

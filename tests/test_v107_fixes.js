@@ -70,7 +70,9 @@ check('A9 问题2: 同步管线单一事实源(手动/自动共用零分叉)',
 check('A10 问题2: 上传成功写轻量data_update_notice(组员感知通道)',
   /data_update_notice\.json/.test(html) && /type:'data_update_notice'/.test(html));
 check('A11 问题2: 保存车型即调度自动同步(8秒防抖)',
-  /scheduleAutoSyncAfterSave\(\);\s*\n\s*showToast\('保存成功'\);/.test(html)
+  /* V10.32.2: 落盘确认插到「调度自动同步」与「保存成功」之间, 顺序断言放宽为
+   * "调度在前, 成功提示在后", 不再要求两行紧邻 */
+  /scheduleAutoSyncAfterSave\(\);[\s\S]{0,1600}?showToast\('保存成功'\)/.test(html)
   && /const AUTO_SYNC_DEBOUNCE_MS=8000;/.test(html));
 check('A12 问题2: 组员端优先读通知文件(轻量),不可用回退全量比对',
   /更新通知读取失败,回退全量比对/.test(html)

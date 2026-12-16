@@ -1179,25 +1179,14 @@ async function saveVehicle(){
     return;
   }
   editPhotos=[];editVideos=[];
-  /* V10.32.0: 等一次真实落盘(最多 2.5s), 避免"已保存"其实还没写进 IndexedDB 就报成功 */
-  if(P){P.stage('写入本地数据','active');P.set(60,'正在写入本地数据…');}
-  try{
-    if(window.State&&typeof State.flushPersist==='function'){
-      await Promise.race([
-        State.flushPersist(),
-        new Promise(function(r){ setTimeout(r,2500); })
-      ]);
-    }
-  }catch(_flushErr){ console.warn('[车型] 等待落盘超时(不影响保存)',_flushErr); }
-  if(P){P.stage('写入本地数据','done');P.stage('排队云端同步','active');P.set(85,'本地已保存，云端同步在后台排队…');}
-  /* V10.7.0 问题2: 保存即调度自动同步——8秒防抖窗口合并连续保存,
+  /* V10.32.2 修复「保存后干等数秒才动」: 界面反馈(刷新列表/跳转)与自动同步调度先做,
+   * 落盘确认只挡在「保存成功」之前。旧实现把最多 2.5s 的落盘等待放在最前面,
+   * 用户点保存后列表不动、页面不跳, 体感就是"保存卡住/假死"。
+   * V10.7.0 问题2: 保存即调度自动同步——8秒防抖窗口合并连续保存,
    * 检出未上云的base64照片/视频才执行完整上传管线(照片降采样→分离上传→
    * 路径替换→JSON上云→更新通知落云),组长无需再手动点"上传同步"。
    * 组员端无上传权限/飞书未配置时函数内部静默跳过,不产生任何干扰。 */
   scheduleAutoSyncAfterSave();
-  showToast('保存成功');
-  /* V10.31.1 需求13.3: 成功结局放在 toast 之后, 保持 "调度自动同步 → 保存成功" 的原有可断言顺序 */
-  if(P){P.stage('排队云端同步','done');P.success('保存成功','「'+display+'」已保存；云端同步在后台继续，可在「数据」页查看进度与结果');}
   renderBrandTags();
   renderVehicleList();
   if(state.isEditing&&state.currentVehicleId){
@@ -1212,6 +1201,25 @@ async function saveVehicle(){
   }else{
     // 新增车辆后返回列表页
     showScreen('screen-vehicles');
+  }
+  /* V10.32.0/V10.32.2: 等一次真实落盘(最多 2.5s)再报成功, 避免"已保存"其实还没写进
+   * IndexedDB。判断用 typeof State 而不是 window.State —— State 是顶层 const,
+   * 不会挂到 window 上, 旧写法在真机永远为 false, 等于"落盘确认"从未生效。 */
+  if(P){P.stage('写入本地数据','active');P.set(92,'正在确认本地写入…');}
+  try{
+    if(typeof State!=='undefined'&&State&&typeof State.flushPersist==='function'){
+      await Promise.race([
+        State.flushPersist(),
+        new Promise(function(r){ setTimeout(r,2500); })
+      ]);
+    }
+    if(P){P.stage('写入本地数据','done');P.stage('排队云端同步','active');P.set(97,'本地已保存，云端同步在后台排队…');}
+    showToast('保存成功');
+    if(P)P.success('保存成功','「'+display+'」已保存；云端同步在后台继续，可在「数据」页查看进度与结果');
+  }catch(_flushErr){
+    console.warn('[车型] 等待落盘超时(不影响保存)',_flushErr);
+    showToast('已保存到本机内存，写入本地存储较慢');
+    if(P)P.fail('本地写入较慢','数据已保存在内存中，请稍后重启确认；若反复出现请截图反馈');
   }
 }
 

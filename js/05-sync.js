@@ -992,31 +992,6 @@ async function uploadJsonToFolder(token,folderToken,docName,jsonStr){
 }
 
 /**
- * 收敛同名多档(V10.31.2)
- * 用于历史上已经堆积出多份同名文件的目录(实测 同步数据/data_update_notice.json 3 份、
- * vehicle_sync_data.json 与 审批结果/approved_users.json 各 2 份):
- * 读端虽按 modified_time 取最新, 但飞书返回的 modified_time 精度到秒, 同秒两档
- * 顺序不确定; 且旧档会永久占用群空间。这里保留 keepToken(或最新一份), 删除其余。
- * @returns {Promise<number>} 实际删除数量
- */
-async function pruneDuplicateCloudFiles(token,folderToken,docName,keepToken){
-  let files=[];
-  try{ files=(await feishuListFiles(token,folderToken)||[]).filter(f=>f.name===docName); }catch(e){ return 0; }
-  if(files.length<2) return 0;
-  const newest=files.reduce((a,b)=>((parseInt(b.modified_time||0,10)||0)>(parseInt(a.modified_time||0,10)||0)?b:a));
-  const keep=keepToken||newest.token;
-  let n=0;
-  for(const f of files){
-    if(f.token===keep) continue;
-    try{
-      await httpFetch(`https://open.feishu.cn/open-apis/drive/v1/files/${f.token}?type=file`,{method:'DELETE',headers:{Authorization:'Bearer '+token}});
-      n++;
-    }catch(e){console.warn('收敛同名旧档失败:',docName,e&&e.message);}
-  }
-  return n;
-}
-
-/**
  * 从飞书指定文件夹下载JSON - 底层通用函数(V5.3)
  * @param {string} token - tenant_access_token
  * @param {string} folderToken - 目标文件夹token
@@ -1194,18 +1169,6 @@ async function syncFieldOptionsFromCloud(){
     return true;
   }
   return false;
-}
-
-/**
- * 上传JSON到飞书(项目根目录,兼容旧调用) - 增强版: 支持重试和旧文件清理
- * @param {Object} cfg - 飞书配置
- * @param {string} docName - 文件名
- * @param {string} jsonStr - JSON字符串
- * @returns {Promise<boolean>} 是否成功
- */
-async function uploadJsonToFeishu(cfg,docName,jsonStr){
-  const token=await getFeishuToken(cfg,2);
-  return uploadJsonToFolder(token,cfg.folder,docName,jsonStr);
 }
 
 /**
@@ -1829,7 +1792,10 @@ function doSyncUpload(){
      * 更看不到失败原因; 现在统一由 TCGProgress 呈现, 失败带可复制错误详情。 */
     const P=(typeof window!=='undefined'&&window.TCGProgress)?window.TCGProgress:null;
     const STAGES=['获取凭据','上传照片','上传视频','上传车型数据','清理旧档','写入通知'];
-    if(P)P.open({title:'同步数据到云端',subtitle:'准备中...',stages:STAGES});
+    /* V10.32.2: 手动同步同样放宽看门狗(默认 240s)。分片上传大视频时, 单个分片
+     * 可能只有文本回调、没有数字进度, 旧逻辑只在数字进度时续期, 会把"正在传第 N 片"
+     * 判成"超过 240 秒没有进展, 已自动停止等待"——用户截图里的超时就是这么来的。 */
+    if(P)P.open({title:'同步数据到云端',subtitle:'准备中...',stages:STAGES,timeoutMs:600000});
     let _stageDone=0;
     function _mark(pct){
       if(!P)return;
@@ -2032,12 +1998,18 @@ async function _runAutoSyncAfterSave(){
   const _dockTimer=P?setTimeout(function(){
     if(!_autoSyncBusy)return;
     _dockShown=true;
-    P.open({title:'自动同步新数据',subtitle:'检测到本地新增媒体，正在后台上传...',dock:true});
+    P.open({title:'自动同步新数据',subtitle:'检测到本地新增媒体，正在后台上传...',dock:true,timeoutMs:600000});
   },1500):null;
   try{
     addSyncLog(`检测到本地新数据(${pending.photos}照片/${pending.videos}视频)，自动同步开始`,'blue');
     const r=await _syncUploadPipeline(function(pct,text){
-      if(P&&_dockShown&&typeof pct==='number')P.set(pct,text);
+      /* V10.32.2【同步超时误报根治2】: 大视频分片上传阶段只回调 text(pct=null)。
+       * 旧实现 typeof pct==='number' 才 P.set, 分片阶段一次都不刷新进度,
+       * 看门狗在 240 秒内收不到续期 → 弹「操作超时未完成」把仍在正常上传的任务判死。
+       * 现在文本进度也透传(触及续期), 只有两者都为空才跳过。 */
+      if(!P||!_dockShown)return;
+      if(pct==null&&text==null)return;
+      P.set(typeof pct==='number'?pct:null,text);
     });
     if(!r.ok)throw new Error(r.msg||'自动同步失败');
     const doneText=`新数据已自动同步飞书(${r.vehicles}条${r.photos>0?'，照片'+r.photos+'张':''})`;

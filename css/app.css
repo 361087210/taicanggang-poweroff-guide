@@ -487,14 +487,23 @@ button,[onclick]{-webkit-tap-highlight-color:rgba(37,99,235,.08);}
 .cos-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:14px 16px 8px;}
 .cos-title{font-size:20px;font-weight:700;color:#111827;line-height:1.2;}
 .cos-sub{font-size:11px;color:#9ca3af;margin-top:2px;word-break:break-all;}
-.cos-btn{flex:none;height:32px;padding:0 14px;border-radius:999px;border:1px solid #dbeafe;background:#eff6ff;color:#2563eb;font-size:12px;font-weight:600;}
+.cos-btn{flex:none;height:36px;padding:0 14px;border-radius:999px;border:1px solid #dbeafe;background:#eff6ff;color:#2563eb;font-size:12px;font-weight:600;}
 .cos-btn:active{background:#dbeafe;}
+/* V10.32.2: COS 页提档按钮 */
+.cos-actions{display:flex;align-items:center;gap:8px;flex:none;}
+.cos-btn.is-primary{background:#2563eb;border-color:#2563eb;color:#fff;}
+.cos-btn.is-primary:active{background:#1d4ed8;}
 .cos-stats{display:flex;flex-wrap:wrap;gap:6px 12px;padding:0 16px 10px;font-size:11px;color:#6b7280;}
 .cos-stats b{color:#111827;font-size:13px;}
 .cos-tabs{display:flex;gap:8px;overflow-x:auto;padding:0 16px 10px;-webkit-overflow-scrolling:touch;}
 .cos-tabs::-webkit-scrollbar{display:none;}
 .cos-tab{flex:none;padding:6px 14px;border-radius:999px;background:#f3f4f6;color:#4b5563;font-size:12px;border:none;}
 .cos-tab.on{background:#2563eb;color:#fff;font-weight:600;}
+.cos-dirs{display:flex;gap:6px;overflow-x:auto;padding:0 16px 10px;-webkit-overflow-scrolling:touch;}
+.cos-dirs::-webkit-scrollbar{display:none;}
+/* V10.32.2: 原 4px 内边距让 chip 只有 27px 高, 拇指点不准(UI 审计连报 5 处小点击区) */
+.cos-dir-chip{flex:none;display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:8px;border:1px solid #e5e7eb;background:#fff;color:#6b7280;font-size:11px;}
+.cos-dir-chip.on{background:#eff6ff;border-color:#bfdbfe;color:#2563eb;font-weight:600;}
 .cos-tools{padding:0 16px 10px;}
 .cos-search{width:100%;height:38px;padding:0 14px;border-radius:12px;border:1px solid #e5e7eb;background:#f9fafb;font-size:13px;outline:none;}
 .cos-search:focus{border-color:#93c5fd;background:#fff;}
@@ -533,6 +542,8 @@ button,[onclick]{-webkit-tap-highlight-color:rgba(37,99,235,.08);}
 .outdoor .cos-search{background:#2a2a2a !important;color:#fff !important;border-color:#555 !important;}
 .outdoor .cos-tab{background:#2a2a2a !important;color:#bbb !important;}
 .outdoor .cos-tab.on{background:#FFD700 !important;color:#111 !important;}
+.outdoor .cos-dir-chip{background:#2a2a2a !important;border-color:#444 !important;color:#bbb !important;}
+.outdoor .cos-dir-chip.on{background:rgba(255,215,0,.16) !important;border-color:#FFD700 !important;color:#FFD700 !important;}
 
 
 /* ================= 资源库（V10.32.0 版式重做） ================= */
@@ -573,8 +584,11 @@ button,[onclick]{-webkit-tap-highlight-color:rgba(37,99,235,.08);}
 .ml-cloud.is-err{color:#ef4444;}
 
 .ml-count{padding:10px 16px 2px;font-size:11px;color:#9ca3af;}
-.ml-list{padding:2px 16px 0;display:flex;flex-direction:column;gap:10px;}
-.ml-row{display:flex;align-items:center;gap:12px;padding:10px;background:#fff;border:1px solid #f1f5f9;border-radius:16px;box-shadow:0 1px 2px rgba(15,23,42,.04);}
+.ml-list{padding:6px 14px calc(18px + var(--safe-bottom));display:flex;flex-direction:column;gap:8px;}
+/* V10.32.2: 用户反馈资源库"太丑太拥挤"。缩略图收小后行内留白不够,
+ * 三行信息(标题/副标/标签)挤在一起。这里给行加呼吸感: 12px 横向内边距 +
+ * 稍大行距, 并把标签行与副标题的间距压缩到 4px, 视觉上仍是两块信息。 */
+.ml-row{display:flex;align-items:center;gap:12px;padding:10px 12px;background:#fff;border:1px solid #f1f5f9;border-radius:14px;box-shadow:0 1px 2px rgba(15,23,42,.04);}
 .ml-row:active{background:#f8fafc;}
 .ml-row.is-focus{border-color:#60a5fa;box-shadow:0 0 0 2px rgba(96,165,250,.35);}
 .ml-row-main{flex:1;min-width:0;}
@@ -583,11 +597,26 @@ button,[onclick]{-webkit-tap-highlight-color:rgba(37,99,235,.08);}
 .ml-row-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px;}
 .ml-tag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:10px;line-height:1.5;}
 .ml-row-go{flex:none;width:16px;height:16px;color:#cbd5e1;}
+/* V10.32.2: 筛选条精简 —— 常驻 5 项 + 「更多」折叠, 头部「更多」菜单 */
+.ml-head{position:relative;}
+.ml-chip-more{flex:none;padding:4px 10px;border-radius:999px;border:1px dashed #d1d5db;background:#fff;color:#6b7280;font-size:11px;}
+.ml-chip-more.is-open{border-style:solid;border-color:#bfdbfe;background:#eff6ff;color:#2563eb;}
+.ml-filters-more{display:flex;flex-wrap:wrap;gap:6px;padding:6px 16px 2px;}
+.ml-menu{position:absolute;top:44px;right:12px;z-index:40;min-width:132px;padding:4px;background:#fff;border:1px solid #eef2f7;border-radius:12px;box-shadow:0 8px 24px rgba(15,23,42,.14);}
+.ml-menu.hidden{display:none;}
+.ml-menu-item{display:block;width:100%;text-align:left;padding:8px 10px;border-radius:8px;font-size:12px;color:#374151;background:transparent;}
+.ml-menu-item:active{background:#f1f5f9;}
+.ml-menu-item.is-amber{color:#b45309;}
+.ml-menu-item.is-busy{color:#9ca3af;}
 .ml-empty{padding:44px 8px;text-align:center;font-size:12px;color:#9ca3af;line-height:1.7;}
 
 /* 户外高对比主题跟随 */
 .outdoor .ml-head,.outdoor .ml-toolbar{background:#111 !important;}
 .outdoor .ml-stats,.outdoor .ml-row{background:#1a1a1a !important;border-color:#333 !important;}
+.outdoor .ml-menu{background:#1a1a1a !important;border-color:#333 !important;}
+.outdoor .ml-menu-item{color:#ddd !important;}
+.outdoor .ml-chip-more{background:#2a2a2a !important;border-color:#444 !important;color:#bbb !important;}
+.outdoor .ml-chip-more.is-open{background:rgba(255,215,0,.16) !important;border-color:#FFD700 !important;color:#FFD700 !important;}
 .outdoor .ml-stat b,.outdoor .ml-row-title{color:#eee !important;}
 .outdoor .ml-stat span,.outdoor .ml-row-sub,.outdoor .ml-cloud,.outdoor .ml-count{color:#999 !important;}
 .outdoor .ml-search{background:#2a2a2a !important;color:#fff !important;border-color:#555 !important;}

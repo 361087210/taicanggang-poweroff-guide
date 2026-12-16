@@ -86,10 +86,14 @@ def main():
                 remark: '本机备注', pinyin: ''
             }];
             await new Promise((res, rej) => {
-                const req = indexedDB.open('tcg_poweroff', 1);
+                /* V10.32.2: 不写死版本号。页面已把库升到 v2(新增 media_blobs 媒体外置存储),
+                      这里再传 1 会抛 VersionError: requested version(1) < existing(2),
+                      整个审计脚本直接崩。不传版本 = 打开现有最高版本, 库不存在时才建 v1。 */
+                const req = indexedDB.open('tcg_poweroff');
                 req.onupgradeneeded = () => {
                     const db = req.result;
                     if (!db.objectStoreNames.contains('vehicles')) db.createObjectStore('vehicles');
+                    if (!db.objectStoreNames.contains('media_blobs')) db.createObjectStore('media_blobs');
                 };
                 req.onerror = () => rej(req.error);
                 req.onsuccess = () => {
