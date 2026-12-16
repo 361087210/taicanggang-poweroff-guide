@@ -21,6 +21,9 @@ const tencentcloud = require('tencentcloud-sdk-nodejs-sts');
 const { buildPolicy } = require('./policy');
 /* V10.32.0: 服务端列举 COS 对象（客户端 STS 刻意不给 ListBucket，见 policy.js） */
 const { listObjects } = require('./cos-list');
+/* V10.33.0 需求3: 组长在 COS 页做增删改查 —— 删除/改名走服务端永久密钥执行,
+ * 客户端永远拿不到 DeleteObject 权限, 避免临时密钥被拿去清桶。 */
+const { deleteObjects, copyObject, headObject, assertAllowedKey } = require('./cos-ops');
 const { verifyIdentityByLinkKey } = require('./identity');
 
 const StsClient = tencentcloud.sts.v20180813.Client;
@@ -125,6 +128,57 @@ exports.main_handler = async (event) => {
       } catch (e) {
         console.error('COS list error:', e && e.message);
         return json(502, { error: 'cos_list_failed', message: String((e && e.message) || e).slice(0, 200) });
+      }
+    }
+
+    /* ---------------- V10.33.0 需求3: COS 页写操作 ----------------
+     * 三个 action, 全部要求 admin + rw:
+     *   delete  { keys:[...] }            删除对象(单次≤20)
+     *   rename  { from, to }              复制到新 key 后删旧 key
+     *   head    { key }                    探测对象是否存在(替换前确认)
+     * 路径一律过 assertAllowedKey 白名单(vehicle_images/ media-library/ inbox/),
+     * 拒绝 ../ 与绝对路径, 防止越权遍历/覆盖业务外对象。 */
+    if (body.action === 'delete' || body.action === 'rename' || body.action === 'head') {
+      if (identity.role !== 'admin') return json(403, { error: 'forbidden_admin_only' });
+      if (intent !== 'rw') return json(403, { error: 'forbidden_readonly_intent' });
+      const cosArgs = {
+        secretId: TCG_COS_SECRET_ID,
+        secretKey: TCG_COS_SECRET_KEY,
+        region: TCG_COS_REGION,
+        bucket: TCG_COS_BUCKET,
+      };
+      try {
+        if (body.action === 'head') {
+          const key = assertAllowedKey(String(body.key || ''));
+          try {
+            const r = await headObject(Object.assign({}, cosArgs, { key }));
+            logAudit(event);
+            return json(200, { ok: true, key, exists: true, status: r.status });
+          } catch (e) {
+            if (e && e.status === 404) { logAudit(event); return json(200, { ok: true, key, exists: false }); }
+            throw e;
+          }
+        }
+        if (body.action === 'rename') {
+          const from = assertAllowedKey(String(body.from || ''));
+          const to = assertAllowedKey(String(body.to || ''));
+          if (from === to) return json(400, { error: 'same_key' });
+          await copyObject(Object.assign({}, cosArgs, { from, to }));
+          try { await deleteObjects(Object.assign({}, cosArgs, { keys: [from] })); }
+          catch (e) { console.error('rename 旧对象删除失败(新对象已就位):', e && e.message); }
+          logAudit(event);
+          return json(200, { ok: true, from, to });
+        }
+        const r = await deleteObjects(Object.assign({}, cosArgs, { keys: body.keys }));
+        logAudit(event);
+        return json(200, { ok: r.ok, deleted: r.deleted, failed: r.failed });
+      } catch (e) {
+        console.error('COS ops error:', e && e.message);
+        return json(400, {
+          error: 'cos_op_failed',
+          message: String((e && e.message) || e).slice(0, 200),
+          status: e && e.status,
+        });
       }
     }
 

@@ -524,6 +524,14 @@ async function loadAndRenderFeedbackList() {
           local.status = _normStatus(f['状态'] || local.status);
           local.analysisSummary = _flat(f['AI分析摘要']) || local.analysisSummary;
           local.techDocUrl = _flat(f['技术文档链接']) || local.techDocUrl;
+          /* V10.33.0 需求2: 云端 AI 方案 / 组长审批 / 发版结果 */
+          local.aiSolution = _flat(f['AI修复方案']) || local.aiSolution || '';
+          local.aiReport = _flat(f['AI定位报告']) || local.aiReport || '';
+          local.approval = _flat(f['审批决定']) || local.approval || '';
+          local.approver = _flat(f['审批人']) || local.approver || '';
+          local.fixPr = _flat(f['修复PR链接']) || local.fixPr || '';
+          local.gateResult = _flat(f['门禁结果']) || local.gateResult || '';
+          local.releaseTag = _flat(f['发版Tag']) || local.releaseTag || '';
           // V10.15.11: 记录云端record_id,支撑组长审核状态更新
           if (item.record_id) local.recordId = item.record_id;
         } else if (isLeader) {
@@ -541,6 +549,13 @@ async function loadAndRenderFeedbackList() {
             status: _normStatus(f['状态']),
             analysisSummary: _flat(f['AI分析摘要']) || '',
             techDocUrl: _flat(f['技术文档链接']) || '',
+            aiSolution: _flat(f['AI修复方案']) || '',
+            aiReport: _flat(f['AI定位报告']) || '',
+            approval: _flat(f['审批决定']) || '',
+            approver: _flat(f['审批人']) || '',
+            fixPr: _flat(f['修复PR链接']) || '',
+            gateResult: _flat(f['门禁结果']) || '',
+            releaseTag: _flat(f['发版Tag']) || '',
             createdAt: f['创建时间'] ? new Date(f['创建时间']).toISOString() : '',
             synced: true,
             _fromCloud: true,
@@ -561,6 +576,13 @@ async function loadAndRenderFeedbackList() {
             status: _normStatus(f['状态']),
             analysisSummary: _flat(f['AI分析摘要']) || '',
             techDocUrl: _flat(f['技术文档链接']) || '',
+            aiSolution: _flat(f['AI修复方案']) || '',
+            aiReport: _flat(f['AI定位报告']) || '',
+            approval: _flat(f['审批决定']) || '',
+            approver: _flat(f['审批人']) || '',
+            fixPr: _flat(f['修复PR链接']) || '',
+            gateResult: _flat(f['门禁结果']) || '',
+            releaseTag: _flat(f['发版Tag']) || '',
             createdAt: f['创建时间'] ? new Date(f['创建时间']).toISOString() : '',
             synced: true,
             _fromCloud: true,
@@ -570,11 +592,99 @@ async function loadAndRenderFeedbackList() {
       });
       localStorage.setItem('tcg_feedback_list', JSON.stringify(_feedbackList));
       renderFeedbackList();
+      /* V10.33.0 需求2: 云端 AI 出结果 / 状态推进 → 弹窗通知到 App */
+      try { notifyFeedbackUpdates(); } catch (e) { console.warn('反馈通知失败:', e); }
     } catch (e) {
       console.warn('拉取云端反馈失败:', e);
     }
   }
 }
+
+/* ===========================================================
+ * V10.33.0 需求2: 云端 AI 分析结果 → 弹窗通知 App
+ *   云端 ai-feedback.yml 把「AI分析摘要 / AI修复方案」写回多维表格,
+ *   App 每次拉取反馈列表时对比上次已通知签名, 有新结论就弹窗,
+ *   不用用户自己去翻列表。签名含状态/摘要长度/审批/PR/Tag, 任一变化都算新消息。
+ * =========================================================== */
+const NOTICE_SEEN_KEY = 'tcg_feedback_notified_v2';
+
+function _noticeSeen(){
+  try { return JSON.parse(localStorage.getItem(NOTICE_SEEN_KEY) || '{}') || {}; }
+  catch (e) { return {}; }
+}
+function _noticeSave(m){
+  try { localStorage.setItem(NOTICE_SEEN_KEY, JSON.stringify(m)); } catch (e) {}
+}
+function _feedbackSignature(fb){
+  return [fb.status || '', (fb.analysisSummary || '').length, fb.approval || '',
+    fb.fixPr || '', fb.releaseTag || '', fb.gateResult || ''].join('|');
+}
+function _shouldNotify(fb){
+  if (!fb || !fb.id) return false;
+  var st = fb.status || '';
+  if (fb.analysisSummary || fb.aiSolution) return true;
+  return st === '分析中' || st === '修复中' || st === '已修复' || st === '修复失败';
+}
+
+/** 扫描本地+云端合并后的反馈, 有新 AI 结论就弹窗(最多同时展示 3 条, 其余进详情看) */
+function notifyFeedbackUpdates(){
+  var seen = _noticeSeen(), changed = [];
+  _feedbackList.forEach(function(fb){
+    if (!_shouldNotify(fb)) return;
+    var sig = _feedbackSignature(fb);
+    if (seen[fb.id] === sig) return;
+    seen[fb.id] = sig;
+    changed.push(fb);
+  });
+  if (!changed.length) return;
+  _noticeSave(seen);
+  _showFeedbackAiNotice(changed.slice(0, 3));
+}
+
+function _showFeedbackAiNotice(items){
+  var old = document.getElementById('fb-ai-notice');
+  if (old) old.remove();
+  /* V10.33.0 需求4: 通知弹窗必须可见可关, 先收起其它已打开的弹窗与进度弹窗 */
+  try{ if(typeof closeAllModals==='function') closeAllModals(); }catch(e){}
+  var rows = items.map(function(fb){
+    var title = fb.releaseTag ? ('已发版 ' + fb.releaseTag)
+      : (fb.status === '已修复' ? '已修复'
+      : (fb.status === '修复失败' ? '修复失败'
+      : (fb.approval ? ('审批：' + fb.approval) : 'AI 已给出方案')));
+    var body = fb.aiSolution || fb.analysisSummary || '';
+    if (body.length > 360) body = body.slice(0, 360) + '…';
+    return '<div class="fb-ai-item">' +
+      '<div class="fb-ai-item-head">' +
+        '<span class="fb-ai-cat">' + escapeHtml(fb.category || '问题反馈') + '</span>' +
+        '<span class="fb-ai-state">' + escapeHtml(title) + '</span>' +
+      '</div>' +
+      '<div class="fb-ai-body">' + escapeHtml(body || '云端已收到反馈，正在分析。') + '</div>' +
+      (fb.fixPr ? '<div class="fb-ai-link">修复PR：' + escapeHtml(fb.fixPr) + '</div>' : '') +
+      (fb.releaseTag ? '<div class="fb-ai-link">发版Tag：' + escapeHtml(fb.releaseTag) + '</div>' : '') +
+      '<div class="fb-ai-acts"><button data-fb-detail="' + escapeHtml(fb.id) + '" class="is-primary">查看详情</button></div>' +
+    '</div>';
+  }).join('');
+  var box = document.createElement('div');
+  box.id = 'fb-ai-notice';
+  box.className = 'fb-ai-notice';
+  box.innerHTML = '<div class="fb-ai-panel">' +
+      '<div class="fb-ai-head"><b>AI 已分析你的反馈</b>' +
+        '<button id="fb-ai-close" class="fb-ai-close" aria-label="关闭">×</button></div>' +
+      '<div class="fb-ai-list">' + rows + '</div>' +
+      '<div class="fb-ai-foot"><button id="fb-ai-ok">知道了</button></div>' +
+    '</div>';
+  document.body.appendChild(box);
+  function close(){ if (box.parentNode) box.remove(); }
+  window.__tcgCloseAllNotices = close;
+  box.addEventListener('click', function(e){
+    if (e.target === box) { close(); return; }
+    var b = e.target && e.target.closest ? e.target.closest('[data-fb-detail]') : null;
+    if (b) { close(); window.showFeedbackDetail(b.getAttribute('data-fb-detail')); }
+  });
+  var ok = document.getElementById('fb-ai-ok'); if (ok) ok.onclick = close;
+  var x = document.getElementById('fb-ai-close'); if (x) x.onclick = close;
+}
+window.notifyFeedbackUpdates = notifyFeedbackUpdates;
 
 function renderFeedbackList() {
   const container = document.getElementById('fb-list-container');
@@ -649,6 +759,32 @@ window.showFeedbackDetail = function(id) {
     </div>`;
   }
 
+  /* V10.33.0 需求2: 云端 AI 修复方案(不是摘要, 是可直接执行的步骤) */
+  if (fb.aiSolution) {
+    html += `<div class="bg-green-50 rounded-xl p-3 mb-4">
+      <div class="text-xs font-bold text-green-700 mb-1">🛠 AI修复方案</div>
+      <div class="text-xs text-green-700 leading-relaxed">${escapeHtml(fb.aiSolution)}</div>
+    </div>`;
+  }
+
+  /* V10.33.0 需求2: 审批结论 */
+  if (fb.approval) {
+    html += `<div class="bg-gray-50 rounded-xl p-3 mb-4">
+      <div class="text-xs font-bold text-gray-700 mb-1">组长审批</div>
+      <div class="text-xs text-gray-600">${escapeHtml(fb.approval)}${fb.approver ? '（' + escapeHtml(fb.approver) + '）' : ''}</div>
+    </div>`;
+  }
+
+  /* V10.33.0 需求2: 开发流程/发版结果回执 */
+  if (fb.fixPr || fb.gateResult || fb.releaseTag) {
+    html += `<div class="bg-blue-50 rounded-xl p-3 mb-4">
+      <div class="text-xs font-bold text-blue-700 mb-1">修复进度</div>
+      ${fb.fixPr ? `<div class="text-xs text-blue-600">PR：${escapeHtml(fb.fixPr)}</div>` : ''}
+      ${fb.gateResult ? `<div class="text-xs text-blue-600">门禁：${escapeHtml(fb.gateResult)}</div>` : ''}
+      ${fb.releaseTag ? `<div class="text-xs text-blue-600">发版：${escapeHtml(fb.releaseTag)}</div>` : ''}
+    </div>`;
+  }
+
   if (fb.techDocUrl) {
     html += `<div class="bg-blue-50 rounded-xl p-3 mb-4 cursor-pointer" onclick="window.open('${fb.techDocUrl}')">
       <div class="text-xs font-bold text-blue-700 mb-1">📄 技术文档</div>
@@ -677,12 +813,20 @@ window.showFeedbackDetail = function(id) {
       // F0-b(§3.2): 判定改用用户桶(bucket.label); 写入值改内部终态 '已修复'(显示仍由 _uiBucket 折叠)
       const canResolve = bucket.label !== '已处理';
       const canReopen = bucket.label === '已处理';
+      /* V10.33.0 需求2: AI 给出方案后, 组长决定是否按方案执行(云端据此进入开发流程) */
+      const canApprove = !fb.approval && !!(fb.analysisSummary || fb.aiSolution);
       html += `<div class="mt-4 pt-3 border-t border-gray-100">
         <div class="text-xs font-bold text-gray-600 mb-2">组长审核</div>
         <div class="flex gap-2">
           ${canResolve ? `<button onclick="setFeedbackStatus('${fb.id}','已修复')" class="flex-1 py-2.5 rounded-xl text-sm font-medium bg-green-600 text-white active:scale-[0.98] transition-transform">✓ 标记已处理</button>` : ''}
           ${canReopen ? `<button onclick="setFeedbackStatus('${fb.id}','待处理')" class="flex-1 py-2.5 rounded-xl text-sm font-medium bg-amber-500 text-white active:scale-[0.98] transition-transform">↩ 重新打开(待处理)</button>` : ''}
         </div>
+        ${canApprove ? `<div class="text-xs font-bold text-gray-600 mt-3 mb-2">AI 方案是否执行</div>
+        <div class="flex gap-2">
+          <button onclick="approveFeedbackFix('${fb.id}','同意执行')" class="flex-1 py-2.5 rounded-xl text-sm font-medium bg-blue-600 text-white active:scale-[0.98] transition-transform">✓ 同意执行</button>
+          <button onclick="approveFeedbackFix('${fb.id}','拒绝执行')" class="flex-1 py-2.5 rounded-xl text-sm font-medium bg-gray-200 text-gray-700 active:scale-[0.98] transition-transform">✕ 拒绝执行</button>
+        </div>
+        <div class="text-[11px] text-gray-400 mt-2 leading-relaxed">同意后云端自动建分支→改代码→跑全量测试→开PR→合并→打 tag 发版，全过程回写到这里。</div>` : ''}
       </div>`;
     }
   }
@@ -708,6 +852,28 @@ window.setFeedbackStatus = async function(id, status) {
   } catch (e) {
     console.warn('状态更新失败:', e);
     showToast('状态更新失败,请检查网络后重试');
+  }
+};
+
+/** V10.33.0 需求2: 组长审批 AI 方案(写回飞书, 云端流程读取) */
+window.approveFeedbackFix = async function(id, decision){
+  const me = state && state.currentUser;
+  if (!me || me.role !== 'admin') { showToast('仅组长可审批 AI 方案'); return; }
+  const fb = _feedbackList.find(f => f.id === id);
+  if (!fb || !fb.recordId) { showToast('该反馈未同步云端,无法审批'); return; }
+  if (fb.approval) { showToast('已审批过：' + fb.approval); return; }
+  if (decision !== '同意执行' && decision !== '拒绝执行') { showToast('审批值不合法'); return; }
+  if (decision === '同意执行' && !window.confirm('同意后云端会自动改代码、跑测试、开 PR 并发版。确认执行？')) return;
+  try {
+    if (!window.FeedbackBase || !window.FeedbackBase.approveFeedbackFix) throw new Error('云端写入通道不可用');
+    await window.FeedbackBase.approveFeedbackFix(fb.recordId, decision, me.name || me.phone || '组长');
+    updateFeedbackLocal(id, { approval: decision, approver: me.name || '' });
+    showToast('已提交审批：' + decision);
+    closeModal('modal-fb-detail');
+    renderFeedbackList();
+  } catch (e) {
+    console.warn('审批失败:', e);
+    showToast('审批失败,请检查网络后重试');
   }
 };
 

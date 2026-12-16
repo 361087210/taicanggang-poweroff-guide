@@ -138,6 +138,7 @@ const TEST_SUITES = [
   'test:v10320-cos-sync',
   'test:deadcode',
   'test:v10320-cos-browser',
+  'test:v1033-loop',
   'test:media-source-bench',
   'test:cross'
 ];

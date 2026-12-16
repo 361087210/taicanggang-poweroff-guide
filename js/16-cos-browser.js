@@ -11,7 +11,10 @@
  *      已知 key，并逐个 head() 校验是否真的在桶里。
  *   页面顶部会明示当前用的是哪一级，绝不把「索引里的猜测」说成「桶里的全部」。
  *
- * 只读：本页不删除、不覆盖任何对象。删除仍走资源库的软删/硬删流程。
+ * V10.33.0 需求3：本页从「只能看」升级为「能查改增删」——
+ *   组长可对单个对象做 改名 / 改归属车型 / 永久删除 / 上传(指定目录) / 提档，
+ *   每次写操作都会同时更新「车型引用 + 媒体登记表 + 云端对象」，
+ *   用于人工纠正「车型 ↔ 媒体」错配。删除走云端签名接口，客户端零删除权限。
  */
 (function () {
   'use strict';
@@ -292,6 +295,7 @@
         '</div>' +
         '<div class="cos-actions">' +
           '<button class="cos-btn is-primary" id="cos-upload">提档</button>' +
+          '<button class="cos-btn" id="cos-upload-dir">上传</button>' +
           '<button class="cos-btn" id="cos-refresh">' + (S.loading ? '读取中…' : '刷新') + '</button>' +
         '</div>' +
       '</div>' +
@@ -339,6 +343,8 @@
         alert('上传能力未加载，请先打开资源库页');
       }
     };
+    var upd = el('cos-upload-dir');
+    if (upd) upd.onclick = function () { openUpload(); };
     var r = el('cos-refresh');
     if (r) r.onclick = function () { refresh(); };
     var more = el('cos-more');
@@ -423,14 +429,24 @@
         '<div class="cos-preview-acts">' +
           '<button id="cos-copy">复制直链</button>' +
           '<button id="cos-open">浏览器打开</button>' +
+          '<button id="cos-rename">改名</button>' +
+          '<button id="cos-reassign-btn">改归属车型</button>' +
+          '<button id="cos-delete" class="is-danger">永久删除</button>' +
           '<button id="cos-close">关闭</button>' +
         '</div>' +
+        '<div id="cos-reassign" class="cos-reassign"></div>' +
       '</div>';
     box.classList.add('show');
     el('cos-close').onclick = function () { box.classList.remove('show'); box.innerHTML = ''; };
     el('cos-copy').onclick = function () { copyLink(key); };
     el('cos-open').onclick = function () { window.open(url, '_blank'); };
-    box.onclick = function (e) { if (e.target === box) { box.classList.remove('show'); box.innerHTML = ''; } };
+    var rn = el('cos-rename');
+    if (rn) rn.onclick = function () { doRename(key); };
+    var rb = el('cos-reassign-btn');
+    if (rb) rb.onclick = function () { doReassign(key); };
+    var dl = el('cos-delete');
+    if (dl) dl.onclick = function () { doDelete(key); };
+    box.onclick = function (e) { if (e.target === box) closePreviewEl(); };
   }
 
   function open() {
@@ -439,5 +455,256 @@
     if (!S.loaded && !S.loading) refresh();
   }
 
-  window.CosBrowser = { open: open, refresh: refresh, preview: preview };
+  /* ================= V10.33.0 需求3: 写操作 ================= */
+
+  /** 从 key 推导同目录新 key（只改文件名，不允许改目录，避免越权写到别的前缀） */
+  function siblingKey(key, newName) {
+    var i = String(key).lastIndexOf('/');
+    var dir = i < 0 ? '' : String(key).slice(0, i + 1);
+    return dir + newName;
+  }
+
+  function toast(msg) { if (window.showToast) showToast(msg); else alert(msg); }
+
+  /** 改名：云端先 copy+delete，成功后再把车型引用与台账搬到新 key */
+  function doRename(key) {
+    var oldName = key.split('/').pop();
+    var input = window.prompt('改名（只改文件名，目录不变）', oldName);
+    if (input === null) return;
+    var name = String(input).trim();
+    if (!name || name === oldName) return;
+    if (name.indexOf('/') >= 0) { toast('文件名不能包含 /'); return; }
+    if (!/\.(jpg|jpeg|png|webp|gif|bmp|mp4|mov|m4v|webm)$/i.test(name)) {
+      if (!window.confirm('新文件名没有可识别的扩展名，可能导致无法预览。仍要继续？')) return;
+    }
+    var to = siblingKey(key, name);
+    if (!window.TCG_COS || !TCG_COS.renameObject) { toast('COS 写通道未就绪'); return; }
+    toast('正在改名…');
+    TCG_COS.renameObject(key, to).then(function () {
+      var r = null;
+      try {
+        r = window.MediaLibrary && MediaLibrary.onCosObjectRenamed
+          ? MediaLibrary.onCosObjectRenamed(key, to) : null;
+      } catch (e) { console.warn('[cos] 改名后台账同步失败', e); }
+      if (!r || r.ok === false) {
+        toast('云端已改名，但车型引用同步失败：' + ((r && r.error) || '台账未就绪') + '，请到资源库核对');
+      } else {
+        toast('已改名，并同步更新 ' + (r.vehicles || []).length + ' 个车型的引用');
+      }
+      closePreviewEl();
+      refresh();
+    }).catch(function (e) {
+      toast('改名失败：' + ((e && e.message) || e));
+    });
+  }
+
+  /** 改归属：把对象挂到指定车型（组长纠正错配的主操作） */
+  function doReassign(key) {
+    var vs = vehicles();
+    if (!vs.length) { toast('车型还没加载，稍后再试'); return; }
+    var panel = el('cos-reassign');
+    if (!panel) return;
+    var opts = vs.map(function (v) {
+      return '<option value="' + esc(v.id) + '">' + esc(v.display || v.plate || v.id) + '</option>';
+    }).join('');
+    panel.innerHTML = '' +
+      '<div class="cos-reassign-head">把该文件挂到哪个车型？</div>' +
+      '<select id="cos-reassign-sel" class="cos-reassign-sel">' + opts + '</select>' +
+      '<div class="cos-reassign-acts">' +
+        '<button id="cos-reassign-ok" class="is-primary">确认改归属</button>' +
+        '<button id="cos-reassign-cancel">取消</button>' +
+      '</div>' +
+      '<div class="cos-reassign-hint">会从其它车型摘掉该文件，并把登记表指向新车型；不会改动云端对象本身。</div>';
+    panel.classList.add('show');
+    el('cos-reassign-cancel').onclick = function () { panel.classList.remove('show'); panel.innerHTML = ''; };
+    el('cos-reassign-ok').onclick = function () {
+      var vid = el('cos-reassign-sel').value;
+      var r = null;
+      try {
+        r = window.MediaLibrary && MediaLibrary.onCosObjectReassigned
+          ? MediaLibrary.onCosObjectReassigned(key, vid) : null;
+      } catch (e) { r = { ok: false, error: (e && e.message) || String(e) }; }
+      if (!r || r.ok === false) {
+        toast('改归属失败：' + ((r && r.error) || '台账未就绪'));
+        return;
+      }
+      panel.classList.remove('show');
+      panel.innerHTML = '';
+      toast('已改归属到「' + (r.display || vid) + '」，并已排入云端同步');
+      closePreviewEl();
+      refresh();
+    };
+  }
+
+  /** 永久删除：二次确认，云端删除成功后同步车型引用与台账 */
+  function doDelete(key) {
+    var msg = '永久删除云端文件？\n\n' + key + '\n\n' +
+      '该操作会：\n· 从 COS 桶物理删除（不可恢复）\n· 从所有车型的媒体里移除\n· 在媒体登记表写入墓碑，防止其它设备把它拉回来';
+    if (!window.confirm(msg)) return;
+    if (!window.TCG_COS || !TCG_COS.removeObjects) { toast('COS 写通道未就绪'); return; }
+    toast('正在删除…');
+    TCG_COS.removeObjects([key]).then(function (r) {
+      var failed = (r && r.failed) || [];
+      if (failed.length) {
+        toast('删除失败：' + (typeof failed[0] === 'string' ? failed[0] : JSON.stringify(failed[0])));
+        return;
+      }
+      var res = null;
+      try {
+        res = window.MediaLibrary && MediaLibrary.onCosObjectDeleted
+          ? MediaLibrary.onCosObjectDeleted(key) : null;
+      } catch (e) { console.warn('[cos] 删除后台账同步失败', e); }
+      if (!res || res.ok === false) {
+        toast('云端已删除，但本地台账同步失败：' + ((res && res.error) || '台账未就绪') + '，请到资源库核对');
+      } else {
+        toast('已删除，并清理 ' + (res.vehicles || []).length + ' 个车型的引用');
+      }
+      closePreviewEl();
+      refresh();
+    }).catch(function (e) {
+      var m = (e && e.message) || String(e);
+      if (/FORBIDDEN/.test(m)) toast('没有权限：删除仅组长账号可用');
+      else if (/FAILED/.test(m)) toast(m.replace('TCG_COS_OPS_FAILED: ', '删除失败：'));
+      else toast('删除失败：' + m);
+    });
+  }
+
+  /* ---------------- V10.33.0 需求3「增」：上传到指定目录 ----------------
+   * 「提档」走资源库自动分类；但人工纠正错配时往往需要**指定**落到哪个车型目录，
+   * 故这里补一条手动通道：选目录(车型目录 / media-library / inbox) + 选文件，
+   * 上传成功后若目标是某车型目录, 直接把对象挂到该车型(写车型引用 + 台账)。
+   * 同目录同名对象已存在时**拒绝覆盖**（覆盖=可能顶掉别人的照片），要求改名。 */
+  function safeName(name) {
+    return String(name || 'file').trim()
+      .replace(/[\\/]+/g, '_')
+      .replace(/\.\./g, '_')
+      .slice(0, 120) || 'file';
+  }
+
+  function uploadDirs() {
+    var out = [
+      { dir: 'media-library/', label: 'media-library/（资源库）' },
+      { dir: 'inbox/', label: 'inbox/（待分拣）' },
+    ];
+    var vs = (window.state && window.state.vehicles) || [];
+    vs.forEach(function (v) {
+      var slug = '';
+      try {
+        if (window.TCG_MEDIA_PATHS && TCG_MEDIA_PATHS.folderNameForVehicle) {
+          slug = TCG_MEDIA_PATHS.folderNameForVehicle(v) || '';
+        }
+      } catch (e) { slug = ''; }
+      slug = String(slug || '').trim().replace(/^[\/]+|[\/]+$/g, '').replace(/[\/]/g, '_');
+      if (!slug) return;
+      out.unshift({
+        dir: 'vehicle_images/' + slug + '/',
+        label: '车型：' + (v.model || v.plate || slug),
+        vehicleId: v.id,
+      });
+    });
+    return out;
+  }
+
+  function openUpload() {
+    var box = el('cos-upload-box');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'cos-upload-box';
+      box.className = 'cos-upload';
+      document.body.appendChild(box);
+    }
+    var dirs = uploadDirs();
+    box.innerHTML = '' +
+      '<div class="cos-upload-panel">' +
+        '<div class="cos-upload-head">上传到 COS</div>' +
+        '<input id="cos-up-file" type="file" multiple accept="image/*,video/*">' +
+        '<div class="cos-upload-row">' +
+          '<label>目标目录</label>' +
+          '<select id="cos-up-dir">' + dirs.map(function (d, i) {
+            return '<option value="' + i + '">' + esc(d.label) + '</option>';
+          }).join('') + '</select>' +
+        '</div>' +
+        '<div class="cos-upload-hint">选车型目录上传的文件会自动挂到该车型；同名对象已存在会拒绝覆盖，请先改名。</div>' +
+        '<div class="cos-upload-acts">' +
+          '<button class="is-primary" id="cos-up-go">开始上传</button>' +
+          '<button id="cos-up-cancel">取消</button>' +
+        '</div>' +
+      '</div>';
+    box.classList.add('show');
+    var close = function () { box.classList.remove('show'); box.innerHTML = ''; };
+    el('cos-up-cancel').onclick = close;
+    box.onclick = function (e) { if (e.target === box) close(); };
+    el('cos-up-go').onclick = function () {
+      var input = el('cos-up-file');
+      var files = (input && input.files) ? Array.prototype.slice.call(input.files) : [];
+      if (!files.length) { toast('请先选择文件'); return; }
+      var target = dirs[Number(el('cos-up-dir').value) || 0] || dirs[0];
+      close();
+      doUpload(files, target);
+    };
+  }
+
+  function doUpload(files, target) {
+    if (!window.TCG_COS || typeof TCG_COS.upload !== 'function') {
+      toast('上传能力未加载（需要登录并连接云端）');
+      return;
+    }
+    var P = window.TCGProgress || null;
+    if (P && P.open) {
+      P.open({ title: '上传到 COS', subtitle: target.label, timeoutMs: 600000 });
+    }
+    var okN = 0, failN = 0, total = files.length;
+    var seq = Promise.resolve();
+    files.forEach(function (f, idx) {
+      seq = seq.then(function () {
+        var key = target.dir + safeName(f.name);
+        if (P && P.set) P.set(Math.round((idx / total) * 100), '上传 ' + (idx + 1) + '/' + total);
+        if (P && P.stage) P.stage('检查是否重名：' + f.name);
+        var headP = (typeof TCG_COS.serverHead === 'function')
+          ? TCG_COS.serverHead(key).catch(function () { return { exists: false }; })
+          : Promise.resolve({ exists: false });
+        return headP.then(function (h) {
+          if (h && h.exists) throw new Error('同名对象已存在，请先改名：' + f.name);
+          if (P && P.stage) P.stage('计算校验值：' + f.name);
+          return TCG_COS.sha256Hex(f).then(function (sha) {
+            if (P && P.stage) P.stage('上传中：' + f.name);
+            return TCG_COS.upload({
+              key: key,
+              blob: f,
+              sha256: sha,
+              mime: f.type || 'application/octet-stream',
+              onProgress: function (p) {
+                if (P && typeof p === 'number') P.set(Math.round(((idx + p / 100) / total) * 100));
+              },
+            });
+          }).then(function () {
+            /* 落到车型目录 → 自动挂归属（修好「该车缺图/图挂错车」） */
+            if (target.vehicleId && window.MediaLibrary && MediaLibrary.onCosObjectReassigned) {
+              try { MediaLibrary.onCosObjectReassigned(key, target.vehicleId); } catch (e) {}
+            }
+            okN++;
+          });
+        }).catch(function (e) {
+          failN++;
+          toast('上传失败 ' + f.name + '：' + ((e && e.message) || e));
+        });
+      });
+    });
+    seq.then(function () {
+      if (P && P.success && okN > 0) P.success('上传完成：成功 ' + okN + ' 个' + (failN ? '，失败 ' + failN + ' 个' : ''));
+      else if (P && P.fail && okN === 0) P.fail('全部上传失败（' + failN + ' 个）');
+      else if (P && P.close) P.close();
+      toast('上传结束：成功 ' + okN + ' 个' + (failN ? '，失败 ' + failN + ' 个' : ''));
+      refresh();
+    });
+  }
+
+  function closePreviewEl() {
+    var box = el('cos-preview');
+    if (box) { box.classList.remove('show'); box.innerHTML = ''; }
+  }
+
+  window.CosBrowser = { open: open, refresh: refresh, preview: preview,
+    doRename: doRename, doDelete: doDelete, doReassign: doReassign,
+    openUpload: openUpload, doUpload: doUpload };
 })();

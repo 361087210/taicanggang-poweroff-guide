@@ -640,3 +640,117 @@ button.text-gray-400.text-xl{
 .toggle{min-height:28px;}
 .outdoor button.text-xs.text-gray-400,
 .outdoor button.text-sm.text-gray-500{min-height:32px;}
+
+/* ===== V10.33.0 需求4: 进度层「隐藏到后台 / 关闭」及右下角迷你胶囊 ===== */
+.tcg-progress--mini{pointer-events:none;background:transparent;backdrop-filter:none;align-items:flex-end;justify-content:flex-end;padding:0;}
+.tcg-progress--mini .tcg-progress-card{
+  pointer-events:auto;width:auto;max-width:76vw;margin:0 12px 16px 0;padding:10px 12px;
+  border-radius:14px;box-shadow:0 10px 28px rgba(15,23,42,.22);border:1px solid rgba(37,99,235,.18);
+}
+.tcg-progress-mini-row{display:flex;align-items:center;gap:8px;font-size:13px;color:#1f2937;}
+.tcg-progress-mini-dot{width:8px;height:8px;border-radius:50%;background:#2563eb;animation:tcgPulse 1.2s ease-in-out infinite;flex:0 0 auto;}
+.tcg-progress-mini-title{font-weight:600;max-width:38vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.tcg-progress-mini-pct{color:#2563eb;font-variant-numeric:tabular-nums;}
+.tcg-progress-mini-open{border:0;background:#eff6ff;color:#2563eb;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:600;}
+.tcg-btn-mini-x{background:#fef2f2;color:#dc2626;}
+@keyframes tcgPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.82)}}
+
+/* ===== V10.33.0 需求4: 弹窗统一关闭按钮(无关闭入口的模板自动补齐) ===== */
+.modal-overlay{position:fixed;}
+.tcg-modal-x{
+  position:absolute;top:10px;right:12px;width:32px;height:32px;line-height:28px;
+  border:0;border-radius:999px;background:rgba(15,23,42,.06);color:#64748b;
+  font-size:22px;font-weight:400;z-index:60;
+}
+.tcg-modal-x:active{background:rgba(15,23,42,.14);}
+
+/* ===== V10.33.0 需求5: 品牌/车系/配置字典管理面板 ===== */
+.cat-list{padding:8px 16px 4px;max-height:52vh;overflow:auto;}
+.cat-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #f1f5f9;}
+.cat-name{font-size:14px;color:#1f2937;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cat-ops{display:flex;gap:6px;flex:0 0 auto;}
+.cat-op{border:0;background:#eff6ff;color:#2563eb;font-size:12px;padding:5px 10px;border-radius:8px;}
+.cat-op-danger{background:#fef2f2;color:#dc2626;}
+.cat-empty{text-align:center;color:#94a3b8;font-size:13px;padding:24px 0;}
+.cat-foot{display:flex;gap:10px;padding:12px 16px 6px;}
+.cat-add{flex:1;border:0;background:#2563eb;color:#fff;font-size:14px;font-weight:600;padding:10px;border-radius:12px;}
+.cat-reset{border:1px solid #e2e8f0;background:#fff;color:#475569;font-size:13px;padding:10px 14px;border-radius:12px;}
+.cat-hint{color:#94a3b8;font-size:11px;padding:2px 16px 14px;line-height:1.5;}
+
+/* ===== V10.33.0 需求3: COS 页写操作（改名 / 改归属 / 永久删除） ===== */
+.cos-preview-acts { display:flex; flex-wrap:wrap; gap:8px; padding:10px 14px 14px; }
+.cos-preview-acts button {
+  flex:1 1 auto; min-width:96px; min-height:36px; padding:8px 12px;
+  border:1px solid #dbe2ea; border-radius:10px; background:#fff;
+  color:#1f2937; font-size:13px; font-weight:600; cursor:pointer;
+}
+.cos-preview-acts button:active { background:#eef2f7; }
+.cos-preview-acts button.is-primary { background:#1f6feb; border-color:#1f6feb; color:#fff; }
+.cos-preview-acts button.is-danger { background:#fff1f1; border-color:#f3b6b6; color:#c1121f; }
+.cos-preview-acts button.is-danger:active { background:#ffe2e2; }
+.cos-reassign { display:none; padding:0 14px 14px; }
+.cos-reassign.show { display:block; }
+.cos-reassign-head { font-size:13px; font-weight:600; color:#334155; margin-bottom:8px; }
+.cos-reassign-sel {
+  width:100%; min-height:38px; padding:8px 10px; border:1px solid #dbe2ea;
+  border-radius:10px; background:#fff; font-size:13px; color:#1f2937;
+}
+.cos-reassign-acts { display:flex; gap:8px; margin-top:10px; }
+.cos-reassign-acts button {
+  flex:1; min-height:36px; border:1px solid #dbe2ea; border-radius:10px;
+  background:#fff; font-size:13px; font-weight:600; color:#334155; cursor:pointer;
+}
+.cos-reassign-acts button.is-primary { background:#1f6feb; border-color:#1f6feb; color:#fff; }
+.cos-reassign-hint { margin-top:8px; font-size:12px; line-height:1.5; color:#7b8698; }
+
+/* ===== V10.33.0 需求2: AI 分析结果弹窗通知 ===== */
+.fb-ai-notice {
+  position: fixed; inset: 0; z-index: 9999; display: flex; align-items: flex-end;
+  justify-content: center; background: rgba(15,23,42,.42); padding: 0 0 12px;
+  animation: fbAiFade .18s ease-out;
+}
+@keyframes fbAiFade { from { opacity: 0 } to { opacity: 1 } }
+.fb-ai-panel {
+  width: min(560px, calc(100% - 20px)); max-height: 76vh; display: flex; flex-direction: column;
+  background: #fff; border-radius: 18px; box-shadow: 0 18px 48px rgba(15,23,42,.28); overflow: hidden;
+}
+.fb-ai-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 16px; border-bottom: 1px solid #eef2f7; font-size: 15px; color: #0f172a;
+}
+.fb-ai-close {
+  width: 30px; height: 30px; border: 0; border-radius: 50%; background: #f1f5f9;
+  color: #64748b; font-size: 18px; line-height: 1; cursor: pointer;
+}
+.fb-ai-list { padding: 12px 14px; overflow-y: auto; }
+.fb-ai-item { border: 1px solid #e8eef6; border-radius: 14px; padding: 12px; margin-bottom: 10px; }
+.fb-ai-item:last-child { margin-bottom: 0; }
+.fb-ai-item-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.fb-ai-cat { font-size: 12px; color: #1f6feb; background: #eef4ff; padding: 2px 8px; border-radius: 999px; }
+.fb-ai-state { font-size: 12px; font-weight: 700; color: #0f766e; }
+.fb-ai-body { font-size: 13px; line-height: 1.65; color: #334155; white-space: pre-wrap; word-break: break-word; }
+.fb-ai-link { margin-top: 6px; font-size: 12px; color: #1f6feb; word-break: break-all; }
+.fb-ai-acts { margin-top: 10px; display: flex; justify-content: flex-end; }
+.fb-ai-acts button {
+  min-height: 34px; padding: 6px 14px; border: 1px solid #1f6feb; border-radius: 10px;
+  background: #1f6feb; color: #fff; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.fb-ai-foot { padding: 10px 14px 14px; border-top: 1px solid #eef2f7; display: flex; }
+.fb-ai-foot button {
+  flex: 1; min-height: 40px; border: 1px solid #dbe2ea; border-radius: 12px;
+  background: #f8fafc; color: #334155; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+
+/* ===== V10.33.0 需求3：COS 页手动上传（指定目录，人工纠错用） ===== */
+.cos-upload{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55);z-index:9998;}
+.cos-upload.show{display:flex;}
+.cos-upload-panel{width:min(440px,92vw);background:#fff;border-radius:14px;padding:16px 16px 12px;box-shadow:0 20px 60px rgba(0,0,0,.3);}
+.cos-upload-head{font-size:16px;font-weight:600;margin-bottom:10px;}
+.cos-upload-panel input[type=file]{width:100%;font-size:13px;padding:8px 0;}
+.cos-upload-row{display:flex;align-items:center;gap:8px;margin-top:8px;}
+.cos-upload-row label{font-size:13px;color:#666;flex:0 0 auto;}
+.cos-upload-row select{flex:1 1 auto;min-width:0;font-size:13px;padding:8px;border:1px solid #dcdfe6;border-radius:8px;background:#fff;}
+.cos-upload-hint{font-size:12px;color:#8a94a6;line-height:1.5;margin-top:8px;}
+.cos-upload-acts{display:flex;gap:8px;margin-top:12px;}
+.cos-upload-acts button{flex:1 1 0;height:38px;border-radius:9px;border:1px solid #dcdfe6;background:#f6f7f9;font-size:14px;}
+.cos-upload-acts button.is-primary{background:#2f6fed;border-color:#2f6fed;color:#fff;}

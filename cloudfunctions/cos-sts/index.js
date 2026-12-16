@@ -70,9 +70,12 @@ function hashLinkKey(linkKey) {
  */
 function checkIdentity(headers, expectedToken, alt) {
   alt = alt || {};
-  if (checkToken(headers, expectedToken)) return { ok: true, mode: 'token' };
+  /* V10.33.0 需求3: 返回 role, 供 COS 页删除/改名做 admin 校验。
+   * token 通道是服务端共享令牌(只在组长手里), 视为 admin;
+   * linkKey 通道按 approved_users.hash.json 里的 role 判定。 */
+  if (checkToken(headers, expectedToken)) return { ok: true, mode: 'token', role: 'admin' };
   if (alt.token && expectedToken && String(alt.token) === String(expectedToken)) {
-    return { ok: true, mode: 'token' };
+    return { ok: true, mode: 'token', role: 'admin' };
   }
   var lk = getHeader(headers, 'x-link-key') || (alt.linkKey ? String(alt.linkKey) : '');
   if (!lk || lk.length < 16) return { ok: false, mode: 'none' };
@@ -80,7 +83,7 @@ function checkIdentity(headers, expectedToken, alt) {
   var hit = table[hashLinkKey(lk)];
   if (!hit) return { ok: false, mode: 'none' };
   if (hit.status && hit.status !== 'active') return { ok: false, mode: 'none' };
-  return { ok: true, mode: 'linkkey' };
+  return { ok: true, mode: 'linkkey', role: hit.role || 'member' };
 }
 
 /* ---------- 常量(可被环境变量覆盖) ---------- */
@@ -341,6 +344,62 @@ exports.main = function main(event, context) {
       return scfJson(200, Object.assign({ ok: true, prefix: listPrefix, bucket: bucket, region: region }, listed), cors);
     }).catch(function (e) {
       return scfJson(502, { ok: false, error: 'cos_list_failed', message: String((e && e.message) || e).slice(0, 200) }, cors);
+    });
+  }
+
+  /* ---------- V10.33.0 需求3: COS 页增删改查的写操作 ----------
+   * delete { keys:[...] } / rename { from, to } / head { key }
+   * 只有 admin 可以执行; 客户端 STS policy 始终不下发 DeleteObject,
+   * 删除只在这里用服务端永久密钥完成(零明文下发)。
+   * 路径一律 allowKey 白名单校验, 拒绝 .. 与绝对 URL。 */
+  var ACTION_OPS = ['delete', 'rename', 'head'];
+  if (ACTION_OPS.indexOf(String(reqBody.action || '')) >= 0) {
+    if (ident.role !== 'admin') {
+      return scfJson(403, { ok: false, error: 'forbidden_admin_only' }, cors);
+    }
+    var cosOps;
+    try { cosOps = require('./cos-ops'); } catch (e) {
+      return scfJson(500, { ok: false, error: 'cos_ops_missing', message: String(e && e.message || e) }, cors);
+    }
+    var opArgs = {
+      bucket: bucket,
+      region: region,
+      secretId: process.env.COS_SECRET_ID,
+      secretKey: process.env.COS_SECRET_KEY
+    };
+    var act = String(reqBody.action || '');
+    if (act === 'head') {
+      var hk = String(reqBody.key || '');
+      if (!allowKey(hk)) return scfJson(400, { ok: false, error: 'key_out_of_scope' }, cors);
+      return cosOps.headObject(Object.assign({}, opArgs, { key: hk })).then(function (r) {
+        return scfJson(200, { ok: true, key: hk, exists: true, status: r.status }, cors);
+      }).catch(function (e) {
+        if (e && e.status === 404) return scfJson(200, { ok: true, key: hk, exists: false }, cors);
+        return scfJson(502, { ok: false, error: 'cos_head_failed', message: String(e && e.message || e).slice(0, 200) }, cors);
+      });
+    }
+    if (act === 'rename') {
+      var from = String(reqBody.from || '');
+      var to = String(reqBody.to || '');
+      if (!allowKey(from) || !allowKey(to)) return scfJson(400, { ok: false, error: 'key_out_of_scope' }, cors);
+      if (from === to) return scfJson(400, { ok: false, error: 'same_key' }, cors);
+      return cosOps.copyObject(Object.assign({}, opArgs, { from: from, to: to })).then(function () {
+        return cosOps.deleteObjects(Object.assign({}, opArgs, { keys: [from] })).catch(function () { return null; });
+      }).then(function () {
+        return scfJson(200, { ok: true, from: from, to: to }, cors);
+      }).catch(function (e) {
+        return scfJson(502, { ok: false, error: 'cos_rename_failed', message: String(e && e.message || e).slice(0, 200) }, cors);
+      });
+    }
+    var keys = Array.isArray(reqBody.keys) ? reqBody.keys : [];
+    if (!keys.length) return scfJson(400, { ok: false, error: 'no_keys' }, cors);
+    for (var ki = 0; ki < keys.length; ki++) {
+      if (!allowKey(String(keys[ki] || ''))) return scfJson(400, { ok: false, error: 'key_out_of_scope', key: keys[ki] }, cors);
+    }
+    return cosOps.deleteObjects(Object.assign({}, opArgs, { keys: keys })).then(function (r) {
+      return scfJson(200, { ok: r.ok, deleted: r.deleted, failed: r.failed }, cors);
+    }).catch(function (e) {
+      return scfJson(502, { ok: false, error: 'cos_delete_failed', message: String(e && e.message || e).slice(0, 200) }, cors);
     });
   }
 

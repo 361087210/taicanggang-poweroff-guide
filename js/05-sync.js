@@ -2279,6 +2279,25 @@ async function doSyncDownload(){
         _markMediaFingerprint();
       }
     }catch(e){ console.warn('[同步] 拉取后反向传播调度失败',e); }
+    /* V10.33.0 需求5: 品牌/车系/配置字典跟随同一次云端拉取合并。
+     * 旧状: 这些选项只有内置硬编码 + 本机 prompt 结果, 组长在 A 设备加的
+     * 品牌/车系在 B 设备、组员端永远看不到 —— 用户称为"只保留在本地"。
+     * 现在字典作为独立云端文件 catalog_dict.json 一起双向同步:
+     *   - 拉取: 云端较新项覆盖本地(墓碑也覆盖, 删掉的不会复活);
+     *   - 本机有未同步改动(pendingDirty)时, 拉完后自动回推, 保证改动真正出本机。 */
+    try{
+      if(window.Catalog&&typeof Catalog.syncDown==='function'){
+        Promise.resolve(Catalog.syncDown()).then(function(r){
+          if(r&&r.ok&&r.added) addSyncLog('车型选项配置已合并云端 '+(r.added||0)+' 项','blue');
+          var st=null;try{st=Catalog.status();}catch(e){}
+          if(st&&st.pendingDirty&&typeof Catalog.syncUp==='function'){
+            return Catalog.syncUp().then(function(u){
+              if(u&&u.ok) addSyncLog('本机车型选项配置已回传云端','blue');
+            });
+          }
+        }).catch(function(e){ console.warn('[同步] 车型选项字典同步失败',e&&e.message); });
+      }
+    }catch(e){ console.warn('[同步] 车型选项字典调度失败',e&&e.message); }
     if(P){ if(!_fatal){P.stage('拉取媒体台账','done');P.success(_summaryOut||'数据已是最新');} }
     else if(_summaryOut&&!_fatal)showToast(_summaryOut);
   }catch(err){

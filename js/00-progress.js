@@ -192,13 +192,25 @@
     if(det) det.classList.add('hidden');
     var dtx = _q('tcg-progress-detail-text');
     if(dtx) dtx.textContent = '';
+    /* V10.33.0 需求4: 进度层必须永远可隐藏、可关闭。
+     * 旧实现只有 cancelable 时才渲染一个「取消」按钮, 普通同步/上传/反馈弹窗
+     * 除双击遮罩外没有任何出口 —— 一旦某个调用方异常分支漏了 close, 整屏被吃掉。
+     * 现在: ①「隐藏到后台」= 转右下角浮层, 任务继续, 页面上其它按钮可点;
+     *       ②「关闭」= 收起提示层, 后台任务照常跑完, 右下角留可点开的进度胶囊;
+     *       ③ 需要中断的任务(取消)仍额外提供「取消」。 */
+    _state.taskActive = true;
+    _state.canCancel = !!opts.cancelable;
     var acts = _q('tcg-progress-actions');
-    if(acts) acts.innerHTML = opts.cancelable
-      ? '<button class="tcg-btn tcg-btn-ghost" id="tcg-progress-cancel">取消</button>'
-      : '';
-    if(opts.cancelable && acts){
+    if(acts){
+      acts.innerHTML = (opts.cancelable ? '<button class="tcg-btn tcg-btn-ghost" id="tcg-progress-cancel">取消</button>' : '')
+        + '<button class="tcg-btn tcg-btn-ghost" id="tcg-progress-min">隐藏到后台</button>'
+        + '<button class="tcg-btn tcg-btn-ghost" id="tcg-progress-close">关闭</button>';
       var cb = acts.querySelector('#tcg-progress-cancel');
-      if(cb) cb.onclick = function(){ if(typeof opts.onCancel === 'function') opts.onCancel(); else close(); };
+      if(cb) cb.onclick = function(){ try{ if(typeof opts.onCancel === 'function') opts.onCancel(); else close(); }catch(e){} };
+      var mb = acts.querySelector('#tcg-progress-min');
+      if(mb) mb.onclick = function(){ minimize(); };
+      var xb = acts.querySelector('#tcg-progress-close');
+      if(xb) xb.onclick = function(){ close(); };
     }
     /* 阶段圆点重置 */
     _renderStages(opts.stages);
@@ -259,6 +271,7 @@
   }
 
   function success(text, detail){
+    _state.taskActive = false;
     if(!_state.open) return api;
     _state.percent = 100;
     _state.pendingPct = 100;
@@ -283,6 +296,7 @@
   }
 
   function fail(text, detail){
+    _state.taskActive = false;
     /* V10.31.2: 旧实现 `if(!_state.open) return api;` 会把失败彻底吞掉——
      * 例如 open 因 body 未就绪失败、或调用方提前 close，用户既看不到失败原因
      * 也看不到任何出口，只剩"点了没反应"。改为失败态必须可见。 */
@@ -341,13 +355,81 @@
     if(hideAnyway){ /* 成功后不自动关, 交用户确认(避免错过结果) */ }
   }
 
+  /* V10.33.0 需求4: 隐藏到后台 —— 去掉模态遮罩, 变右下角浮层, 不阻断任何操作 */
+  function minimize(){
+    if(!_el || !_state.open) return api;
+    _el.classList.remove('tcg-progress--mini');
+    _el.classList.add('tcg-progress--dock');
+    _el.setAttribute('aria-modal', 'false');
+    _el.ondblclick = null;
+    _state.minimized = true;
+    showToastSafe('已隐藏到后台，任务继续；点右下角进度可恢复');
+    return api;
+  }
+
+  function restore(){
+    if(!_el || !_state.open) return api;
+    _el.classList.remove('tcg-progress--dock', 'tcg-progress--mini');
+    _el.setAttribute('aria-modal', 'true');
+    _state.minimized = false;
+    return api;
+  }
+
+  /* 关闭 = 收起提示层, 不终止后台任务; 若任务仍在跑, 右下角保留迷你胶囊, 点一下恢复 */
   function close(){
+    var stillRunning = !!_state.open && _state.taskActive !== false;
     _clearTimer();
     _clearWatchdog();
     _state.open = false;
     if(_el){
-      _el.classList.remove('tcg-progress--show', 'tcg-progress--ok', 'tcg-progress--fail');
+      _el.classList.remove('tcg-progress--show', 'tcg-progress--ok', 'tcg-progress--fail', 'tcg-progress--dock');
+      _el.setAttribute('aria-modal', 'false');
+      if(stillRunning) _paintMini(); else _el.classList.remove('tcg-progress--mini');
     }
+    return api;
+  }
+
+  /* 迷你胶囊: 只有标题+百分比+「展开」, 不拦截其它点击 */
+  function _paintMini(){
+    if(!_el) return;
+    var title = '处理中';
+    try{ var t = _q('tcg-progress-title'); if(t && t.textContent) title = t.textContent; }catch(e){}
+    _el.classList.add('tcg-progress--mini', 'tcg-progress--dock', 'tcg-progress--show');
+    var card = _el.querySelector('.tcg-progress-card');
+    if(card){
+      card.innerHTML = '<div class="tcg-progress-mini-row">'
+        + '<span class="tcg-progress-mini-dot"></span>'
+        + '<span class="tcg-progress-mini-title">' + _esc(title) + '</span>'
+        + '<span class="tcg-progress-mini-pct" id="tcg-progress-mini-pct">' + Math.round(_state.percent || 0) + '%</span>'
+        + '<button class="tcg-progress-mini-open" id="tcg-progress-mini-open">展开</button>'
+        + '</div>';
+      var btn = card.querySelector('#tcg-progress-mini-open');
+      if(btn) btn.onclick = function(ev){ if(ev && ev.stopPropagation) ev.stopPropagation(); _restoreFromMini(); };
+      card.onclick = function(ev){ if(ev && ev.target && ev.target.id === 'tcg-progress-mini-open') return; _restoreFromMini(); };
+    }
+  }
+
+  /* 从胶囊恢复完整卡片(重建 DOM, 保留当前进度/标题) */
+  function _restoreFromMini(){
+    var title = '处理中', sub = '', pct = _state.percent || 0;
+    try{ var t=_q('tcg-progress-title'); if(t&&t.textContent) title=t.textContent; var s=_q('tcg-progress-sub'); if(s&&s.textContent) sub=s.textContent; }catch(e){}
+    if(_el && _el.parentNode) _el.parentNode.removeChild(_el);
+    _el = null;
+    if(!_ensure()) return api;
+    var tt = _q('tcg-progress-title'); if(tt) tt.textContent = title;
+    var ss = _q('tcg-progress-sub'); if(ss) ss.textContent = sub;
+    var acts = _q('tcg-progress-actions');
+    if(acts){
+      acts.innerHTML = '<button class="tcg-btn tcg-btn-ghost" id="tcg-progress-min">隐藏到后台</button>'
+        + '<button class="tcg-btn tcg-btn-mini-x" id="tcg-progress-close">关闭</button>';
+      var mb = acts.querySelector('#tcg-progress-min'); if(mb) mb.onclick = function(){ minimize(); };
+      var xb = acts.querySelector('#tcg-progress-close'); if(xb) xb.onclick = function(){ close(); };
+    }
+    _el.classList.add('tcg-progress--show');
+    _state.open = true;
+    _state.minimized = false;
+    set(pct);
+    return api;
   }
 
   function isOpen(){ return !!_state.open; }
@@ -404,6 +486,7 @@
   var api = {
     open: open, set: set, inc: inc, stage: stage,
     success: success, fail: fail, close: close, isOpen: isOpen, run: run, touch: touch,
+    minimize: minimize, hide: minimize, restore: restore,
     /* 测试用: 暴露内部状态只读快照 */
     _snapshot: function(){ return {open:_state.open, percent:_state.percent, lastFail:_state.lastFail}; }
   };

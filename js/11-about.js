@@ -8,6 +8,15 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.33.0',
+    date: '2026-12-16',
+    highlight: '六项需求闭环 + 全量105套件通过',
+    features: [
+      '车型媒体增删改查与云端强关联；反馈全流程云端闭环(分析→通知→组长审批→修复→发版)；COS 页可增删改查；弹窗/进度可隐藏可关闭；品牌车系配置增减同步云端',
+      '说明: 本版本由云端 AI 修复流水线按组长审批的反馈方案自动生成, 经全量测试门禁与 PR 合并后发版'
+    ]
+  },
+  {
     version: 'V10.32.2',
     date: '2026-12-15',
     highlight: '进度弹窗全量覆盖: 导出/车型保存与删除/反馈提交/回收站恢复与彻底删除全部接入统一进度与成败通知',
@@ -951,7 +960,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.32.2'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.33.0'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 

@@ -130,10 +130,14 @@ check('3.2 demo.html 有页面容器、导航项与脚本引入',
   /id="screen-cos"/.test(DEMO) && /data-tab="cos"/.test(DEMO) &&
   /js\/16-cos-browser\.js/.test(DEMO));
 
-check('3.3 COS 页模块存在且只读（不删除、不上传、不改 registry）',
+/* V10.33.0 需求3: COS 页由只读升级为组长可增删改查。
+ * 安全边界不变: 写操作必须走服务端 admin-only 接口(removeObjects/renameObject),
+ * 客户端不下发 DeleteObject 权限; 写成功后必须同步车型引用与媒体登记表。 */
+check('3.3 COS 页可增删改查且写操作走服务端 admin-only 并同步台账',
   /window\.CosBrowser\s*=\s*\{/.test(COSB) &&
-  COSB.indexOf('TCG_COS.remove') < 0 && COSB.indexOf('TCG_COS.upload') < 0 &&
-  /只读/.test(COSB));
+  /TCG_COS\.removeObjects/.test(COSB) && /TCG_COS\.renameObject/.test(COSB) &&
+  /MediaLibrary\.onCosObjectDeleted/.test(COSB) &&
+  /MediaLibrary\.onCosObjectRenamed/.test(COSB));
 
 check('3.4 服务端实时列举走 TCG_COS.listObjects(action=list)',
   /function listObjects\(opts\)/.test(COST) &&

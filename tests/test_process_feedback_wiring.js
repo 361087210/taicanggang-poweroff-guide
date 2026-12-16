@@ -24,7 +24,9 @@
  *   B. 状态写入值 ∈ 内部 5 态, 且不含已废弃的「已解决」
  *   C. 4 个 AI 承载字段名都出现, 且每个都真的出现在**回写字段对象**里
  *   D. 字段存在性校验链路完整: listFields(GET /fields) + 缺失即**点名**的报错
- *   E. 主流程接线顺序: 取字段 -> 校验 -> 置「分析中」-> 置「已修复」+ 回写 4 字段 -> 通知
+ *   E. 主流程接线顺序: 取字段 -> 校验 -> 置「分析中」-> 回写摘要+AI修复方案 -> 通知
+ *      (V10.33.0 需求2 起, 分析阶段**不得**再写「已修复」: 旧实现分析完即报已修复=谎报;
+ *       终态改由 ai-fix-runner.yml 在 PR 合并/门禁通过/打 tag 后经 feedback_report.js 回写)
  *   F. 跨文件一致性: 与 js/10-feedback.js 的 FEEDBACK_STATUS / FEEDBACK_AI_FIELDS 不漂移
  *   G. CI 接线门禁: 本测试必须在 package.json 且并入 test:all(否则被 test:ci-coverage 拦)
  *   H. **workflow 真接线(反事故 4)**: `.github/workflows/ai-feedback.yml` 存在、
@@ -112,10 +114,10 @@ check('B4 定义 FEEDBACK_STATUS_OPTIONS 5 态全集',
       FIVE_STATES.some((s) => w.indexOf("'" + s + "'") >= 0 || w.indexOf('"' + s + '"') >= 0) ||
       /FEEDBACK_STATUS\./.test(w)),
     '写入值: ' + writes.join(' | '));
-  check('B7 终态写入为 FEEDBACK_STATUS.FIXED / 或常量引用(非裸字面量)',
-    /['"]状态['"]\s*:\s*FEEDBACK_STATUS\.FIXED/.test(script) || /['"]状态['"]\s*:\s*['"]已修复['"]/.test(script));
-  check("B8 通知状态参数用同一常量(notify 第 4 参不再硬编码终态字面量)",
-    /notify\([^)]*FEEDBACK_STATUS\.FIXED/.test(script));
+  check('B7 分析阶段不自称已修复(不写 `状态: FIXED` —— 旧实现分析完即报已修复=谎报)',
+    !/['"]状态['"]\s*:\s*FEEDBACK_STATUS\.FIXED/.test(script) && !/['"]状态['"]\s*:\s*['"]已修复['"]/.test(script));
+  check('B8 通知状态参数用 ANALYZING 常量(不再硬编码终态字面量)',
+    /notify\([^)]*FEEDBACK_STATUS\.ANALYZING/.test(script) && !/notify\([^)]*FEEDBACK_STATUS\.FIXED/.test(script));
 })();
 
 /* ============================================================
@@ -191,17 +193,18 @@ section('E. 主流程接线顺序与降级语义');
   const iAssertBatch = p('assertFields(fieldNames, REQUIRED_FIELDS)');
   const iLoop = p('for (const rec of pending)');
   const iAnalyzing = script.indexOf('FEEDBACK_STATUS.ANALYZING', iLoop);
-  /* 循环内的终态写入点(带 JSON 键, 区别于上面常量定义里的同名出现) */
-  const iFixed = p("'状态': FEEDBACK_STATUS.FIXED");
-  const iNotify = p('await notify(token, feedbackId, category, FEEDBACK_STATUS.FIXED');
+  /* 方案回写点(带 JSON 键, 区别于常量定义里的同名出现) */
+  const iPlan = p("writeFields['AI修复方案']") >= 0 ? p("writeFields['AI修复方案']") : p("'AI修复方案'");
+  const iNotify = p('await notify(token, feedbackId, category, FEEDBACK_STATUS.ANALYZING');
 
   check('E1 批次内只取一次字段清单(listFields 在循环外)', iListFields >= 0 && iListFields < iLoop,
     'listFields@' + iListFields + ' loop@' + iLoop);
   check('E2 回写前先做批次校验(assertFields 在循环外, 省配额)', iAssertBatch >= 0 && iAssertBatch < iLoop);
-  check('E3 置「分析中」在终态之前', iAnalyzing >= 0 && iFixed >= 0 && iAnalyzing < iFixed,
-    'analyzing@' + iAnalyzing + ' fixed@' + iFixed);
-  check('E4 终态「已修复」回写出现在循环内', iFixed > iLoop, 'loop@' + iLoop + ' fixed@' + iFixed);
-  check('E5 终态回写后再推飞书通知', iNotify > iFixed);
+  check('E3 置「分析中」在回写方案之前', iAnalyzing >= 0 && iPlan >= 0 && iAnalyzing < iPlan,
+    'analyzing@' + iAnalyzing + ' plan@' + iPlan);
+  check('E4 回写方案出现在循环内(逐条处理)', iPlan > iLoop, 'loop@' + iLoop + ' plan@' + iPlan);
+  check('E5 回写方案后再推飞书通知(通知里让组长去审批)', iNotify > iPlan,
+    'plan@' + iPlan + ' notify@' + iNotify);
   check('E6 记录级 try/catch 包裹(单条失败不拖垮整批)',
     /try\s*\{[\s\S]*?FEEDBACK_STATUS\.ANALYZING[\s\S]*?\}\s*catch\s*\(e\)/.test(script));
   check('E7 缺字段错误被单独分类处理(按 .code 判别)',
@@ -212,6 +215,8 @@ section('E. 主流程接线顺序与降级语义');
     /fieldFailed\s*===\s*pending\.length[\s\S]{0,200}?process\.exit\(1\)/.test(script));
   check('E10 无凭据时优雅退出(exit 0, 不误报失败)',
     /缺少 FEISHU_APP_ID \/ FEISHU_APP_SECRET/.test(script) && /process\.exit\(0\)/.test(script));
+  check('E11 不再把「修复PR链接 / 门禁结果」编造成已完成(必须为空字符串)',
+    /'修复PR链接':\s*''/.test(script) && /'门禁结果':\s*''/.test(script));
 })();
 
 /* ============================================================
