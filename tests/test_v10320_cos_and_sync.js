@@ -45,7 +45,8 @@ const CSS = src('css/app.css');
 const SW = src('sw.js');
 const STSI = src('sts-service/index.js');
 const STSP = src('sts-service/policy.js');
-const COSL = src('sts-service/cos-list.js');
+const COSL = src('cloudfunctions/cos-sts/cos-list.js');
+const COSDEPLOY = src('cloudfunctions/cos-sts/index.js');
 
 /* ============================================================
  * 需求 1：同步问题（超时误报 + 本地落盘阻塞 + 并发上传）
@@ -140,6 +141,16 @@ check('3.5 云函数新增 action=list，且前缀白名单收口',
   /body\.action === 'list'/.test(STSI) &&
   /allowedPrefixes\.indexOf\(prefix\) < 0/.test(STSI) &&
   /cos_list_failed/.test(STSI));
+
+check('3.5b 部署目标(SERVERLESS 目录)同样支持 action=list，前缀白名单收口',
+  /action \|\| ''\) === 'list'/.test(COSDEPLOY) &&
+  /LIST_PREFIXES\.indexOf\(listPrefix\) < 0/.test(COSDEPLOY) &&
+  /require\('\.\/cos-list'\)/.test(COSDEPLOY) &&
+  /cos_list_failed/.test(COSDEPLOY));
+
+check('3.5c cos-list 只有一份实现，sts-service 侧为转发壳，无重复逻辑',
+  /module\.exports = require\('\.\.\/cloudfunctions\/cos-sts\/cos-list\.js'\)/.test(src('sts-service/cos-list.js')) &&
+  !/function parseListXml\(/.test(src('sts-service/cos-list.js')));
 
 check('3.6 ListBucket 签名/解析零新增依赖（不引第三方 SDK）',
   /function listObjects\(/.test(COSL) && /function parseListXml\(/.test(COSL) &&

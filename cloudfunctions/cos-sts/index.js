@@ -314,6 +314,36 @@ exports.main = function main(event, context) {
   var bucket = process.env.COS_BUCKET || DEFAULT_BUCKET;
   var region = process.env.COS_REGION || DEFAULT_REGION;
 
+  /* ---------- action=list：桶内对象列举（COS 页真实文件列表）----------
+   * 只在服务端用长期密钥签名 V1 GET /?max-keys=... ，客户端永远拿不到 ListBucket 权限。
+   * 前缀白名单硬限，杜绝遍历整桶。 */
+  var reqBody = {};
+  try { reqBody = JSON.parse(readBody(event) || '{}') || {}; } catch (e) { reqBody = {}; }
+  if (String(reqBody.action || '') === 'list') {
+    var LIST_PREFIXES = ['', 'vehicle_images/', 'vehicle_videos/', 'media-library/', 'media-library/baseline/'];
+    var listPrefix = String(reqBody.prefix || '');
+    if (LIST_PREFIXES.indexOf(listPrefix) < 0) {
+      return scfJson(400, { ok: false, error: 'bad_prefix' }, cors);
+    }
+    var cosList;
+    try { cosList = require('./cos-list'); } catch (e) {
+      return scfJson(500, { ok: false, error: 'cos_list_missing' }, cors);
+    }
+    return cosList.listObjects({
+      bucket: bucket,
+      region: region,
+      secretId: process.env.COS_SECRET_ID,
+      secretKey: process.env.COS_SECRET_KEY,
+      prefix: listPrefix,
+      marker: String(reqBody.marker || ''),
+      maxKeys: reqBody.limit
+    }).then(function (listed) {
+      return scfJson(200, Object.assign({ ok: true, prefix: listPrefix, bucket: bucket, region: region }, listed), cors);
+    }).catch(function (e) {
+      return scfJson(502, { ok: false, error: 'cos_list_failed', message: String((e && e.message) || e).slice(0, 200) }, cors);
+    });
+  }
+
   // 惰性加载 STS SDK; 未安装时给出明确错误(便于部署排障)
   var sts;
   try { sts = require('qcloud-cos-sts'); } catch (e) {
