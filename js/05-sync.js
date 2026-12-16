@@ -713,7 +713,9 @@ async function doBackup(){
   const _bkTime=_bkPad(_bkNow.getHours())+_bkPad(_bkNow.getMinutes())+_bkPad(_bkNow.getSeconds());
   const filename=`vehicle_backup_${_bkDate}_${_bkTime}.json`;
   try{
-    if(P)P.open({title:'备份数据',subtitle:'正在整理本地数据…',
+    /* V10.32.2 彻查: 备份里可能含 base64 媒体与截图, 上传阶段只回调文本进度,
+     * 旧的 240s 无进展看门狗会把正常上传判成超时并中止 —— 统一放宽到 600s。 */
+    if(P)P.open({title:'备份数据',subtitle:'正在整理本地数据…',timeoutMs:600000,
       stages: target==='local'?'整理数据 写入本地'.split(' '):'整理数据 获取飞书凭据 上传备份'.split(' ')});
     /* V10.31.2 修复【云端备份无法恢复】
      * 旧代码写出的备份是 {version,timestamp,vehicleCount,vehicles,users},
@@ -2065,7 +2067,8 @@ async function doSyncDownload(){
    * "正在从飞书获取数据..."的 toast, 大库(几百条车型+媒体台账)时用户无从判断
    * 是卡死还是仍在下载, 失败也只有一闪而过的 toast。 */
   const P=(typeof window!=='undefined'&&window.TCGProgress)?window.TCGProgress:null;
-  if(P)P.open({title:'从云端同步到本地',subtitle:'准备中...',stages:['获取凭据','下载数据','比对差异','写入本地','拉取媒体台账']});
+  /* V10.32.2 彻查: 下载要拉全量媒体, 大文件会长时间无数字进度, 同样放宽看门狗 */
+  if(P)P.open({title:'从云端同步到本地',subtitle:'准备中...',timeoutMs:600000,stages:['获取凭据','下载数据','比对差异','写入本地','拉取媒体台账']});
   let _summaryOut='';
   let _fatal=false;   // V10.31.0: 云端异常分支已给出失败弹窗, 末尾不得再覆盖成"已是最新"
   /* 拉取合并时保留本机尚未上云的 base64 媒体(云端副本里没有),
@@ -2720,7 +2723,7 @@ async function restoreCloudBackup(fileToken,name){
   const cfg=getFeishuCfg();
   if(!feishuCfgReady(cfg,true))return;
   const P=(typeof window!=='undefined'&&window.TCGProgress)?window.TCGProgress:null;
-  if(P)P.open({title:'从云端恢复备份',subtitle:'正在获取飞书凭据…',stages:['获取凭据','下载备份','校验内容']});
+  if(P)P.open({title:'从云端恢复备份',subtitle:'正在获取飞书凭据…',timeoutMs:600000,stages:['获取凭据','下载备份','校验内容']});
   try{
     const token=await getFeishuToken(cfg);
     if(P){P.stage('获取凭据','done');P.stage('下载备份','active');P.set(35,'正在下载 '+(name||'云端备份')+'…');}
@@ -2803,7 +2806,7 @@ async function syncSelfCheck(){
   const rows = [];
   const add = function(name, ok, detail){ rows.push({ name: name, ok: !!ok, detail: detail || '' }); };
   try {
-    if (P) P.open({ title: '云端同步自检', subtitle: '正在检查凭据与云端目录…', stages: ['飞书凭据', '数据目录', '媒体目录', '本地待上云', '对象存储'] });
+    if (P) P.open({ title: '云端同步自检', subtitle: '正在检查凭据与云端目录…', timeoutMs:300000, stages: ['飞书凭据', '数据目录', '媒体目录', '本地待上云', '对象存储'] });
 
     /* ---- 1. 飞书凭据 ---- */
     const cfg = getFeishuCfg();

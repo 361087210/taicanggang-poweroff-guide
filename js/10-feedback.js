@@ -315,7 +315,8 @@ window.submitFeedback = async function() {
 
   /* V10.31.1 需求13.3: 反馈提交属数据变动, 统一进度弹窗 + 成败通知 */
   const P = window.TCGProgress || null;
-  if (P) P.open({ title: '提交反馈', subtitle: category, stages: ['上传截图', '本地入库', '写入云端'] });
+  /* V10.32.2: 反馈截图上传走网络, 大图多图时放宽看门狗 */
+  if (P) P.open({ title: '提交反馈', subtitle: category, timeoutMs: 300000, stages: ['上传截图', '本地入库', '写入云端'] });
 
   try{
     if (P) { P.stage('上传截图', 'active'); P.set(10, '正在准备反馈内容…'); }

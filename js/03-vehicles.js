@@ -168,6 +168,17 @@ function mediaThumbBox(path, o){
     try{
       if(typeof mediaPhotoSrc === 'function') real = mediaPhotoSrc(path) || path;
     }catch(e){}
+    /* V10.32.2: 抓首帧优先走 Release 公网直链。
+     * COS 托管视频 mediaPhotoSrc 已给出公有读直链(real!==path), 保持优先;
+     * 非托管(基线/飞书)相对路径在 Web 端受同源与跨域限制抓不到帧, 黑块就是这个原因,
+     * 因此用同名映射换公网直链; 都拿不到才退回原路径。 */
+    if(real === path && typeof mediaDirectUrl === 'function'){
+      try{
+        var _vfname = String(path).split('/').pop().split('?')[0];
+        var _vrel = _vfname ? mediaDirectUrl(_vfname) : '';
+        if(_vrel) real = _vrel;
+      }catch(e){}
+    }
     if(/^data:video\//i.test(real)) real = '';   // 未上云的 base64 视频不喂给 video 标签(会整段解码)
     var attr = real ? (' data-vthumb="' + esc(real) + '"') : '';
     return '<div class="' + boxCls + '">' +

@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 let JSDOM;
 try { JSDOM = require('jsdom').JSDOM; }
-catch(e) { console.error('请先安装: npm i jsdom'); process.exit(2); }
+catch(e) { console.error('[SKIP] 缺少依赖 jsdom, 请先执行 npm i jsdom'); process.exit(2); }
 
 const REPO = '.';
 let html = fs.readFileSync(path.join(REPO, 'demo.html'), 'utf8');

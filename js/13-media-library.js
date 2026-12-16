@@ -899,8 +899,10 @@ async function onUploadFiles(fileList){
   const P = (window.TCGProgress) ? window.TCGProgress : null;
   const total = files.length;
   const errList = [];
+  /* V10.32.2: 批量上传大视频时只有"第 N/M 个文件"这类文本进度,
+   * 240s 无进展看门狗会误报超时, 放宽到 600s。 */
   if(P) P.open({ title: '上传到资源库', subtitle: '共 ' + total + ' 个文件 · 目标车型：' + (v.display || v.id),
-                 stages: ['判重', '上传', '登记'] });
+                 timeoutMs: 600000, stages: ['判重', '上传', '登记'] });
   let ok = 0, fail = 0, skip = 0;
   /* V10.29.3: COS 失败不再静默。旧代码 catch 后只 console.warn, 用户看到"上传完成",
    * 实际文件躺在飞书里、COS 里没有 —— 这正是"组长说传不进 COS 但界面没报错"的由来。 */
@@ -1278,7 +1280,7 @@ function purgeFromTrash(path){
   const name = (cf && cf.name) || rec.name || path;
   const doPurge = async function(){
     const P = _prog();
-    if(P) P.open({ title: '彻底删除云端文件', subtitle: name, stages: ['删除云端对象', '写入墓碑', '刷新资源库'] });
+    if(P) P.open({ title: '彻底删除云端文件', subtitle: name, timeoutMs: 300000, stages: ['删除云端对象', '写入墓碑', '刷新资源库'] });
     try{
       if(P){ P.stage('删除云端对象', 'active'); P.set(20, '正在删除云端对象…'); }
       if(cosManaged && window.TCG_COS && typeof window.TCG_COS.remove === 'function'){

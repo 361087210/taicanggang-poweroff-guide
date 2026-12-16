@@ -168,9 +168,14 @@ check('S2e 播放器设置 poster(未播放不黑屏)', /video\.poster\s*=\s*vid
 check('S2f poster 在 tryPlaySource 之前设置(先封面后取流)',
   MEDIA.indexOf('video.poster') < MEDIA.indexOf('playFromNetwork()'));
 // 卡片: 详情页视频卡片必须有 SVG 兜底封面层
-check('S2g 详情页卡片有 SVG 兜底封面层', /fallbackSvg/.test(VEH) && /<img src="\$\{fallbackSvg\}"/.test(VEH));
-check('S2h 卡片封面复用同一真源 videoCoverDataUri', /videoCoverDataUri\(v\.display,label\)/.test(VEH));
-check('S2i 封面首帧层优先走 Release 直链', /mediaDirectUrl\(fileName\)/.test(VEH));
+/* V10.32.2: 断言对齐 mediaThumbBox 单一真源实现。
+ * 旧断言找 fallbackSvg 变量与模板字面量, 而 V10.31.2 起视频缩略图统一收敛到
+ * mediaThumbBox: 封面变量名为 cover(来自 videoCoverDataUri), img 用字符串拼接。
+ * 断言要守的行为(不黑屏/同真源/首帧优先直链)不变, 只改匹配写法, 避免"实现演进即红灯"。 */
+check('S2g 详情页卡片有 SVG 兜底封面层',
+  /var cover = \(typeof videoCoverDataUri === 'function'\)/.test(VEH) && /<img src="' \+ cover \+ '"/.test(VEH));
+check('S2h 卡片封面复用同一真源 videoCoverDataUri', /videoCoverDataUri\(o\.display \|\| ''/.test(VEH));
+check('S2i 封面首帧层优先走 Release 直链', /mediaDirectUrl\(_vfname\)/.test(VEH));
 // switchVideo 复用 openVideoPlayer → 切视频也重建封面
 const switchFn = extractFn(MEDIA, 'switchVideo') || '';
 check('S2j 切换视频复用 openVideoPlayer(封面随之重建)', /openVideoPlayer\(newIdx\)/.test(switchFn));
@@ -256,6 +261,10 @@ function buildSandbox(opts){
   vm.runInContext([
     'let _videoSession=0; let _currentVideoIndex=0;',
     extractFn(MEDIA, '_isWebStaticEnv'),
+    /* V10.32.2: playSourceChain 会先调 _isCosManagedPath 判 COS 托管资产,
+     * 旧沙箱没注入该函数 -> ReferenceError 被 catch 成 exit 2 当 SKIP, 整套视频
+     * 链路其实从未真跑(假绿)。这里补注入, 让它真执行。 */
+    extractFn(MEDIA, '_isCosManagedPath'),
     extractFn(MEDIA, 'tryPlaySource'),
     extractFn(MEDIA, '_tryCdnSource'),
     extractFn(MEDIA, '_playCandidateChain'), // V10.27.3: 源② 候选链播放器
@@ -408,9 +417,20 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         aliasMissOrigins[o] = (aliasMissOrigins[o] || 0) + 1;
       }
     });
-    const genericOnly = Object.keys(aliasMissOrigins).filter(k => k === '通用断电视频.mp4');
-    check('S5h 未覆盖者主要为通用片车型(刻意不回退, 防通用片盖住组长新片)',
-      genericOnly.length > 0, JSON.stringify(aliasMissOrigins));
+    /* V10.32.2: 旧断言要求"未覆盖者里必须有通用片车型"。
+     * 留档原名(S5g)已做到 100% 覆盖后该前提消失, 断言反而恒假。
+     * 真正要守的是"不能漏掉已经存在的精确资产": 若某改名键在 MEDIA_ALIAS_INDEX
+     * 里有精确对应资产却仍解析不到, 才是功能漏洞; 未覆盖者应当只是
+     * "display 比资产键缺后缀 → 前缀歧义, 刻意拒绝"(宁可漏不可错)。 */
+    const preciseMiss = [];
+    withVideo.forEach(v => {
+      const rn = String(v.display || ('vehicle_' + v.id)) + '_v1.mp4';
+      if (mediaDirectUrlAlias(rn)) return;
+      const nk = normKey(rn);
+      if (nk && M.MEDIA_ALIAS_INDEX[nk]) preciseMiss.push(rn + ' => ' + M.MEDIA_ALIAS_INDEX[nk]);
+    });
+    check('S5h 未覆盖者中无"资产表已有精确片却不回退"的漏洞',
+      preciseMiss.length === 0, JSON.stringify(preciseMiss.slice(0, 5)));
 
     /* ---- V10.19.0 任务C: display 比资产键缺后缀的孤儿, 唯一前缀匹配 ---- */
     // 三个可安全修复的典型: display 是资产键的前缀, 且全表唯一
@@ -560,4 +580,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   if (fail) { console.log('失败项:'); failures.forEach(f => console.log('  - ' + f)); }
   console.log('=========================================');
   process.exit(fail ? 1 : 0);
-})().catch(e => { console.error('测试执行异常:', e); process.exit(2); });
+})().catch(e => {
+  /* V10.32.2: 崩溃必须 exit 1(失败)。旧代码 exit 2 与仓库约定的"环境缺失 SKIP"
+   * 撞码, runner 会把异常当跳过, 汇总永远"104/0"—— 假绿就是这么来的。 */
+  console.error('测试执行异常:', e);
+  process.exit(1);
+});

@@ -152,14 +152,31 @@ function runSuite(name) {
   const start = Date.now();
   let ok = true;
   let code = 0;
+  let out = '';
   try {
-    execSync('npm run ' + name, { cwd: ROOT, stdio: 'inherit' });
+    out = execSync('npm run ' + name, {
+      cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'pipe']
+    }) || '';
+    process.stdout.write(out);
   } catch (e) {
     code = (e && typeof e.status === 'number') ? e.status : 1;
+    const so = (e && e.stdout) ? String(e.stdout) : '';
+    const se = (e && e.stderr) ? String(e.stderr) : '';
+    out = so + se;
+    process.stdout.write(so);
+    process.stderr.write(se);
     /* V10.25.4: exit 2 是仓库约定的 SKIP(如 check:two-end 在无 tag 的浅克隆/PR 分支上
-     * 主动跳过), 不是失败。此前一律按失败处理 —— 导致"任何 PR 都必然红",
-     * 绿灯失去意义(PENDING_ISSUES §1.1 的同一类问题)。 */
-    ok = (code === 2);
+     * 主动跳过), 不是失败。此前一律按失败处理 —— 导致"任何 PR 都必然红"。
+     * V10.32.2: 但"崩溃 exit(2)"会被这条规则一并放行:
+     *   test:video 曾因沙箱 ReferenceError 崩成 exit 2 被当成 SKIP,
+     *   汇总长期显示"104/0"却从未真跑 —— 假绿。
+     * 现在 SKIP 必须有显式标记(输出含 SKIP: / [SKIP] / 跳过原因), 否则按失败处理。 */
+    const looksSkipped = code === 2 && /(^|\n)\s*(SKIP:|\[SKIP\])|主动跳过|环境缺失.*跳过/i.test(out);
+    ok = looksSkipped;
+    if (code === 2 && !looksSkipped) {
+      console.log('  [ERROR] ' + name + ' exit=2 但无 SKIP 标记 → 判为失败(疑似测试崩溃冒充跳过)');
+    }
   }
   const secs = ((Date.now() - start) / 1000).toFixed(1);
   return { name: name, ok: ok, code: code, secs: secs };

@@ -57,3 +57,23 @@
 - `js/00-bootstrap.js`：`APP_VERSION='10.32.2'`；`js/11-about.js` 关于页版本同步。
 - `sw.js`：`CACHE_NAME='tcg-poweroff-v10.32.2'`，旧缓存自动失效。
 - E2E 脚本（`restore_sync_check.py` / `touch_swipe_check.py` / `thumb_coverage_check.py` / `ui_audit.py`）不再写死 IndexedDB 版本 1，改为打开现有最高版本并补建 `media_blobs`。
+
+## 追加修复（同一版本内）
+
+### 视频缩略图黑块
+- `mediaThumbBox` 视频分支：COS 托管→COS 直链；非托管相对路径在 Web 端跨域抓不到帧，
+  改用 `mediaDirectUrl(同名)` 换 Release 公网直链，失败才回退原路径。
+- 影响面：详情页、资源库、最近查看、编辑页视频缩略图首帧。
+
+### 测试假绿
+| 问题 | 后果 | 处置 |
+|---|---|---|
+| `test:video` 沙箱缺 `_isCosManagedPath` | `ReferenceError` → `exit 2` 被当 SKIP | 补注入，改真跑（57/57） |
+| 崩溃分支用 `exit 2` | 异常与"环境缺失跳过"撞码 | 崩溃统一 `exit 1` |
+| runner 只认 exit code | 任何崩溃都能冒充跳过 | `exit 2` 必须带 `[SKIP]` 标记，否则判失败 |
+| S2g/S2h/S5h 断言按旧实现写 | 实现演进后恒假/恒真 | 对齐单一真源实现，S5h 改守真漏洞 |
+
+### 复验
+- `npm run test:all`：104 / 104，`test:video` 由 SKIP 变为真跑通过（57 项）
+- `npm run audit:ui`：总计 0 问题
+- `npm run test:deadcode`：573 个函数定义，硬死代码 0

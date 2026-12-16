@@ -621,3 +621,22 @@ button,[onclick]{-webkit-tap-highlight-color:rgba(37,99,235,.08);}
 .outdoor .ml-stat span,.outdoor .ml-row-sub,.outdoor .ml-cloud,.outdoor .ml-count{color:#999 !important;}
 .outdoor .ml-search{background:#2a2a2a !important;color:#fff !important;border-color:#555 !important;}
 .outdoor .ml-tool{background:#1a1a1a !important;border-color:#444 !important;color:#bbb !important;}
+
+
+/* ================= V10.32.2: 拇指可点达标 =================
+ * UI 审计口径: 可点击元素 < 28x28 且无 padding 补偿即报"小点击区"。
+ * 详情页/编辑页残留: 弹窗「取消」24x28、开关 44x24、「资源库 ›」51x25、「×」20x28,
+ * 双手操作或车旁戴手套时极易误触。统一补到 ≥32px, 不改变字号与配色。 */
+button.text-xs.text-gray-400,
+button.text-sm.text-gray-500{
+  min-width:32px;min-height:32px;padding:4px 10px;border-radius:8px;
+}
+button[class*="text-[11px]"][class*="text-blue-600"]{
+  min-height:32px;padding:4px 8px;
+}
+button.text-gray-400.text-xl{
+  min-width:32px;min-height:32px;display:inline-flex;align-items:center;justify-content:center;
+}
+.toggle{min-height:28px;}
+.outdoor button.text-xs.text-gray-400,
+.outdoor button.text-sm.text-gray-500{min-height:32px;}

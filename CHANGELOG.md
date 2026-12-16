@@ -19,6 +19,21 @@ COS 页可读性、代码里堆积的无效函数。
 - **E2E 脚本 IndexedDB 版本冲突**：`restore_sync_check.py` / `touch_swipe_check.py` / `thumb_coverage_check.py` / `ui_audit.py`
   写死 `indexedDB.open('tcg_poweroff', 1)`，而应用已升到 v2，审计直接抛 `VersionError`。改为不传版本并补建 `media_blobs`。
 
+- **视频缩略图抓帧优先公网直链**：`mediaThumbBox` 抓首帧时，COS 托管视频仍用 COS 直链；
+  非托管（基线/飞书）相对路径在 Web 端受同源与跨域限制抓不到帧，改用 `mediaDirectUrl` 同名映射换 Release 公网直链，
+  都拿不到才退回原路径——这正是部分视频缩略图一直黑块的原因。
+- **死代码清理后遗症**：删除函数时留下孤儿 JSDoc 与残句 `async`，导致 `05-sync.js` 解析失败（`async is not defined`、
+  `Cannot access '_autoSyncTimer' before initialization`）。已清除残留并全部 `node --check` 通过。
+
+#### 🧪 测试可信度（假绿整治）:
+- `test:video` 沙箱未注入 `_isCosManagedPath`，运行时 `ReferenceError` 后 `exit 2` 被 runner 当作 SKIP，
+  该套件长期"跳过但算绿"。现已补注入并改为真跑（57 项断言全过）。
+- 崩溃一律 `exit 1`：`test_video_playback_v1019.js`、`test_v1020_vehicles_crud.js` 的异常分支不再用 `exit 2`。
+- `scripts/run_all_tests.js` 收紧 SKIP 判定：`exit 2` 必须在输出中出现 `SKIP:`/`[SKIP]`/「主动跳过」等显式标记，
+  否则按失败处理并打 `[ERROR] 疑似测试崩溃冒充跳过`。
+- 旧断言与现实现漂移修正：S2g/S2h 对齐 `mediaThumbBox` 单一真源写法；S5h 改为守「资产表已有精确片却解析不到」这一真漏洞
+  （原「未覆盖者必须有通用片」在留档原名 100% 覆盖后已恒假）。
+
 #### 🎨 优化:
 - **资源库排版**：行内间距 10px→12px、内边距 8px/10px→10px/12px，缩略图收小后标题/副信息/标签三层视觉分块，不再挤成一坨。
 - **COS 页点击区**：目录筛选 chip 由 27px 高提到 36px（`inline-flex + min-height`），提档按钮 32px→36px，

@@ -410,4 +410,4 @@ function makeSandbox(opts) {
     process.exit(1);
   }
   console.log('V10.20 js/03-vehicles.js CRUD 冒烟测试全部通过 ✓');
-})().catch(e => { console.error('测试执行异常:', e); process.exit(2); });
+})().catch(e => { console.error('测试执行异常:', e); process.exit(1); });
