@@ -75,7 +75,9 @@ check('1.6 媒体块缺失时置空而不是留占位，保持下标对齐',
   /s\.arr\[s\.idx\]=''/.test(BOOT));
 
 check('1.7 State 写入串行化，并暴露 flushPersist() 供保存流程等待落盘',
-  /_persistChain/.test(STATE) && /flushPersist\(\)\{return _persistChain;\}/.test(STATE));
+  /_persistChain/.test(STATE) && /flushPersist\(\)\{return /.test(STATE) && /_enqueuePersist\(\)/.test(STATE));
+check('1.7b 持久化队列挂在 State 内部(只截取 State 也能自洽执行，不依赖模块级变量)',
+  !/^let _persistChain/m.test(STATE) && /_persistInFlight/.test(STATE) && /this\._enqueuePersist\(\)/.test(STATE));
 
 check('1.8 保存车型不再把「调度云端同步」谎报成同步完成',
   !/P\.stage\('调度云端同步'/.test(VEH) && /排队云端同步/.test(VEH) &&

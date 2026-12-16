@@ -51,7 +51,7 @@ check('I1e 视频加载有 onerror 兜底', /video\.onerror\s*=/.test(mediaJs));
 section('I2 删除车型不删媒体（媒体是补充）');
 const stateJs = src('js/01-state.js');
 const delBody = (stateJs.match(/removeVehicle\(id\)\{[\s\S]*?\n  \}/) || [''])[0];
-check('I2a removeVehicle 只做 splice + 持久化', /splice/.test(delBody) && /persistVehicles/.test(delBody));
+check('I2a removeVehicle 只做 splice + 持久化', /splice/.test(delBody) && /persistVehicles|_enqueuePersist/.test(delBody));
 check('I2b removeVehicle 不含任何删除文件调用', !/unlink|deleteFile|fs\.|removeItem\(.*image/i.test(delBody));
 const vehJs = src('js/03-vehicles.js');
 /* 只看实际赋值给 msg 的文案(注释里保留历史说明是合理的, 不该因此判红) */

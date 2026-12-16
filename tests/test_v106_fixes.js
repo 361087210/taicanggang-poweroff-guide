@@ -115,7 +115,7 @@ check('A17 问题4: IndexedDB持久化层存在(库tcg_poweroff/仓vehicles/键u
 check('A18 问题4: 新增/编辑保存后立即持久化(A3经State API持久化+V10.7.0自动同步调度)',
   /State\.updateVehicle\(v\.id,\{/.test(html) && /State\.addVehicle\(\{brand,series,config,display/.test(html)
   && /scheduleAutoSyncAfterSave\(\);\s*\n\s*showToast\('保存成功'\)/.test(html));
-check('A19 问题4: 删除车辆同步持久化', /VEHICLES\.splice\(idx,1\);persistVehicles\(\);/.test(html));
+check('A19 问题4: 删除车辆同步持久化', /VEHICLES\.splice\(idx,1\);(?:persistVehicles|this\._enqueuePersist)\(\);/.test(html));
 check('A20 问题4: 启动时序先恢复快照再渲染(异步IIFE包裹)', /\(async\(\)=>\{\s*\nawait loadPersistedVehicles\(\);/.test(html));
 check('A21 问题4: 照片分离上传函数存在(降采样归一+哈希文件名+vehicle_images目录)',
   /* V10.31.0: 签名新增可选逐项回调 onItem(进度/内存治理), 断言放宽为"前两参不变" */

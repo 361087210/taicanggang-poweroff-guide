@@ -243,21 +243,53 @@ function clearLocalDirty(ids){
 /* V10.32.0: 持久化串行队列
  * 背景: 连续保存/同步合并会并发 persistVehicles(), 多个 IndexedDB 事务互相排队甚至
  * 互相顶撞, 用户侧表现为"保存卡住"。改为一条链串行写入, 并对外暴露最后一次
- * 写入的 Promise(State.flushPersist), 让保存流程可以确认"已落盘"再报成功。 */
-let _persistChain=Promise.resolve(true);
-function _persistNow(){
-  _persistChain=_persistChain.then(function(){ return persistVehicles(); })
-    .catch(function(e){ console.warn('[持久化] 队列写入失败:',(e&&e.message)||e); return false; });
-  return _persistChain;
-}
+ * 写入的 Promise(State.flushPersist), 让保存流程可以确认"已落盘"再报成功。
+ * 队列挂在 State 自身(_persistChain/_enqueuePersist), 不再依赖模块级变量:
+ * 部分回归测试只截取 State 对象源码单独执行, 队列若在外部会拿到 undefined。 */
 
 const State={
   /** 只读副本: 修改副本不影响内部数组(替代直接引用VEHICLES的读侧用法) */
   get vehicles(){return VEHICLES.slice();},
   /** 只读副本: 同上(USERS) */
   get users(){return USERS.slice();},
+  /** V10.32.0: 持久化串行队列尾(内部用, 不直接对外) */
+  _persistChain:null,
+  /** V10.32.0: 上一次写入是否仍未落盘(异步); 同步写入/无写入时为 false */
+  _persistInFlight:false,
+  /** V10.32.0: 队列序号, 用于只让最后一次写入重置在飞标记 */
+  _persistSeq:0,
+  /** V10.32.0: 入队一次落盘
+   *  - 空闲时立即执行, 保留"调用即落盘"的既有语义(同步调用方/单测依赖)
+   *  - 上一次写入仍在飞时排到队尾, 避免多个 IndexedDB 事务互相顶撞
+   *  - 无 persistVehicles(单测沙箱)时安全降级, 不抛错 */
+  _enqueuePersist(){
+    const self=this;
+    if(typeof persistVehicles!=='function')return Promise.resolve(false);
+    const call=function(){
+      let r;
+      try{ r=persistVehicles(); }
+      catch(e){
+        console.warn('[持久化] 写入失败:',(e&&e.message)||e);
+        self._persistInFlight=false;
+        return Promise.resolve(false);
+      }
+      const isAsync=!!(r&&typeof r.then==='function');
+      self._persistInFlight=isAsync;
+      return isAsync?Promise.resolve(r):Promise.resolve(true);
+    };
+    const seq=++self._persistSeq;
+    const p=self._persistInFlight?self._persistChain.then(call):call();
+    self._persistChain=p.catch(function(e){
+      console.warn('[持久化] 队列写入失败:',(e&&e.message)||e);
+      return false;
+    }).then(function(v){
+      if(self._persistSeq===seq)self._persistInFlight=false;
+      return v;
+    });
+    return self._persistChain;
+  },
   /** V10.32.0: 等待当前持久化队列写完(保存流程用来确认已落盘) */
-  flushPersist(){return _persistChain;},
+  flushPersist(){return (this._persistChain&&typeof this._persistChain.then==='function')?this._persistChain:Promise.resolve(true);},
   /**
    * 新增车辆(创建语义): id自增+必填兜底+拼音+入列+持久化
    * 与旧saveVehicle新增分支逐字段一致(含steps/keyFrame/keyContainer空兜底)
@@ -290,7 +322,7 @@ const State={
      * 加 ||{} 只会制造"已做空值防护"的假象(入参为空依然抛, 与修复前一致)。 */
     Object.keys(data).forEach(k=>{ if(!(k in v)) v[k]=data[k]; });
     VEHICLES.push(v);
-    _persistNow(); // V10.6.0 问题4: 车辆数据立即持久化; V10.32.0 改走串行队列
+    this._enqueuePersist(); // V10.6.0 问题4: 车辆数据立即持久化; V10.32.0 改走串行队列
     if(typeof markLocalDirty==='function')markLocalDirty(v.id,'add');   // V10.31.2: 未上云前禁止被云端镜像反删
     if(window.Audit&&window.Audit.track)window.Audit.track('vehicle.create','vehicle',v.id,{brand:v.brand,series:v.series,display:v.display});
     return v;
@@ -315,7 +347,7 @@ const State={
     const v=VEHICLES.find(x=>x.id===id);
     if(!v)return null;
     Object.assign(v,patch);
-    _persistNow(); // V10.6.0 问题4: 同上; V10.32.0 改走串行队列
+    this._enqueuePersist(); // V10.6.0 问题4: 同上; V10.32.0 改走串行队列
     if(typeof markLocalDirty==='function')markLocalDirty(id,'edit');   // V10.31.2: 未上云前禁止被云端旧值覆盖
     if(window.Audit&&window.Audit.track)window.Audit.track('vehicle.update','vehicle',id,{detail:Object.keys(patch||{}).join(',')});
     return v;
@@ -367,7 +399,7 @@ const State={
    */
   removeVehicle(id){
     const idx=VEHICLES.findIndex(v=>v.id===id);
-    if(idx>-1){const removed=VEHICLES[idx];VEHICLES.splice(idx,1);_persistNow();
+    if(idx>-1){const removed=VEHICLES[idx];VEHICLES.splice(idx,1);this._enqueuePersist();
       if(typeof markLocalDirty==='function')markLocalDirty(id,'del');   // V10.31.2: 未上云前禁止被云端记录"复活"
       if(window.Audit&&window.Audit.track)window.Audit.track('vehicle.delete','vehicle',id,{brand:removed.brand,display:removed.display});return true;} // V10.6.0 问题4: 删除同步持久化
     return false;

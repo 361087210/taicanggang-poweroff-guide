@@ -2105,7 +2105,7 @@ function bodyHtml(){
       ? '<div class="px-4 mt-2"><button onclick="MediaLibrary.clearVehicleFocus()" ' +
         'class="ml-tag bg-blue-50 text-blue-700">只看车型：' + esc(_vehicleFocus.display) + ' ×</button></div>'
       : '') +
-    '<div class="ml-filters">' + FILTERS.map(function(f){ return chipHtml(f, st); }).join('') + '</div>' +
+    '<div class="ml-filters flex gap-2 scroll-x pb-1">' + FILTERS.map(function(f){ return chipHtml(f, st); }).join('') + '</div>' +
     '<div class="ml-cloud ' + (_cloudErr ? 'is-err' : '') + '">' +
       (_cloudErr ? esc(_cloudErr)
         : (_cloud

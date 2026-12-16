@@ -154,7 +154,8 @@
         render();
         return;
       }
-      fromLocal(S.prefix).then(function (r) {
+      /* 包一层 Promise：localKeys/head 同步抛错时也要进 catch，不能悬在半空 */
+      Promise.resolve().then(function () { return fromLocal(S.prefix); }).then(function (r) {
         S.source = 'local';
         S.items = r.items;
         S.truncated = !!r.truncated;
@@ -290,6 +291,7 @@
       b.onclick = function () {
         S.prefix = this.getAttribute('data-prefix') || '';
         S.items = []; S.marker = ''; S.truncated = false; S.source = '';
+        S.search = '';
         refresh(false);
       };
     });
