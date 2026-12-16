@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-15T23:17:24.306Z",
+  "generatedAt": "2026-12-16T20:18:14.840Z",
   "qiniu": {
     "bucket": "tcg-media",
     "cdnBase": "",
@@ -2008,37 +2008,37 @@
       "display": "奇瑞捷途JETOUR(G700-GAIA)",
       "photos": [
         {
-          "fileName": "奇瑞捷途JETOUR(G700-GAIA)_p1_5484a3d1.jpeg",
-          "sha256": "e518a2a009592f671f181ffee3cfa22cacb7f634318e04e319a9c14ec3a51eac",
-          "size": 699212,
+          "fileName": "奇瑞捷途JETOUR(G700-GAIA)_p1_d8f56fb.jpeg",
+          "sha256": "",
+          "size": 0,
           "mime": "image/jpeg",
           "qiniuKey": ""
         },
         {
-          "fileName": "奇瑞捷途JETOUR(G700-GAIA)_p2_d8f56fb.jpeg",
-          "sha256": "3c129cd492612bb9302824d4953177de2d10b9678cb6f463747b8d0a1f38498f",
-          "size": 747575,
+          "fileName": "奇瑞捷途JETOUR(G700-GAIA)_p2_5484a3d1.jpeg",
+          "sha256": "",
+          "size": 0,
           "mime": "image/jpeg",
           "qiniuKey": ""
         },
         {
-          "fileName": "奇瑞捷途JETOUR(G700-GAIA)_p3_4b34a8a7.jpeg",
-          "sha256": "b04d240c78f893ee376e92f86155d74d76a6608292108d7edb61532007090ef5",
-          "size": 606822,
+          "fileName": "奇瑞捷途JETOUR(G700-GAIA)_p3_11a4ac55.jpeg",
+          "sha256": "",
+          "size": 0,
           "mime": "image/jpeg",
           "qiniuKey": ""
         },
         {
-          "fileName": "奇瑞捷途JETOUR(G700-GAIA)_p4_11a4ac55.jpeg",
-          "sha256": "bf76ba72c68f4c0ba5fa758d8a53bfcbc9a0548680c20e11762189a26f49fb9f",
-          "size": 690635,
+          "fileName": "奇瑞捷途JETOUR(G700-GAIA)_p4_cc1a90de.jpeg",
+          "sha256": "",
+          "size": 0,
           "mime": "image/jpeg",
           "qiniuKey": ""
         },
         {
-          "fileName": "奇瑞捷途JETOUR(G700-GAIA)_p5_cc1a90de.jpeg",
-          "sha256": "132a40c01e4952c4348a22fb32a23261f9e6586f57025f0546ff01b75fed9190",
-          "size": 685249,
+          "fileName": "奇瑞捷途JETOUR(G700-GAIA)_p5_9e96c4d6.jpeg",
+          "sha256": "",
+          "size": 0,
           "mime": "image/jpeg",
           "qiniuKey": ""
         }
@@ -2903,7 +2903,16 @@
           "qiniuKey": ""
         }
       ],
-      "videos": []
+      "videos": [
+        {
+          "fileName": "tcgv_9f6cfea.mp4",
+          "sha256": "",
+          "size": 0,
+          "mime": "video/mp4",
+          "qiniuKey": "",
+          "releaseAsset": ""
+        }
+      ]
     },
     {
       "id": 97,
@@ -4083,41 +4092,6 @@
         65
       ]
     },
-    "e518a2a009592f671f181ffee3cfa22cacb7f634318e04e319a9c14ec3a51eac": {
-      "qiniuKey": "",
-      "releaseAsset": "",
-      "vehicleIds": [
-        66
-      ]
-    },
-    "3c129cd492612bb9302824d4953177de2d10b9678cb6f463747b8d0a1f38498f": {
-      "qiniuKey": "",
-      "releaseAsset": "",
-      "vehicleIds": [
-        66
-      ]
-    },
-    "b04d240c78f893ee376e92f86155d74d76a6608292108d7edb61532007090ef5": {
-      "qiniuKey": "",
-      "releaseAsset": "",
-      "vehicleIds": [
-        66
-      ]
-    },
-    "bf76ba72c68f4c0ba5fa758d8a53bfcbc9a0548680c20e11762189a26f49fb9f": {
-      "qiniuKey": "",
-      "releaseAsset": "",
-      "vehicleIds": [
-        66
-      ]
-    },
-    "132a40c01e4952c4348a22fb32a23261f9e6586f57025f0546ff01b75fed9190": {
-      "qiniuKey": "",
-      "releaseAsset": "",
-      "vehicleIds": [
-        66
-      ]
-    },
     "146483796880ccb9b85b9f8ef3f1f31ec50e81a682fa18fef8e1fae344bccb96": {
       "qiniuKey": "",
       "releaseAsset": "",
@@ -4433,7 +4407,7 @@
   "stats": {
     "vehicleCount": 100,
     "photoCount": 274,
-    "videoCount": 48,
-    "totalBytes": 21883864
+    "videoCount": 49,
+    "totalBytes": 18454371
   }
 }

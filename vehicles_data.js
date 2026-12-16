@@ -1,4 +1,4 @@
-// 飞书云端同步于 2026-12-15T01:04:49.370Z
+// 飞书云端同步于 2026-12-16T11:49:05.150Z
 window.VEHICLES = [
   {
     "id": 1,
@@ -2911,11 +2911,11 @@ window.VEHICLES = [
     "remarks": "必须先上车启动车辆再关闭电源，否则无法进行断电操作",
     "photos": 5,
     "photoPaths": [
-      "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_p1_5484a3d1.jpeg",
-      "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_p2_d8f56fb.jpeg",
-      "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_p3_4b34a8a7.jpeg",
-      "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_p4_11a4ac55.jpeg",
-      "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_p5_cc1a90de.jpeg"
+      "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_p1_d8f56fb.jpeg",
+      "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_p2_5484a3d1.jpeg",
+      "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_p3_11a4ac55.jpeg",
+      "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_p4_cc1a90de.jpeg",
+      "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_p5_9e96c4d6.jpeg"
     ],
     "photoSections": [
       "exterior",
@@ -2925,11 +2925,11 @@ window.VEHICLES = [
       "exterior"
     ],
     "photoLabels": [
-      "",
-      "",
-      "",
-      "",
-      ""
+      "车头",
+      "车尾",
+      "尾标",
+      "尾标",
+      "侧面"
     ],
     "keyPhotoRemark": "",
     "videos": 0,
@@ -4241,8 +4241,10 @@ window.VEHICLES = [
       "断电位置"
     ],
     "keyPhotoRemark": "",
-    "videos": 0,
-    "videoPaths": []
+    "videos": 1,
+    "videoPaths": [
+      "media-library/baseline/tcgv_9f6cfea.mp4"
+    ]
   },
   {
     "id": 97,
