@@ -190,23 +190,30 @@ class Feishu(object):
 
 
 # ---------------------------------------------------------------- COS
-def cos_signature(secret_id, secret_key, method, key, host, now=None, uri=None):
+def cos_signature(secret_id, secret_key, method, key, host, now=None, uri=None, query=None):
     """腾讯云 COS 请求签名(q-sign-algorithm=sha1, 只签 host 头)。
 
     uri 为参与签名的路径形态, 默认按百分号编码; 含非 ASCII 的 key 需要传原始路径,
     见 cos_delete 里的两种形态试探。
+
+    query: 分块上传(uploadId/partNumber/uploads)这类带查询串的请求需要一并签名,
+           参数名小写后按字典序拼进 q-url-param-list。
     """
     start = int(now if now is not None else time.time()) - 60
     end = start + 900
     key_time = '%d;%d' % (start, end)
     sign_key = hmac.new(secret_key.encode(), key_time.encode(), hashlib.sha1).hexdigest()
     uri = uri if uri is not None else '/' + urllib.parse.quote(key, safe='/~')
-    http_string = '%s\n%s\n\nhost=%s\n' % (method.lower(), uri, host)
+    pairs = sorted(((str(k).lower(), str(v)) for k, v in (query or {}).items()),
+                   key=lambda kv: kv[0])
+    qs = '&'.join('%s=%s' % (k, urllib.parse.quote(v, safe='-_.~')) for k, v in pairs)
+    qlist = ';'.join(k for k, _ in pairs)
+    http_string = '%s\n%s\n%s\nhost=%s\n' % (method.lower(), uri, qs, host)
     string_to_sign = 'sha1\n%s\n%s\n' % (key_time, hashlib.sha1(http_string.encode()).hexdigest())
     signature = hmac.new(sign_key.encode(), string_to_sign.encode(), hashlib.sha1).hexdigest()
     return ('q-sign-algorithm=sha1&q-ak=%s&q-sign-time=%s&q-key-time=%s'
-            '&q-header-list=host&q-url-param-list=&q-signature=%s'
-            % (secret_id, key_time, key_time, signature))
+            '&q-header-list=host&q-url-param-list=%s&q-signature=%s'
+            % (secret_id, key_time, key_time, qlist, signature))
 
 
 def _cos_code(body):
@@ -214,7 +221,7 @@ def _cos_code(body):
     return m.group(1) if m else (body or '')[:120]
 
 
-def _cos_send(method, key, body=None, extra_headers=None, timeout=60, retries=1):
+def _cos_send(method, key, body=None, extra_headers=None, timeout=60, retries=1, query=None):
     """签名发一个 COS 请求, 返回 (http_status, 响应文本); 签名不匹配时换 Uri 形态重试。
 
     请求路径一律发百分号编码形式(HTTP 请求行不能带非 ASCII), 但签名用的 Uri 形态
@@ -231,11 +238,16 @@ def _cos_send(method, key, body=None, extra_headers=None, timeout=60, retries=1)
     encoded = '/' + urllib.parse.quote(key, safe='/~')
     raw = '/' + key
     forms = [raw, encoded] if raw != encoded else [encoded]
-    url = 'https://%s%s' % (COS_HOST, encoded)
+    qs = ''
+    if query:
+        qs = '?' + '&'.join('%s=%s' % (k, urllib.parse.quote(str(v), safe='-_.~'))
+                            for k, v in sorted(query.items(), key=lambda kv: str(kv[0]).lower()))
+    url = 'https://%s%s%s' % (COS_HOST, encoded, qs)
     for i, uri in enumerate(forms):
         hdrs = {
             'Host': COS_HOST,
-            'Authorization': cos_signature(secret_id, secret_key, method, key, COS_HOST, uri=uri),
+            'Authorization': cos_signature(secret_id, secret_key, method, key, COS_HOST,
+                                           uri=uri, query=query),
         }
         if extra_headers:
             hdrs.update(extra_headers)

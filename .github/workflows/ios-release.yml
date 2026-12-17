@@ -291,7 +291,6 @@ jobs:
           TCG_COS_SECRET_ID: ${{ secrets.TCG_COS_SECRET_ID }}
           TCG_COS_SECRET_KEY: ${{ secrets.TCG_COS_SECRET_KEY }}
         run: |
-          python3 -m pip install --quiet cos-python-sdk-v5
           TAG=${GITHUB_REF#refs/tags/}
           if ! python3 scripts/cos_release_sync.py --tag "${TAG}" --ipa "tcg_poweroff_v${APP_VERSION}_ios.ipa" --no-version-write; then
             echo "::warning::COS 同步 IPA 失败(仍可从 GitHub Release 下载)"

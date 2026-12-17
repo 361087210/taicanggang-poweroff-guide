@@ -36,6 +36,7 @@ V10.33.6 现场问题: GitHub Release 在国内网络经常连不上/极慢, 用
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -45,7 +46,8 @@ import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from process_media_delete_queue import COS_HOST, _cos_send, cos_head, env, log  # noqa: E402
+from process_media_delete_queue import (  # noqa: E402
+    COS_HOST, _cos_send, cos_head, cos_signature, env, log)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VERSION_FILE = os.path.join(ROOT, 'version.json')
@@ -98,51 +100,99 @@ def _head_size(key):
         raise RuntimeError('COS HEAD %s -> HTTP %s' % (key, e.code))
 
 
-def _bucket():
-    return os.environ.get('TCG_COS_BUCKET') or COS_HOST.split('.')[0]
+
+PART_SIZE = 1024 * 1024  # COS 分块最小 1MB(最后一块除外)
 
 
-def _sdk_put(local, key, ctype, cache_control, size):
-    """官方 SDK 上传(推荐路径): upload_file 自动分块 + 多线程 + 断点式重试。
+def _xml_tag(text, tag):
+    m = re.search(r'<%s>([^<]+)</%s>' % (tag, tag), text or '')
+    return m.group(1) if m else None
 
-    为什么放弃单次 PUT: GitHub Actions(AWS) 到腾讯云上海跨境链路上, 18MB APK
-    一次性 write 会被中间设备掐断(Broken pipe / HTTP2 framing error), 手写 curl
-    请求又因签名细节被 COS 判 403。官方 SDK 的 upload_file 用 2MB 分块上传,
-    单块失败只补该块, 是这条链路上最稳的做法。SDK 不可用时返回 None 交回兜底。
+
+def _cos_raw(method, key, query=None, body=None, headers=None, timeout=120):
+    """直接发一个 COS 请求并拿到响应头(分块上传需要 ETag), 失败不抛异常。"""
+    import urllib.request
+
+    sid = env('TCG_COS_SECRET_ID')
+    skey = env('TCG_COS_SECRET_KEY')
+    enc = '/' + urllib.parse.quote(key, safe='/~')
+    qs = ''
+    if query:
+        qs = '?' + '&'.join('%s=%s' % (k, urllib.parse.quote(str(v), safe='-_.~'))
+                            for k, v in sorted(query.items(), key=lambda kv: str(kv[0]).lower()))
+    url = 'https://%s%s%s' % (COS_HOST, enc, qs)
+    h = {'Host': COS_HOST,
+         'Authorization': cos_signature(sid, skey, method, key, COS_HOST, uri=enc, query=query)}
+    if headers:
+        h.update(headers)
+    req = urllib.request.Request(url, data=body, headers=h, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, dict(r.headers), r.read().decode('utf-8', 'replace')
+    except urllib.error.HTTPError as e:
+        return e.code, dict(e.headers or {}), e.read().decode('utf-8', 'replace')
+
+
+def _multipart_put(local, key, ctype, cache_control, size):
+    """分块上传(initiate -> upload_part xN -> complete), 每块 1MB 独立请求。
+
+    为什么不用单次 PUT / 官方 SDK:
+      - 单次 PUT: GitHub Actions(美区) 到 COS 上海跨境链路上, 十几 MB 一次 write
+        会被中间设备掐断(Broken pipe / HTTP2 framing), 实测必失败;
+      - 官方 SDK upload_file: 在本链路出现过无响应的长时间挂起(20 分钟不结束);
+      - 结论: 1MB 小块 + 每块独立连接 + 有限重试, 是这个环境下唯一可控的方式。
     """
+    st, hd, body = _cos_raw('POST', key, query={'uploads': ''}, body=b'',
+                            headers={'Content-Type': 'application/xml'}, timeout=60)
+    if st != 200:
+        return None, 'initiate HTTP %s %s' % (st, (body or '')[:200])
+    uid = _xml_tag(body, 'UploadId')
+    if not uid:
+        return None, 'initiate 无 UploadId: %s' % (body or '')[:200]
+    parts = []
     try:
-        from qcloud_cos import CosConfig, CosS3Client
-    except Exception:
-        return None
-    try:
-        cfg = CosConfig(Region=os.environ.get('TCG_COS_REGION') or 'ap-shanghai',
-                        SecretId=env('TCG_COS_SECRET_ID'),
-                        SecretKey=env('TCG_COS_SECRET_KEY'), Scheme='https')
-        # timeout=60: 跨境单块上传若卡住要尽快失败重试, 不能无限挂着
-        client = CosS3Client(cfg, retry=5, timeout=60)
+        with open(local, 'rb') as f:
+            num = 1
+            while True:
+                chunk = f.read(PART_SIZE)
+                if not chunk:
+                    break
+                done = False
+                for attempt in range(3):
+                    try:
+                        pst, phd, pbody = _cos_raw(
+                            'PUT', key, query={'partNumber': num, 'uploadId': uid}, body=chunk,
+                            headers={'Content-Type': 'application/octet-stream'}, timeout=180)
+                    except Exception as e:
+                        log('    [warn] 分块 %d 第 %d 次异常: %s' % (num, attempt + 1, str(e)[:120]))
+                        time.sleep(2)
+                        continue
+                    if pst == 200:
+                        etag = (phd.get('ETag') or phd.get('Etag') or '').strip()
+                        parts.append((num, etag))
+                        done = True
+                        break
+                    log('    [warn] 分块 %d 第 %d 次 HTTP %s %s'
+                        % (num, attempt + 1, pst, (pbody or '')[:120]))
+                    time.sleep(2)
+                if not done:
+                    raise RuntimeError('分块 %d 上传失败' % num)
+                num += 1
+        xml = '<CompleteMultipartUpload>' + ''.join(
+            '<Part><PartNumber>%d</PartNumber><ETag>%s</ETag></Part>' % (pn, et)
+            for pn, et in parts) + '</CompleteMultipartUpload>'
+        st, hd, body = _cos_raw('POST', key, query={'uploadId': uid}, body=xml.encode('utf-8'),
+                                headers={'Content-Type': 'application/xml'}, timeout=180)
+        if st != 200:
+            raise RuntimeError('complete HTTP %s %s' % (st, (body or '')[:200]))
     except Exception as e:
-        log('    [warn] SDK 初始化失败: %s' % str(e)[:160])
-        return None
-    extra = {'ContentType': ctype}
-    if cache_control:
-        extra['CacheControl'] = cache_control
-    last = ''
-    for attempt in range(3):
         try:
-            if size >= 4 * 1024 * 1024:
-                client.upload_file(Bucket=_bucket(), Key=key, LocalFilePath=local,
-                                   PartSize=1, MAXThread=5, EnableMD5=False, **extra)
-            else:
-                with open(local, 'rb') as f:
-                    client.put_object(Bucket=_bucket(), Key=key, Body=f, **extra)
-            log('    [sdk] 上传成功 %s (%d bytes)' % (key, size))
-            return 200, ''
-        except Exception as e:
-            last = str(e)[:200]
-            log('    [warn] SDK 上传第 %d 次失败: %s' % (attempt + 1, last))
-            time.sleep(3 * (attempt + 1))
-    return 0, last
-
+            _cos_raw('DELETE', key, query={'uploadId': uid}, timeout=60)
+        except Exception:
+            pass
+        return None, str(e)[:200]
+    log('    [mpu] 分块上传完成 %s (%d 块, %d bytes)' % (key, len(parts), size))
+    return 200, ''
 
 def cos_put(local, key, cache_control=None, force=False):
     """上传一个本地文件到 COS; 已存在且大小一致则跳过。返回 (ok, skipped_or_msg)。"""
@@ -165,19 +215,18 @@ def cos_put(local, key, cache_control=None, force=False):
     headers = {'Content-Type': _ctype(local), 'Content-Length': str(size)}
     if cache_control:
         headers['Cache-Control'] = cache_control
-    # V10.33.6: 优先官方 SDK(分块上传, 跨境断链可只补失败块); 再回退 urllib 单次 PUT
+    # V10.33.6: 大文件走自研分块上传(1MB/块, 抗跨境断链); 失败再退回单次 PUT
     status, body = None, ''
     if size >= 4 * 1024 * 1024:
         try:
-            got = _sdk_put(local, key, _ctype(local), cache_control, size)
+            got = _multipart_put(local, key, _ctype(local), cache_control, size)
         except Exception as e:
-            log('    [warn] SDK 上传异常(回退 urllib): %s' % e)
+            log('    [warn] 分块上传异常(回退单次 PUT): %s' % str(e)[:160])
             got = None
-        if got and got[0] in (200, 204):
+        if got and got[0] == 200:
             status, body = got
         elif got:
-            status, body = got  # 明确失败就不再用 urllib 重复撞同一面墙
-            log('    [fail] SDK 上传未成功, 标记失败待重试')
+            log('    [warn] 分块上传失败(%s), 回退单次 PUT' % got[1])
     if status is None:
         status, body = _cos_send('PUT', key, data, headers, timeout=600, retries=2)
     if status not in (200, 204):

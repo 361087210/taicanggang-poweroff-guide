@@ -283,7 +283,6 @@ jobs:
           TCG_COS_SECRET_ID: ${{ secrets.TCG_COS_SECRET_ID }}
           TCG_COS_SECRET_KEY: ${{ secrets.TCG_COS_SECRET_KEY }}
         run: |
-          python3 -m pip install --quiet cos-python-sdk-v5
           TAG=${GITHUB_REF#refs/tags/}
           APK="release/tcg_poweroff_v${APP_VERSION}.apk"
           SHA="release/tcg_poweroff_v${APP_VERSION}.apk.sha256"
