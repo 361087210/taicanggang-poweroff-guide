@@ -1248,10 +1248,19 @@ async function saveVehicle(){
               /* V10.33.2 修复「进度条显示上云成功、实际没删」:
                * 旧版只 catch 打日志, UI 早就弹了"已同步"。现在推送后回查队列,
                * 仍有滞留项就地提示(队列会在下次联网/进资源库时自动重试)。 */
-              Promise.resolve(MediaLibrary.flushDeleteQueue()).then(function(){
+              Promise.resolve(MediaLibrary.flushDeleteQueue()).then(function(r){
                 try{
                   var left=(typeof MediaLibrary.pendingDeleteCount==='function')?MediaLibrary.pendingDeleteCount():0;
-                  if(left>0)showToast('云端删除暂未完成，'+left+' 项已排队自动重试');
+                  /* V10.33.4: flush 现在回传 {ok, submitted, pending, reason}。
+                   * 未提交必须说清原因, 不能再用「暂未完成」糊过去 —— 否则用户
+                   * 以为在排队, 实际云端队列里没有这条请求, COS 永远不会删。 */
+                  if(!r||r.ok!==true){
+                    showToast('云端清理未提交：'+((r&&r.reason)||'未知原因')+(left?'，'+left+' 项已存本机队列':''));
+                  }else if(left>0){
+                    showToast('云端删除处理中，'+left+' 项已排队重试');
+                  }else{
+                    showToast('云端清理已提交，15 分钟内完成核验');
+                  }
                 }catch(e2){}
               }).catch(function(e){console.warn('[车型] 删除队列即时上云失败',e&&e.message);});
             }

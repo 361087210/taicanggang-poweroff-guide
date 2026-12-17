@@ -58,10 +58,11 @@ check('1.4 独享媒体仍走 回收站+墓碑+云端硬删 三件套',
 check('1.5 删除队列有可回查的待处理计数导出',
   /pendingDeleteCount\s*:/.test(LIB));
 
+/* V10.33.4: 提示语义升级为结构化结果——未提交/处理中/已提交三态, 不再笼统说"暂未完成" */
 check('1.6 保存车型后回查删除队列, 未清零不再谎报纯成功',
   /flushDeleteQueue\(\)/.test(VEH) && /pendingDeleteCount\(\)/.test(VEH) &&
-  /云端删除暂未完成/.test(VEH),
-  'saveVehicle 未回查 pendingDeleteCount');
+  /云端清理未提交/.test(VEH) && /云端删除处理中/.test(VEH),
+  'saveVehicle 未回查 pendingDeleteCount 或未区分提交失败/处理中');
 
 /* ---- 需求1 行为级验证: 真正跑一遍 MediaLibrary 的删除链路 ---- */
 const vm = require('vm');

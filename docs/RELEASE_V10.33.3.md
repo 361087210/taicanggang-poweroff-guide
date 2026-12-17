@@ -1,3 +1,14 @@
+---
+AIGC:
+    Label: "1"
+    ContentProducer: 001191440300708461136T1XGW3
+    ProduceID: f648e86f5ed916b055a1d1b5623eab41_efffbd82f9cc11f1a94f525400de85a5
+    ReservedCode1: /uW/gBlGZ7d3o5f0DzyAqCQ8AyBMJvgcklWsFgTMg+0I89fDtyOyxwAA1mEdffHkWtsD4TKHx8wCZP2QTMYA3TOOmpTkrzhDWlk2XzSyVU2DIA0hMVdmTjyKc2pLuh5xqM77lBaO72mVZaIaFsMpeo+7UxnUYwvHU3zuLP3O5QY382VpeXBarYRpWzQ=
+    ContentPropagator: 001191440300708461136T1XGW3
+    PropagateID: f648e86f5ed916b055a1d1b5623eab41_efffbd82f9cc11f1a94f525400de85a5
+    ReservedCode2: /uW/gBlGZ7d3o5f0DzyAqCQ8AyBMJvgcklWsFgTMg+0I89fDtyOyxwAA1mEdffHkWtsD4TKHx8wCZP2QTMYA3TOOmpTkrzhDWlk2XzSyVU2DIA0hMVdmTjyKc2pLuh5xqM77lBaO72mVZaIaFsMpeo+7UxnUYwvHU3zuLP3O5QY382VpeXBarYRpWzQ=
+---
+
 # RELEASE V10.33.3
 
 - 版本：10.33.3（versionCode 103303）
@@ -91,3 +102,4 @@ media_delete_queue.json
 4. **门禁红灯必须先归因**：区分「环境问题」「口径问题」「真实数据缺口」，前两类修测试，第三类如实上报，禁止用占位数据让它变绿。
 5. **提交前跑**：`npm run test:v10333 && npm run test:all && npm run test:deadcode && npm run test:ci-coverage && npm run test:version`。
 6. **本地 node_modules 与 lock 保持一致**：拉代码后先 `npm ci`，避免 jsdom 版本漂移制造假红。
+*（内容由AI生成，仅供参考）*

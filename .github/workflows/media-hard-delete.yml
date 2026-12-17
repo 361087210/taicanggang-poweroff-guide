@@ -20,6 +20,10 @@ on:
         type: string
         required: false
         default: ''
+      recheck_done:
+        description: '同时复核历史 done 项(用 COS HEAD 捞出"状态成功但对象还在"的假删除)'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -78,7 +82,9 @@ jobs:
           TCG_COS_REGION: ap-shanghai
           # 删 Release 资产需要 repo contents: write
           GH_TOKEN: ${{ secrets.SYNC_TOKEN || secrets.GH_TOKEN }}
-        run: python3 scripts/process_media_delete_queue.py
+        # V10.33.4: 定时任务一律带 --recheck-done, 用 COS HEAD 复核历史 done,
+        # 把"队列显示成功但对象仍在"的假删除自动拉回 pending 重删(每项 24h 节流)。
+        run: python3 scripts/process_media_delete_queue.py --recheck-done
 
       - name: Commit media deletions
         if: ${{ !inputs.probe }}

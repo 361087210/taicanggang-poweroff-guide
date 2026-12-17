@@ -652,8 +652,13 @@ const P5 = 'vehicle_videos/车A/v.mp4';
     );
     const byPath = {};
     merged.forEach((it) => { byPath[it.path] = it; });
-    check('F25 状态优先级 error > pending', byPath[P1].status === 'error');
-    check('F26 状态优先级 done 最高', byPath[P2].status === 'done');
+    check('F25 新 at 胜: 本机新 pending 不被云端旧 error 覆盖', byPath[P1].status === 'pending');
+    check('F26 新 at 胜: 云端新 pending 不被本机旧 done 覆盖', byPath[P2].status === 'pending');
+    const tieMerge = ML.deleteQueueMerge(
+      [{ path: P1, status: 'pending', at: 10 }],
+      [{ path: P1, status: 'done', at: 10 }]
+    );
+    check('F26b 同 at 时按 done > error > pending 收敛', tieMerge[0].status === 'done');
     check('F27 远端新增并入', !!byPath[P3]);
     check('F28 非法条目被过滤', merged.length === 3, merged.length);
     check('F29 空输入返回空数组', ML.deleteQueueMerge(null, undefined).length === 0);

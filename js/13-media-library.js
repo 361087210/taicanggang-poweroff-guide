@@ -1229,15 +1229,28 @@ function hardDelete(path){
   }
 }
 
-/** 硬删除落地: 队列 + 回收站审计记录 + 墓碑, 并尽力立刻删飞书文件 */
-function runHardDelete(path, kind){
+/**
+ * 硬删除落地: 队列 + 回收站审计记录 + 墓碑 + 真实云端提交。
+ *
+ * V10.33.4【真修复: 「已排队」不等于「已提交」】
+ * 旧实现写完 localStorage 就把进度条标成「云端清理 done」并 success,
+ * 队列上云是 3 秒后 fire-and-forget 的 _scheduleDeleteQueueSync,
+ * 失败只 console.warn —— 用户看到成功, 云端队列里根本没有这条请求,
+ * CI 于是「待处理 0 条」, COS 对象纹丝不动。现在:
+ *   ① 立即 await deleteQueueSync(), 拿到 ok/submitted/reason;
+ *   ② COS 即时删除 await 且带超时, 失败原因写进结果;
+ *   ③ 只有「队列真提交成功」才标云端清理 done; 否则进度条 fail 并给出可执行原因。
+ * @returns {Promise<{ok:boolean, submitted:boolean, cos:boolean|null, reason:string}>}
+ */
+async function runHardDelete(path, kind){
   const owners = _ownersOf(path);
   const cf = _cloud && _cloud.byPath && _cloud.byPath[path];
   const _name = (cf && cf.name) || String(path).split('/').pop();
   const P = _prog();
-  if(P) P.open({ title: '彻底删除媒体', subtitle: _name, stages: ['写入删除队列', '本地隐藏', '云端清理'] });
+  const out = { ok: false, submitted: false, cos: null, reason: '' };
+  if(P) P.open({ title: '彻底删除媒体', subtitle: _name, stages: ['写入删除队列', '本地隐藏', 'COS 对象', '云端队列'] });
   enqueueHardDelete(path, kind, owners);
-  if(P){ P.stage('写入删除队列', 'done'); P.stage('本地隐藏', 'active'); P.set(50, '正在从资源库移除…'); }
+  if(P){ P.stage('写入删除队列', 'done'); P.stage('本地隐藏', 'active'); P.set(35, '正在从资源库移除…'); }
   /* 审计: 回收站保留一条 purged 记录(不可恢复, 但能看到"谁在何时彻底删了什么") */
   moveToTrash(path, 'hard_delete', kind, owners);
   markPurged(path);
@@ -1249,23 +1262,72 @@ function runHardDelete(path, kind){
   closeDeleteChoice();
   closePreview();
   render();
-  _toast('已彻底删除，云端清理任务已排队');
-  if(P){ P.stage('本地隐藏', 'done'); P.stage('云端清理', 'active'); P.set(75, '正在提交云端清理任务…'); }
+  _toast('已从本机移除，正在提交云端清理…');
+  if(P){ P.stage('本地隐藏', 'done'); P.stage('COS 对象', 'active'); P.set(55, '正在删除 COS 对象…'); }
   _scheduleRegistrySync();
-  _scheduleDeleteQueueSync();
-  if(P){ P.stage('云端清理', 'done'); P.success('已彻底删除', '「' + _name + '」已移除，云端清理任务已排队（约15分钟内完成）'); }
-  /* V10.29.2: COS 托管资产 → 尽力而为立即删对象; 失败不影响流程(队列兜底) */
+
+  /* 1) COS 对象: 立即删, 限时 20 秒; 失败交给后台队列兜底, 但结果要如实记录 */
   if(_cosManaged(path) && window.TCG_COS && typeof window.TCG_COS.remove === 'function'){
-    window.TCG_COS.remove(path).catch(function(e){
-      console.warn('[资源库] COS 对象即时删除失败, 已留给后台队列', e && e.message);
-    });
+    try{
+      await Promise.race([
+        window.TCG_COS.remove(path),
+        new Promise(function(_r, rej){ setTimeout(function(){ rej(new Error('COS 删除超时(20s)')); }, 20000); })
+      ]);
+      out.cos = true;
+      if(P) P.stage('COS 对象', 'done');
+    }catch(e){
+      out.cos = false;
+      out.reason = 'COS 即时删除失败: ' + ((e && e.message) || e);
+      console.warn('[资源库] COS 对象即时删除失败, 已留给后台队列', out.reason);
+      if(P) P.stage('COS 对象', 'done', '已交给后台清理');
+    }
+  }else{
+    if(P) P.stage('COS 对象', 'done', '非 COS 托管');
   }
+
+  /* 2) 云端队列: 同步等待真实上传结果, 不再 fire-and-forget */
+  if(P){ P.stage('云端队列', 'active'); P.set(80, '正在提交云端清理队列…'); }
+  let q;
+  try{ q = await deleteQueueSync(); }
+  catch(e){ q = { ok: false, submitted: false, pending: deleteQueuePending().length, reason: ((e && e.message) || e) }; }
+  out.submitted = !!(q && q.ok && q.submitted);
+  out.ok = !!(q && q.ok);
+  if(!q || !q.ok) out.reason = (out.reason ? out.reason + '；' : '') + '云端队列未提交: ' + ((q && q.reason) || '未知原因');
+  const pending = (q && typeof q.pending === 'number') ? q.pending : deleteQueuePending().length;
+
+  /* 3) 飞书云盘: 尽力而为, 失败不影响队列兜底 */
   if(cf && cf.token && window.FeishuAPI && typeof window.FeishuAPI.driveDeleteFile === 'function'){
-    window.FeishuAPI.driveDeleteFile(cf.token).catch(function(e){
-      /* 失败没关系: 队列里还有这条请求, 工作流会按路径再删一次 */
-      console.warn('[资源库] 飞书文件即时删除失败, 已留给后台队列', e && e.message);
-    });
+    try{ await window.FeishuAPI.driveDeleteFile(cf.token); }
+    catch(e){ console.warn('[资源库] 飞书文件即时删除失败, 已留给后台队列', e && e.message); }
   }
+
+  _markMediaCloudAt();
+  if(q && q.ok){
+    if(P){
+      P.stage('云端队列', 'done');
+      P.success('已彻底删除', out.submitted
+        ? '「' + _name + '」已移除；COS 对象' + (out.cos === true ? '已删除' : '已交给后台清理') + '，云端队列已提交（15 分钟内完成核验）'
+        : '「' + _name + '」已移除；云端队列已是最新，无需重提');
+    }
+    _toast('已彻底删除，云端队列已提交');
+    _scheduleDeleteQueueSync();   // 顺手再对一次，收敛多端并发
+  }else{
+    const msg = '「' + _name + '」已从本机移除，但云端清理未提交：' + (out.reason || '未知原因');
+    if(P) P.fail('云端清理未提交', msg + '\n本机仍有 ' + pending + ' 项待提交，联网或切回组长身份后点「重试云端清理」');
+    _toast('云端清理未提交：' + (out.reason || '未知原因'));
+  }
+  return out;
+}
+
+/** 队列滞留项一键重提(资源库/回收站入口用), 真实回传结果 */
+async function retryDeleteQueue(){
+  const r = await deleteQueueSync();
+  if(r && r.ok){
+    _toast(r.submitted ? '云端清理队列已重新提交' : '云端队列已是最新');
+  }else{
+    _toast('仍未能提交：' + ((r && r.reason) || '未知原因'));
+  }
+  return r;
 }
 
 /** 云端实测结果里移除一个路径(不影响后端, 只对齐本次会话的计数) */
@@ -1470,9 +1532,15 @@ function deleteQueuePending(){
 }
 
 /**
- * 队列合并(纯函数): 同一路径只留一条, 状态优先 done > error > pending, 同状态取较新。
- * 用于「下载云端 → 并集 → 上传」, 避免两台设备同时删除时互相覆盖,
- * 也避免已完成的清理被旧请求重新打开。
+ * 队列合并(纯函数): 同一路径只留一条。
+ *
+ * V10.33.4【真修复: 新删除请求被旧 done 记录吞掉】
+ * 旧规则「状态优先 done > error > pending, 同状态取较新」的致命后果:
+ *   云端留着该路径历史 done 记录 → 用户再次删除同一张图, 本机写入 at 更新的
+ *   pending → 合并时 done 胜出 → 上传到云端仍是 done → CI 打印
+ *   「共 N 条, 待处理 0 条」→ COS 对象永远不删, App 却已提示「已排队」。
+ * 正确语义: **请求时间(at)新者胜**(新意图必须覆盖历史结果);
+ *   仅当 at 相同(同一请求的多端副本)才用 done > error > pending 收敛。
  */
 function deleteQueueMerge(localList, remoteList){
   const norm = function(x){ return String(x || '').trim().toLowerCase(); };
@@ -1485,10 +1553,10 @@ function deleteQueueMerge(localList, remoteList){
       if(!it || !it.path) return;
       const p = it.path;
       const cur = byId[p];
-      if(!cur || rank(it) > rank(cur) ||
-         (rank(it) === rank(cur) && (Number(it.at) || 0) >= (Number(cur.at) || 0))){
-        byId[p] = it;
-      }
+      if(!cur){ byId[p] = it; return; }
+      const a = Number(it.at) || 0;
+      const b = Number(cur.at) || 0;
+      if(a > b || (a === b && rank(it) > rank(cur))) byId[p] = it;
     });
   });
   /* norm 仅用于兜底去重(路径大小写/空白差异), 正常路径互不相同 */
@@ -1511,6 +1579,10 @@ function enqueueHardDelete(path, kind, owners){
   if(!path) return null;
   const list = _delQStore();
   const isVideo = kind === 'video' || (!kind && _videoLike(path));
+  /* V10.33.4: at 必须严格大于该路径历史记录, 否则设备时钟回拨/两秒内重复删除
+   * 会产生 "at 更小" 的新请求, 合并时被旧结果压掉, 删除意图再次丢失。 */
+  const prev = list.find(function(it){ return it.path === path; });
+  const prevAt = prev ? (Number(prev.at) || 0) : 0;
   const rec = {
     path: path,
     kind: isVideo ? 'video' : 'photo',
@@ -1518,7 +1590,7 @@ function enqueueHardDelete(path, kind, owners){
     owners: owners || [],
     status: 'pending',
     tries: 0,
-    at: Date.now()
+    at: Math.max(Date.now(), prevAt + 1)
   };
   const i = list.findIndex(function(it){ return it.path === path; });
   if(i >= 0) list[i] = rec; else list.push(rec);
@@ -1526,37 +1598,73 @@ function enqueueHardDelete(path, kind, owners){
   return rec;
 }
 
+/* V10.33.4: 队列提交状态落盘, 让 UI 能区分「真的提交到云端」与「只写在本机」。
+ * 旧版 deleteQueueSync 只返回 true/false 且失败仅 console.warn, 用户侧看到的是
+ * "已排队/云端清理 done", 云端队列里其实没有这条请求 —— 就是现场「删不掉」的假象。 */
+const DELETE_QUEUE_STATUS_KEY = 'tcg_media_delete_queue_status';
+function _delQStatusWrite(patch){
+  try{
+    if(typeof localStorage === 'undefined') return;
+    const prev = JSON.parse(localStorage.getItem(DELETE_QUEUE_STATUS_KEY) || '{}') || {};
+    localStorage.setItem(DELETE_QUEUE_STATUS_KEY, JSON.stringify(Object.assign(prev, patch)));
+  }catch(e){}
+}
+/** 最近一次队列提交结果 + 当前滞留数, 供资源库/回收站/删除弹窗展示 */
+function deleteQueueStatus(){
+  let s = {};
+  try{
+    if(typeof localStorage !== 'undefined') s = JSON.parse(localStorage.getItem(DELETE_QUEUE_STATUS_KEY) || '{}') || {};
+  }catch(e){ s = {}; }
+  s.pending = deleteQueuePending().length;
+  return s;
+}
+
 /**
  * 队列增量上云: 下载 → 并集 → 有变化才上传。
- * 离线/未配置飞书接口时静默失败, 本机队列保留, 下次进入资源库再试。
+ * V10.33.4: 不再用 bool 糊掉失败原因; 返回 {ok, submitted, pending, reason},
+ * 调用方(硬删除 UI/车型保存)据此展示真实结果, 未提交时必须让用户看见。
  */
 async function deleteQueueSync(){
-  if(typeof downloadJsonFromDataFeishu !== 'function' || typeof uploadJsonToDataFeishu !== 'function') return false;
-  if(!window.FeishuAPI || typeof window.FeishuAPI.getTenantToken !== 'function') return false;
-  if(_delQSyncing) return false;   // V10.31.2: 防重入, 避免并发互相覆盖队列
+  const fail = function(reason){
+    _delQStatusWrite({ lastAttemptAt: Date.now(), lastOkAt: null, lastReason: reason, lastSubmitted: false });
+    console.warn('[资源库] 删除队列未上云: ' + reason);
+    return { ok: false, submitted: false, pending: deleteQueuePending().length, reason: reason };
+  };
+  if(typeof downloadJsonFromDataFeishu !== 'function' || typeof uploadJsonToDataFeishu !== 'function')
+    return fail('当前环境没有飞书数据接口');
+  if(!window.FeishuAPI || typeof window.FeishuAPI.getTenantToken !== 'function')
+    return fail('飞书接口未就绪');
+  if(!_canEdit()) return fail('当前身份没有编辑权限(仅组长可提交云端清理)');
+  if(_delQSyncing) return { ok: false, submitted: false, pending: deleteQueuePending().length, reason: '上一次提交仍在进行' };
   _delQSyncing = true;
   try{
-    const token = await window.FeishuAPI.getTenantToken();
+    let token = null;
+    try{ token = await window.FeishuAPI.getTenantToken(); }
+    catch(e){ return fail('飞书鉴权失败: ' + ((e && e.message) || e)); }
+    if(!token) return fail('飞书鉴权未返回 token');
     let remote = null;
-    let downloadOk = true;
     try{ remote = await downloadJsonFromDataFeishu(token, DELETE_QUEUE_CLOUD_FILE); }
-    catch(e){ downloadOk = false; remote = null; }
-    /* V10.31.2: 云端队列读不到(限流/网络抖动)时不得当成空队列覆盖上传 ——
-     * 那会把其他设备排队中的删除请求冲掉, 那些云端对象就永远清不掉。 */
-    if(!downloadOk){
-      console.warn('[资源库] 删除队列云端读取失败, 保留本地队列待重试');
-      return false;
-    }
+    catch(e){ return fail('云端队列读取失败(未上传, 避免覆盖其他设备的请求): ' + ((e && e.message) || e)); }
     const remoteItems = (remote && Array.isArray(remote.items)) ? remote.items : [];
     const merged = deleteQueueMerge(_delQStore(), remoteItems);
     _delQCache = merged;
     _delQSave();
+    let submitted = false;
     if(JSON.stringify(merged) !== JSON.stringify(remoteItems)){
-      await uploadJsonToDataFeishu(token, DELETE_QUEUE_CLOUD_FILE,
-        JSON.stringify({ version: 1, updatedAt: Date.now(), items: merged }));
+      try{
+        await uploadJsonToDataFeishu(token, DELETE_QUEUE_CLOUD_FILE,
+          JSON.stringify({ version: 1, updatedAt: Date.now(), items: merged }));
+      }catch(e){
+        return fail('队列上传失败: ' + ((e && e.message) || e));
+      }
+      submitted = true;
       _markMediaCloudAt();   // 云端清理队列变化同样属于"媒体状态变化"
     }
-    return true;
+    _delQStatusWrite({
+      lastAttemptAt: Date.now(), lastOkAt: Date.now(), lastReason: '',
+      lastSubmitted: submitted, lastCount: merged.length
+    });
+    return { ok: true, submitted: submitted, pending: deleteQueuePending().length, reason: '' };
   }finally{
     _delQSyncing = false;
   }
@@ -2590,6 +2698,14 @@ function _cosPersistChanged(hit){
   if(typeof window !== 'undefined' && typeof window.renderVehicles === 'function') {
     try { window.renderVehicles(); } catch(e){}
   }
+  /* V10.33.4【云端同步真打通: 删除后必须把车型数据推上去】
+   * 旧版只 markLocalDirty + persistVehicles, 不调度自动同步 ——
+   * 云端 vehicle_sync_data.json 里的 photoPaths/videoPaths 仍指着已删的媒体,
+   * 其他设备/重装后一拉就"复活", 现场表现就是「云端同步没打通」。
+   * scheduleAutoSyncAfterSave 内部已做 canEdit/飞书配置/防抖/互斥判断, 组员端静默跳过。 */
+  try{
+    if(typeof scheduleAutoSyncAfterSave === 'function') scheduleAutoSyncAfterSave();
+  }catch(e){ console.warn('[资源库] 删除后调度云端同步失败', e && e.message); }
 }
 
 /**
@@ -2728,6 +2844,9 @@ window.MediaLibrary = {
   enqueueHardDelete: enqueueHardDelete,
   deleteQueueSync: deleteQueueSync,
   flushDeleteQueue: flushDeleteQueue,
+  /* V10.33.4: 队列真实提交状态与一键重提(UI 不再靠猜) */
+  deleteQueueStatus: deleteQueueStatus,
+  retryDeleteQueue: retryDeleteQueue,
   /* V10.33.2: 供车型保存后判断"云端清理是否真的清了", 不再用 flush 的返回值猜语义 */
   /* 注意: deleteQueuePending() 返回的是「滞留项数组」, 对外只暴露数量 ——
    * 调用方(03-vehicles 保存后回查)拿数字比较, 若直接给数组, `left > 0`

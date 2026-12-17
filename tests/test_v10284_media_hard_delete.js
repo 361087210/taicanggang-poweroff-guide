@@ -66,12 +66,21 @@ check('T1c 删除队列 API 已导出', !!(ML && ML.deleteQueueItems && ML.delet
   ML.deleteQueueMerge && ML.enqueueHardDelete && ML.deleteQueueSync && ML.flushDeleteQueue));
 
 section('T2 队列合并(纯函数)');
+/* V10.33.4: 语义由"状态优先"改为"请求时间 at 新者胜" ——
+ * 旧 done 会把设备上新的 pending 压掉, CI 端于是永远看到"待处理 0 条",
+ * 表现就是点了彻底删除、COS 里对象还在。 */
 const merged = ML ? ML.deleteQueueMerge(
   [{ path: 'vehicle_images/A/a.jpeg', status: 'pending', at: 10 }],
   [{ path: 'vehicle_images/A/a.jpeg', status: 'done', at: 5 }]
 ) : [];
-check('T2a done 覆盖 pending(已完成不被旧请求重开)', merged.length === 1 && merged[0].status === 'done',
+check('T2a 新 pending 不被旧 done 覆盖(用户重新要求删除)', merged.length === 1 && merged[0].status === 'pending',
   JSON.stringify(merged));
+const mergedTie = ML ? ML.deleteQueueMerge(
+  [{ path: 'vehicle_images/A/a.jpeg', status: 'pending', at: 10 }],
+  [{ path: 'vehicle_images/A/a.jpeg', status: 'done', at: 10 }]
+) : [];
+check('T2a2 同一时间戳时 done 优先(收敛已处理)', mergedTie.length === 1 && mergedTie[0].status === 'done',
+  JSON.stringify(mergedTie));
 const merged2 = ML ? ML.deleteQueueMerge(
   [{ path: 'vehicle_images/A/a.jpeg', status: 'error', at: 10 }],
   [{ path: 'vehicle_images/A/a.jpeg', status: 'error', at: 20, result: 'newer' }]
@@ -126,8 +135,14 @@ check('T5d 软删除仍提示可恢复', MEDIA_SRC.indexOf('可在回收站恢�
 
 section('T6 队列云契约');
 check('T6a 云端文件名正确', /DELETE_QUEUE_CLOUD_FILE\s*=\s*'media_delete_queue\.json'/.test(MEDIA_SRC));
-check('T6b 队列走下载→并集→上传', /async function deleteQueueSync\([\s\S]{0,900}downloadJsonFromDataFeishu[\s\S]{0,400}deleteQueueMerge[\s\S]{0,600}uploadJsonToDataFeishu/
-  .test(MEDIA_SRC));
+/* V10.33.4: deleteQueueSync 变长(新增提交结果/失败原因/状态落盘), 用出现顺序断言更稳 */
+check('T6b 队列走下载→并集→上传', (function(){
+  const i = MEDIA_SRC.indexOf('async function deleteQueueSync(');
+  const d = MEDIA_SRC.indexOf('downloadJsonFromDataFeishu', i);
+  const m = MEDIA_SRC.indexOf('deleteQueueMerge', i);
+  const u = MEDIA_SRC.indexOf('await uploadJsonToDataFeishu(', i);
+  return i >= 0 && d > i && m > d && u > m;
+})());
 check('T6c 进入资源库补交离线请求', /function open\(\)[\s\S]{0,500}flushDeleteQueue\(\)/.test(MEDIA_SRC));
 
 section('T7 工作流接线');
@@ -252,17 +267,19 @@ section('T10 交互与队列真跑(轻量 DOM 桩)');
   check('T10d 硬删除写入队列', q.some(x => x.path === 'vehicle_images/A/a.jpeg' && x.status === 'pending'));
   const trash = JSON.parse(store['tcg_media_trash'] || '[]');
   check('T10e 回收站保留已清理审计记录', trash.some(t => t.path === 'vehicle_images/A/a.jpeg' && t.purged));
+  /* V10.33.4: runHardDelete 改为 async(要等真实 COS/队列结果), 提示在微任务后 */
+  await new Promise((r) => setImmediate(r));
   check('T10f 硬删除提示已排队', toasts.some(t => t.indexOf('已彻底删除') >= 0));
 
   /* 队列上云: 本地请求 + 云端 done 合并后上传 */
   const okSync = await M.deleteQueueSync();
   const up = uploaded ? JSON.parse(uploaded.text) : { items: [] };
-  check('T10g 队列同步上传 media_delete_queue.json', okSync === true && uploaded && uploaded.name === 'media_delete_queue.json');
+  check('T10g 队列同步上传 media_delete_queue.json', !!(okSync && okSync.ok === true) && uploaded && uploaded.name === 'media_delete_queue.json');
   check('T10h 云端 done 与本地 pending 并集', up.items.length === 2 &&
     up.items.some(x => x.path === 'vehicle_images/A/old.jpeg' && x.status === 'done') &&
     up.items.some(x => x.path === 'vehicle_images/A/a.jpeg' && x.status === 'pending'));
   const okFlush = await M.flushDeleteQueue();
-  check('T10i 进入资源库补交返回成功', okFlush === true);
+  check('T10i 进入资源库补交返回成功', !!(okFlush && okFlush.ok === true));
 
   /* 非组长: 入口拒绝 */
   sandbox.canEdit = () => false;

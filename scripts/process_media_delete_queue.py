@@ -36,6 +36,7 @@ import re
 import subprocess
 import sys
 import time
+from datetime import datetime, timedelta, timezone
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -124,6 +125,13 @@ class Feishu(object):
             if not d.get('has_more') or not page:
                 break
         return out
+
+    def create_folder(self, parent_token, name):
+        data = self._json('POST', '/drive/v1/files/create_folder',
+                          {'name': name, 'folder_token': parent_token})
+        if data.get('code') != 0:
+            raise RuntimeError('创建目录失败: %s' % data.get('msg'))
+        return (data.get('data') or {}).get('token') or ''
 
     def child(self, folder_token, name, kind=None):
         for f in self.children(folder_token):
@@ -234,6 +242,108 @@ def cos_delete(key):
     if status in (200, 204, 404):
         return
     raise RuntimeError('COS 删除返回 HTTP %s %s' % (status, _cos_code(body)))
+
+
+def cos_head(key):
+    """对象是否存在。True=存在, False=不存在, 其它状态抛错。
+
+    V10.33.4【COS 删除必须可验证】: 旧版只发 DELETE 并把 404 当成功 ——
+    如果 key 算错(视频资产名与资源库对象名不一致), DELETE 拿到的 404 不是
+    "删掉了"而是"根本没这个对象", 真实对象一直躺在桶里, 队列却记 done。
+    现在删除前后都 HEAD 一次, 只有"删前存在 → 删后 404"才算真删掉。
+    """
+    status, body = _cos_send('HEAD', key)
+    if status == 200:
+        return True
+    if status == 404:
+        return False
+    raise RuntimeError('COS HEAD %s -> HTTP %s %s' % (key, status, _cos_code(body)))
+
+
+_COS_LIST_CACHE = {}
+
+
+def cos_list(prefix, max_keys=1000):
+    """列对象(仅 key)。需要策略允许 GET Bucket; 无权限时抛错由调用方降级。"""
+    if prefix in _COS_LIST_CACHE:
+        return _COS_LIST_CACHE[prefix]
+    secret_id = env('TCG_COS_SECRET_ID')
+    secret_key = env('TCG_COS_SECRET_KEY')
+    if not secret_id or not secret_key:
+        raise RuntimeError('缺少 COS 密钥')
+    q = 'prefix=%s&max-keys=%d' % (urllib.parse.quote(prefix), max_keys)
+    url = 'https://%s/?%s' % (COS_HOST, q)
+    auth = cos_signature(secret_id, secret_key, 'GET', '', COS_HOST, uri='/')
+    req = urllib.request.Request(url, headers={'Host': COS_HOST, 'Authorization': auth}, method='GET')
+    with urllib.request.urlopen(req, timeout=60) as r:
+        xml = r.read().decode('utf-8', 'replace')
+    keys = re.findall(r'<Key>([^<]+)</Key>', xml)
+    _COS_LIST_CACHE[prefix] = keys
+    return keys
+
+
+def cos_keys_for(path, kind, rel_map, allow_list=True):
+    """一个媒体路径在 COS 里所有可能的 key。
+
+    照片: key 就是相对路径(资源库上传时前端已统一补 vehicle_images/ 前缀)。
+    视频: Release 资产名不一定等于资源库对象名，所以候选 = 映射名 / 原文件名,
+          再叠加 baseline 前缀下的真实同名对象(命名漂移的历史资产)。
+    """
+    name = os.path.basename(path)
+    out = []
+    if kind == 'video':
+        assets = {}
+        try:
+            assets = cached_assets()
+        except Exception:
+            assets = {}
+        cand = [c for c in asset_candidates(path, rel_map) if (not assets or c in assets)]
+        for c in cand or [name]:
+            k = 'media-library/baseline/%s' % c
+            if k not in out:
+                out.append(k)
+        if allow_list:
+            # V10.33.4: 视频兜底按"去扩展名"比较——转码/命名漂移会让桶里的对象
+            # 变成 .mp4/.mov 而台账里还写着旧后缀, 精确比 basename 会漏删。
+            target_stem = _stem_key(name)
+            try:
+                for k in cos_list('media-library/baseline/'):
+                    if k not in out and _stem_key(os.path.basename(k)) == target_stem:
+                        out.append(k)
+            except Exception as e:
+                log('    [warn] COS 列表不可用, 仅按候选 key 处理: %s' % e)
+    else:
+        out.append(path)
+        # V10.33.4【COS 删不掉的真凶之一】: 照片 key 理论上等于相对路径, 但历史上传
+        # 存在目录名/文件名归一化差异(编码、空白、大小写、重名加后缀), 按 path 删
+        # 会在 404 上"成功", 真对象仍躺在桶里。这里对同目录做一次 basename 兜底匹配。
+        if allow_list:
+            folder = path.rsplit('/', 1)[0] + '/' if '/' in path else ''
+            try:
+                target = _basename_key(name)
+                for k in cos_list(folder):
+                    if k not in out and _basename_key(os.path.basename(k)) == target:
+                        out.append(k)
+            except Exception as e:
+                log('    [warn] COS 列表不可用, 仅按 path 删除: %s' % e)
+    return out
+
+
+def _stem_key(name):
+    """去扩展名的归一化 basename(视频转码/后缀漂移时用它匹配)。"""
+    return os.path.splitext(_basename_key(name))[0]
+
+
+def _basename_key(name):
+    """文件名归一化: 去全部空白、NFC 统一、小写, 用于识破同名漂移对象。
+
+    历史上传真机漂移的三种形态: 文件名中间被插空格、Unicode 编码不同(NFC/NFD)、
+    扩展名大小写不同。归一化后比较 basename 才能把它们找回来删掉。
+    """
+    import unicodedata
+    txt = unicodedata.normalize('NFC', str(name or ''))
+    txt = re.sub(r'\s+', '', txt)
+    return txt.lower()
 
 
 def cos_probe():
@@ -368,32 +478,62 @@ def strip_bootstrap_asset(original, asset):
 
 
 # ---------------------------------------------------------------- 单项处理
+def kind_of(path, hint=''):
+    """判定媒体类型: 以路径前缀为准, 手机端传错的 kind 不能决定删哪个 key。
+
+    V10.33.4: 旧版直接用 item.kind, 一旦 App 端把视频记成 photo,
+    COS 就会按 vehicle_videos/... 去找对象(不存在), 视频对象永远删不掉。
+    """
+    p = (path or '').lower()
+    if p.startswith('vehicle_videos/'):
+        return 'video'
+    if p.startswith('vehicle_images/'):
+        return 'photo'
+    if p.endswith(('.mp4', '.mov', '.m4v', '.webm')):
+        return 'video'
+    return hint or 'photo'
+
+
 def handle_item(item, feishu, data_folder, rel_map, dry):
     """清理一个路径; 返回 (ok, message)。dry=True 只打印计划。"""
     path = item.get('path') or ''
-    kind = item.get('kind') or ('video' if path.lower().endswith(('.mp4', '.mov', '.m4v', '.webm')) else 'photo')
+    kind = kind_of(path, item.get('kind'))
     name = os.path.basename(path)
     notes = []
 
     if not path.startswith('vehicle_images/') and not path.startswith('vehicle_videos/'):
         return False, '非法路径(只允许 vehicle_images/ 或 vehicle_videos/): %s' % path
 
-    # 1) COS
-    if kind == 'video':
-        if dry:
-            asset = asset_candidates(path, rel_map)[0]
-        else:
-            assets = cached_assets()
-            asset = next((c for c in asset_candidates(path, rel_map) if c in assets), None)
-        cos_keys = ['media-library/baseline/%s' % (asset or name)]
+    # 1) COS —— 先算全候选 key, 再逐个"删前存在 / 删后不存在"双向核验
+    if dry:
+        log('    [dry] COS 候选 %s' % ', '.join(cos_keys_for(path, kind, rel_map, allow_list=False)))
     else:
-        cos_keys = [path]
-    for key in cos_keys:
-        if dry:
-            log('    [dry] COS DELETE %s' % key)
-        else:
-            cos_delete(key)
-            notes.append('COS:' + key)
+        deleted, absent = [], []
+        for key in cos_keys_for(path, kind, rel_map):
+            try:
+                existed = cos_head(key)
+            except Exception as e:
+                # 无法确认就不要记成功: 留在队列里重试, 避免又一次"假删除"
+                return False, 'COS 校验失败(未确认删除): %s' % e
+            if not existed:
+                absent.append(key)
+                continue
+            try:
+                cos_delete(key)
+            except Exception as e:
+                return False, 'COS 删除失败: %s' % e
+            try:
+                still = cos_head(key)
+            except Exception as e:
+                return False, 'COS 删除后无法确认: %s' % e
+            if still:
+                return False, 'COS 删除后对象仍存在: %s' % key
+            deleted.append(key)
+        if deleted:
+            notes.append('COS:已删除(' + ', '.join(deleted) + ')')
+            log('    COS 真删除 %d 个对象' % len(deleted))
+        if absent:
+            notes.append('COS:本就不存在(' + ', '.join(absent) + ')')
 
     # 2) 飞书云盘
     parts = path.split('/')
@@ -519,6 +659,283 @@ def enqueue_paths(feishu, data_folder_token, paths, dry):
     log('[enqueue] 已写回 %s' % QUEUE_NAME)
 
 
+def recheck_done_items(items, rel_map, limit=80, cooldown_ms=24 * 3600 * 1000):
+    """复核历史 done 项: COS 对象仍存在就重置为 pending, 本轮重删。
+
+    V10.33.4: 上一版 App 写完本地队列就把进度条标成功, 队列里的 done 未必真删过;
+    老 done 永远不会再被消费, 于是"点了彻底删除、COS 里还在"可以一直存在。
+    这一步把历史假成功捞回来, 用 HEAD 结果作为唯一事实来源。
+    节流: 每项 24 小时内只复核一次, 单轮最多复核 limit 项, 避免每 15 分钟打满 COS API。
+    返回 (revived, touched): revived 为本轮需要重删的项; touched 为 path→复核时间, 需写回队列。
+    """
+    revived = []
+    touched = {}
+    now = int(time.time() * 1000)
+    checked = 0
+    for it in items:
+        if it.get('status') != 'done':
+            continue
+        if checked >= limit:
+            break
+        last = int(it.get('recheckAt') or 0)
+        if last and now - last < cooldown_ms:
+            continue
+        path = it.get('path') or ''
+        if not path:
+            continue
+        kind = kind_of(path, it.get('kind'))
+        try:
+            alive = [k for k in cos_keys_for(path, kind, rel_map) if cos_head(k)]
+        except Exception as e:
+            log('  [recheck] %s 跳过(COS 不可用): %s' % (path, e))
+            continue
+        checked += 1
+        it['recheckAt'] = now
+        touched[path] = now
+        if alive:
+            it['status'] = 'pending'
+            it['tries'] = 0
+            it['result'] = 'recheck: 对象仍存在, 重新入队 (%s)' % ', '.join(alive)
+            revived.append(it)
+            log('  [recheck] 复活 %s ← %s' % (path, ', '.join(alive)))
+    return revived, touched
+
+
+SYNC_SUB_NAME = '同步数据'
+VEHICLE_SYNC_FILE = 'vehicle_sync_data.json'
+NOTICE_FILE = 'data_update_notice.json'
+
+
+def _iso_strictly_newer(old_iso):
+    """生成严格大于 old_iso 的 ISO8601 UTC 时间串(毫秒精度)。
+
+    V10.33.4【云端同步真打通】: 组员端只认 timestamp 递增
+    (js/05-sync.js 判断 cloudTs > localSyncTs 才亮红点/拉取)。
+    若 CI 回写车型数据却沿用云端旧 timestamp, 组员端永远认为"没有新数据",
+    现场表现就是"云端同步没打通"。设备时钟回拨时也保证比旧值大 1 毫秒。
+    """
+    now = datetime.now(timezone.utc)
+    old = _parse_iso_ms(old_iso)
+    if old is not None and now <= old:
+        now = old + timedelta(milliseconds=1)
+    return now.strftime('%Y-%m-%dT%H:%M:%S.') + '%03dZ' % (now.microsecond // 1000)
+
+
+def _parse_iso_ms(value):
+    """尽力解析 ISO8601(支持 Z / +08:00 / 无毫秒), 失败返回 None。"""
+    if not value:
+        return None
+    txt = str(value).strip()
+    if txt.endswith('Z'):
+        txt = txt[:-1] + '+0000'
+    else:
+        txt = re.sub(r'([+-]\d{2}):(\d{2})$', r'\1\2', txt)
+    for fmt in ('%Y-%m-%dT%H:%M:%S.%f%z', '%Y-%m-%dT%H:%M:%S%z',
+                '%Y-%m-%dT%H:%M:%S.%f', '%Y-%m-%dT%H:%M:%S'):
+        try:
+            dt = datetime.strptime(txt, fmt)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt.astimezone(timezone.utc)
+        except Exception:
+            continue
+    return None
+
+
+def write_update_notice(feishu, sub_token, payload, media_at):
+    """写 data_update_notice.json —— 组员端 60 秒轮询的轻量感知通道。
+
+    V10.33.4: 后台改了云端车型数据却不写通知, 组员端既不会亮红点也不会来拉,
+    数据"改了等于没改"。这里与 App 上传保持同一结构, 并带上 mediaAt 让组员
+    知道资源库有增删。
+    """
+    notice = {
+        'type': 'data_update_notice',
+        'version': payload.get('version') or '',
+        'timestamp': payload.get('timestamp'),
+        'vehicleCount': payload.get('vehicleCount') or len(payload.get('vehicles') or []),
+        'uploadedBy': payload.get('uploadedBy') or '媒体清理(自动)',
+        'photoCount': 0,
+        'videoCount': 0,
+        'mediaAt': int(media_at or 0),
+    }
+    try:
+        old = feishu.child(sub_token, NOTICE_FILE, 'file')
+        if old:
+            feishu.delete(old['token'])
+        feishu.upload(sub_token, NOTICE_FILE, json.dumps(notice, ensure_ascii=False).encode('utf-8'))
+        log('  [sync] 已写更新通知(组员端可感知) ts=%s mediaAt=%s' % (notice['timestamp'], notice['mediaAt']))
+        return True
+    except Exception as e:
+        log('  [warn] 更新通知写入失败(组员靠全量比对仍可发现): %s' % e)
+        return False
+
+
+
+def prune_payload_paths(payload, dead_paths):
+    """在车型 payload 里摘掉死引用(按车辆 id 对齐 photoPaths/photoSections/photoLabels/videoPaths)。
+
+    只动这 4 个字段, 其他字段(名称/步骤/备注/时间戳)一律保持原值, 避免 CI 覆盖
+    App 端刚保存的其它修改。返回改动车辆数。
+    """
+    dead = set(p for p in (dead_paths or []) if p)
+    if not dead:
+        return 0
+    changed = 0
+    for v in (payload.get('vehicles') or []):
+        paths = list(v.get('photoPaths') or []) + list(v.get('videoPaths') or [])
+        if not any(p in dead for p in paths):
+            continue
+        if v.get('photoPaths'):
+            old = v['photoPaths']
+            idx = [i for i, p in enumerate(old) if p not in dead]
+            if len(idx) != len(old):
+                v['photoPaths'] = [old[i] for i in idx]
+                for f in ('photoSections', 'photoLabels'):
+                    arr = v.get(f)
+                    if isinstance(arr, list):
+                        v[f] = [arr[i] if i < len(arr) else '' for i in idx]
+        if v.get('videoPaths'):
+            v['videoPaths'] = [p for p in v['videoPaths'] if p not in dead]
+        changed += 1
+    return changed
+
+
+def sync_vehicle_backup(feishu, data_folder_token, deleted_paths, dry):
+    """把删除结果回写云端车型数据(飞书 APP数据备份/同步数据/vehicle_sync_data.json)。
+
+    V10.33.4【云端同步真打通】: 之前 CI 只改仓库 web-data/vehicle_sync_data.json 并提交,
+    但 App 拉取的是飞书「同步数据」子文件夹里的同名文件 —— 云端 payload 仍是旧的,
+    所以组长删完媒体后, 换机/重装/组员刷新又把引用拉回来, 现场就是"没打通"。
+    这里按车辆 id 做字段级合并(只摘死引用), 写回同一真源, 并清掉根目录历史副本。
+    """
+    if dry or not deleted_paths:
+        return 0
+    sub = feishu.child(data_folder_token, SYNC_SUB_NAME, 'folder')
+    if not sub:
+        tok = feishu.create_folder(data_folder_token, SYNC_SUB_NAME)
+        sub = {'token': tok}
+    sub_token = sub.get('token') if isinstance(sub, dict) else sub
+
+    # 1) 本地干净版本(已由 prune_vehicle_media_refs.js 清理)
+    try:
+        with open(os.path.join(ROOT, 'web-data', VEHICLE_SYNC_FILE), 'r', encoding='utf-8') as f:
+            local = json.load(f)
+    except Exception as e:
+        log('  [warn] 本地车型镜像不可读, 跳过云端回写: %s' % e)
+        return 0
+
+    # 2) 云端当前版本
+    f = feishu.child(sub_token, VEHICLE_SYNC_FILE, 'file')
+    cloud = None
+    if f:
+        try:
+            cloud = json.loads(feishu.download(f['token']).decode('utf-8'))
+        except Exception as e:
+            log('  [warn] 云端车型数据下载失败, 本轮不回写(留待下轮): %s' % e)
+            return 0
+
+    if cloud is None:
+        # 云端还没有真源(首次), 直接把本地干净版本推上去
+        payload = local
+        changed = 1
+    else:
+        lv = {v.get('id'): v for v in (local.get('vehicles') or []) if v.get('id')}
+        dead = set(deleted_paths)
+        changed = 0
+        for cv in (cloud.get('vehicles') or []):
+            paths = list(cv.get('photoPaths') or []) + list(cv.get('videoPaths') or [])
+            if not any(p in dead for p in paths):
+                continue
+            ref = lv.get(cv.get('id'))
+            if not ref:
+                continue      # 云端有、本地没有的车(组员新增)交给下面兜底清理
+            for k in ('photoPaths', 'photoSections', 'photoLabels', 'videoPaths'):
+                if k in ref:
+                    cv[k] = ref[k]
+            changed += 1
+        # 兜底: 本地镜像里找不到的车辆, 直接按字段级摘死引用
+        changed += prune_payload_paths(cloud, dead)
+        payload = cloud
+
+    if not changed:
+        log('  [sync] 云端车型数据已无死引用, 无需回写')
+        return 0
+
+    # V10.33.4【关键】: 必须刷新 timestamp 才会被组员端判定为"有新数据"
+    payload['timestamp'] = _iso_strictly_newer((cloud or {}).get('timestamp'))
+    payload['uploadedBy'] = '媒体清理(自动)'
+    payload['vehicleCount'] = len(payload.get('vehicles') or [])
+    raw = json.dumps(payload, ensure_ascii=False).encode('utf-8')
+    # 3) 旧档留一份备份, 再删同名后上传(飞书 upload_all 同名会产生副本)
+    old = feishu.child(sub_token, VEHICLE_SYNC_FILE, 'file')
+    if old:
+        try:
+            prev = feishu.download(old['token'])
+            bak = feishu.child(sub_token, VEHICLE_SYNC_FILE + '.bak', 'file')
+            if bak:
+                feishu.delete(bak['token'])
+            feishu.upload(sub_token, VEHICLE_SYNC_FILE + '.bak', prev)
+        except Exception as e:
+            log('  [warn] 云端旧档备份失败(不阻断回写): %s' % e)
+        feishu.delete(old['token'])
+    feishu.upload(sub_token, VEHICLE_SYNC_FILE, raw)
+    # 4) 清掉根目录历史副本, 避免 App 回退读到旧档
+    root_old = feishu.child(data_folder_token, VEHICLE_SYNC_FILE, 'file')
+    if root_old:
+        try:
+            feishu.delete(root_old['token'])
+            log('  [sync] 已清理数据区根目录历史副本')
+        except Exception as e:
+            log('  [warn] 根目录历史副本清理失败: %s' % e)
+    log('  [sync] 云端车型数据已回写(同步数据/%s, 改动 %d 台车)' % (VEHICLE_SYNC_FILE, changed))
+    # 媒体台账时间取索引里最新时间, 让组员端知道要拉媒体; 退化为当前时间
+    media_at = int(time.time() * 1000)
+    try:
+        with open(os.path.join(ROOT, 'web-data', 'media_library.json'), 'r', encoding='utf-8') as mf:
+            ml = json.load(mf)
+        for k in ('updatedAt', 'timestamp', 'generatedAt'):
+            if ml.get(k):
+                media_at = int(ml.get(k)) if not isinstance(ml.get(k), str) else media_at
+                break
+    except Exception:
+        pass
+    write_update_notice(feishu, sub_token, payload, media_at)
+    return changed
+
+
+def write_queue_back(feishu, data_folder_token, queue, results=None, touched=None):
+    """回写删除队列: 以 path 为键只更新状态/结果/复核时间, 保留 App 期间新排的请求。
+
+    回写前重新下载一次云端队列, 避免覆盖别的设备刚提交的 pending(V10.33.x 老坑)。
+    """
+    try:
+        cur = json.loads(feishu.download(
+            feishu.child(data_folder_token, QUEUE_NAME, 'file')['token']).decode('utf-8'))
+    except Exception:
+        cur = queue
+    by_path = {it.get('path'): it for it in (cur.get('items') or []) if it.get('path')}
+    for p, (ok, msg) in (results or {}).items():
+        if p in by_path:
+            by_path[p].update({
+                'status': 'done' if ok else 'error',
+                'tries': int(by_path[p].get('tries') or 0) + 1,
+                'processedAt': int(time.time() * 1000),
+                'result': msg,
+            })
+    for p, at in (touched or {}).items():
+        if p in by_path and not (results and p in results):
+            by_path[p]['recheckAt'] = at
+    cur['updatedAt'] = int(time.time() * 1000)
+    cur['items'] = list(by_path.values())
+    old = feishu.child(data_folder_token, QUEUE_NAME, 'file')
+    if old:
+        feishu.delete(old['token'])
+    feishu.upload(data_folder_token, QUEUE_NAME,
+                  json.dumps(cur, ensure_ascii=False).encode('utf-8'))
+    log('[queue] 已回写队列状态')
+
+
 # ---------------------------------------------------------------- 主流程
 def main():
     ap = argparse.ArgumentParser()
@@ -527,6 +944,8 @@ def main():
     ap.add_argument('--probe', action='store_true', help='只自检 COS 凭据连通性, 不读队列不删文件')
     ap.add_argument('--enqueue', nargs='+', metavar='PATH',
                     help='先把路径写进飞书清理队列再消费(与 App 写同一文件)')
+    ap.add_argument('--recheck-done', action='store_true',
+                    help='复核历史 done 项: COS 对象仍在则重置 pending 重新删除(捞回历史假成功)')
     args = ap.parse_args()
     dry = args.dry_run
 
@@ -556,9 +975,19 @@ def main():
         log('[queue] 队列解析失败: %s' % e)
         return 1
     items = queue.get('items') or []
+    touched = {}
+    if args.recheck_done and not dry:
+        # V10.33.4: 先复核历史 done, 把"COS 里还在"的旧成功项拉回 pending
+        revived, touched = recheck_done_items(items, load_release_map())
+        log('[recheck] 历史 done 复核完成: 复活 %d 条, 复核 %d 条' % (len(revived), len(touched)))
     pending = [it for it in items if it.get('path') and it.get('status') != 'done']
     log('[queue] 共 %d 条, 待处理 %d 条' % (len(items), len(pending)))
     if not pending:
+        if touched and not dry:
+            try:
+                write_queue_back(feishu, data_folder['token'], queue, None, touched)
+            except Exception as e:
+                log('  [warn] 复核时间回写失败(不阻断): %s' % e)
         return 0
 
     rel_map = load_release_map()
@@ -583,28 +1012,18 @@ def main():
         rebuild_indexes(dry, [p for p, (ok, _msg) in results.items() if ok])
         if json.dumps(rel_map, ensure_ascii=False, sort_keys=True) != rel_before:
             save_release_map(rel_map)
+        # V10.33.4: 把删除结果写回飞书「同步数据/vehicle_sync_data.json」真源,
+        # 否则 App 下次拉取仍是旧 payload, 媒体会"复活", 云端等于没打通
+        try:
+            sync_vehicle_backup(feishu, data_folder['token'],
+                                [p for p, (ok, _msg) in results.items() if ok], dry)
+        except Exception as e:
+            log('  [warn] 云端车型数据回写失败(不阻断删除, 下轮补): %s' % e)
         # 回写前重新拉一次, 避免覆盖 App 期间新排的请求(以 path 为键只更新状态)
         try:
-            fresh = json.loads(feishu.download(feishu.child(data_folder['token'], QUEUE_NAME, 'file')['token']).decode('utf-8'))
-        except Exception:
-            fresh = queue
-        by_path = {it.get('path'): it for it in (fresh.get('items') or []) if it.get('path')}
-        for p, (ok, msg) in results.items():
-            if p in by_path:
-                by_path[p].update({
-                    'status': 'done' if ok else 'error',
-                    'tries': int(by_path[p].get('tries') or 0) + 1,
-                    'processedAt': int(time.time() * 1000),
-                    'result': msg,
-                })
-        fresh['updatedAt'] = int(time.time() * 1000)
-        fresh['items'] = list(by_path.values())
-        old = feishu.child(data_folder['token'], QUEUE_NAME, 'file')
-        if old:
-            feishu.delete(old['token'])
-        feishu.upload(data_folder['token'], QUEUE_NAME,
-                      json.dumps(fresh, ensure_ascii=False).encode('utf-8'))
-        log('[queue] 已回写队列状态')
+            write_queue_back(feishu, data_folder['token'], queue, results, touched)
+        except Exception as e:
+            log('  [warn] 队列状态回写失败(下轮会重试): %s' % e)
 
     failed = [p for p, (ok, _) in results.items() if not ok]
     log('[queue] 完成: 成功 %d, 失败 %d' % (len(results) - len(failed), len(failed)))
