@@ -118,7 +118,8 @@ def _sdk_put(local, key, ctype, cache_control, size):
         cfg = CosConfig(Region=os.environ.get('TCG_COS_REGION') or 'ap-shanghai',
                         SecretId=env('TCG_COS_SECRET_ID'),
                         SecretKey=env('TCG_COS_SECRET_KEY'), Scheme='https')
-        client = CosS3Client(cfg)
+        # timeout=60: 跨境单块上传若卡住要尽快失败重试, 不能无限挂着
+        client = CosS3Client(cfg, retry=5, timeout=60)
     except Exception as e:
         log('    [warn] SDK 初始化失败: %s' % str(e)[:160])
         return None
@@ -128,9 +129,9 @@ def _sdk_put(local, key, ctype, cache_control, size):
     last = ''
     for attempt in range(3):
         try:
-            if size >= 8 * 1024 * 1024:
+            if size >= 4 * 1024 * 1024:
                 client.upload_file(Bucket=_bucket(), Key=key, LocalFilePath=local,
-                                   PartSize=2, MAXThread=4, EnableMD5=False, **extra)
+                                   PartSize=1, MAXThread=5, EnableMD5=False, **extra)
             else:
                 with open(local, 'rb') as f:
                     client.put_object(Bucket=_bucket(), Key=key, Body=f, **extra)
