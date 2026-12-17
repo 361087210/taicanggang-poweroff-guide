@@ -38,6 +38,7 @@ import json
 import os
 import subprocess
 import sys
+import shutil
 import tempfile
 import urllib.error
 import urllib.parse
@@ -97,6 +98,37 @@ def _head_size(key):
         raise RuntimeError('COS HEAD %s -> HTTP %s' % (key, e.code))
 
 
+def _curl_put(local, key, headers, timeout=1800):
+    """大文件优先用 curl 上传: 流式 + 自动 Expect:100-continue + 断线重试。
+
+    为什么: GitHub Actions(AWS) 到腾讯云上海是跨境链路, 18MB APK 用 urllib 一次性
+    write 常被中间设备掐断(Broken pipe / write timed out); curl 的 --retry-all-errors
+    + 流式发送在实测中稳定得多。curl 不可用时返回 None, 交回 urllib 兜底。
+    """
+    if not shutil.which('curl'):
+        return None
+    url = public_url(key)
+    args = ['curl', '-sS', '-X', 'PUT', '-T', local,
+            '--fail-with-body', '--max-time', str(timeout),
+            '--retry', '4', '--retry-delay', '6', '--retry-all-errors',
+            '-w', '\n%{http_code}']
+    for k, v in headers.items():
+        if k.lower() == 'content-length':
+            continue  # curl -T 自己按文件大小设置
+        args += ['-H', '%s: %s' % (k, v)]
+    args.append(url)
+    r = subprocess.run(args, capture_output=True, text=True)
+    out = (r.stdout or '').strip().splitlines()
+    try:
+        status = int(out[-1]) if out else 0
+    except ValueError:
+        status = 0
+    body = '\n'.join(out[:-1])[:400]
+    if not status:
+        body = (r.stderr or '').strip()[:400] or body
+    return status, body
+
+
 def cos_put(local, key, cache_control=None, force=False):
     """上传一个本地文件到 COS; 已存在且大小一致则跳过。返回 (ok, skipped_or_msg)。"""
     if not os.path.isfile(local):
@@ -118,8 +150,19 @@ def cos_put(local, key, cache_control=None, force=False):
     headers = {'Content-Type': _ctype(local), 'Content-Length': str(size)}
     if cache_control:
         headers['Cache-Control'] = cache_control
-    # 安装包十几 MB, 跨境链路上 60s 写超时很常见: 放大到 600s 并重试 2 次
-    status, body = _cos_send('PUT', key, data, headers, timeout=600, retries=2)
+    # V10.33.6: 大文件(>=4MB)走 curl 流式上传, 抗跨境断链; 小文件仍用 urllib
+    status, body = None, ''
+    if size >= 4 * 1024 * 1024:
+        try:
+            got = _curl_put(local, key, headers)
+        except Exception as e:
+            log('    [warn] curl 上传异常(回退 urllib): %s' % e)
+            got = None
+        if got:
+            status, body = got
+            log('    [curl] PUT %s -> HTTP %s' % (key, status))
+    if status is None:
+        status, body = _cos_send('PUT', key, data, headers, timeout=600, retries=2)
     if status not in (200, 204):
         return False, 'PUT %s -> HTTP %s %s' % (key, status, (body or '')[:200])
     # 上传后复核大小, 避免"返回 200 但对象不完整"

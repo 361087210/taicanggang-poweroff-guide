@@ -614,7 +614,17 @@ def purge_keys(keys, dry=False, rebuild=True):
     没有入口能触到它, 队列也不会包含它, 于是永远删不掉。此命令提供可复核兜底:
     只有"删前存在 -> 删后 404"才算成功; 本来就不存在记 already-absent。
     """
-    norm = [k for k in (_norm_cos_key(x) for x in (keys or [])) if k]
+    norm = []
+    for x in (keys or []):
+        k = _norm_cos_key(x)
+        if not k:
+            continue
+        # V10.33.6: 裸资产名(tcgv_xxx.mp4, 手机端资源库条目的 path 形态)先展开成
+        # baseline 真键；桶根同名对象可能是历史遗留, 一并作为候选
+        cands = ('media-library/baseline/' + k, k) if is_bare_video_asset(k) else (k,)
+        for cand in cands:
+            if cand not in norm:
+                norm.append(cand)
     if not norm:
         log('[purge] 没有可删除的 key')
         return 2
@@ -731,11 +741,39 @@ def cos_e2e_selftest(feishu, data_folder, rel_map):
         except Exception:
             pass
 
+    # 裸资产名专测(V10.33.6): App 资源库里视频条目的 path 就是裸名 tcgv_xxx.mp4,
+    # 手机端点删除时发出来的也是裸名。这条用例证明裸名能落到 baseline 真键并真删,
+    # 而不是像旧版那样去删桶根的不存在对象、404 被当成功。
+    bname = 'tcgv_selftest_bare_%d.mp4' % ts
+    bkey = 'media-library/baseline/%s' % bname
+    try:
+        st, body = _cos_send('PUT', bkey, b'\x00\x00\x00\x18ftypmp42' + b'0' * 256)
+        check('裸名: 上传 baseline 测试对象', st in (200, 204), 'HTTP %s %s' % (st, _cos_code(body)))
+        check('裸名: 对象确实存在', cos_head(bkey), bkey)
+        ok, msg = handle_item({'path': bname, 'kind': 'video'}, feishu, data_folder, rel_map, False)
+        log('[selftest] 裸名 handle_item 返回 ok=%s msg=%s' % (ok, msg))
+        check('裸名: handle_item 判成功', ok, msg)
+        check('裸名: 删除后 baseline 对象已不存在', not cos_head(bkey), bkey)
+        check('裸名: 结果里写明真删除', 'COS:已删除' in (msg or ''), msg)
+
+        st, body = _cos_send('PUT', bkey, b'\x00\x00\x00\x18ftypmp42' + b'1' * 256)
+        check('裸名: 二次上传成功', st in (200, 204), 'HTTP %s' % st)
+        check('裸名: 二次对象存在', cos_head(bkey), bkey)
+        rc = purge_keys([bname], dry=False, rebuild=False)
+        check('裸名: purge_keys 按裸名删掉 baseline 真键', not cos_head(bkey), 'rc=%s key=%s' % (rc, bkey))
+    except Exception as e:
+        check('裸名自检执行', False, e)
+    finally:
+        try:
+            _cos_send('DELETE', bkey)
+        except Exception:
+            pass
+
     _TOMBSTONE_WRITE['enabled'] = True
     if fails:
         log('[selftest] 汇总: %d 项失败 -> %s' % (len(fails), ', '.join(fails)))
         return 1
-    log('[selftest] 汇总: 照片+视频业务删除链路端到端通过, 临时对象已清理')
+    log('[selftest] 汇总: 照片+视频+裸资产名业务删除链路端到端通过, 临时对象已清理')
     return 0
 
 

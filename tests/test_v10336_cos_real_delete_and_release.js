@@ -243,6 +243,21 @@ print(json.dumps(out, ensure_ascii=False))
     (vj.cosUrl || '').endsWith('tcg_poweroff_v' + vj.version + '.apk')
     && (vj.downloadUrl || '').endsWith('tcg_poweroff_v' + vj.version + '.apk'));
 
+  /* ---------------- I. 裸资产名删除 + 安装包 curl 上传 ---------------- */
+  section('I 裸名真删与安装包上传稳健性');
+  const pyDel = fs.readFileSync(path.join(ROOT, 'scripts', 'process_media_delete_queue.py'), 'utf8');
+  check('Ia purge_keys 自行展开裸资产名到 baseline 真键',
+    /cands = \('media-library\/baseline\/' \+ k, k\) if is_bare_video_asset\(k\) else \(k,\)/.test(pyDel));
+  check('Ib selftest 覆盖手机端裸名删除用例',
+    /裸名: handle_item 判成功/.test(pyDel) && /裸名: purge_keys 按裸名删掉 baseline 真键/.test(pyDel));
+  check('Ic selftest 汇总文案包含裸资产名',
+    /照片\+视频\+裸资产名业务删除链路端到端通过/.test(pyDel));
+  const sync = fs.readFileSync(path.join(ROOT, 'scripts', 'cos_release_sync.py'), 'utf8');
+  check('Id 大文件上传走 curl 流式(抗跨境 Broken pipe)',
+    /def _curl_put\(/.test(sync) && /--retry-all-errors/.test(sync));
+  check('Ie 小于 4MB 仍走 urllib, curl 缺失可回退',
+    /size >= 4 \* 1024 \* 1024/.test(sync) && /if status is None:/.test(sync));
+
   /* ---------------- 汇总 ---------------- */
   console.log('\n============================================');
   console.log('  通过 ' + pass + ' / 失败 ' + fails.length);
