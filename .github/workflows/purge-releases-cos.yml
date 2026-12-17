@@ -1,0 +1,57 @@
+name: purge-releases-cos (one-off)
+
+# 一次性作业: 第2点安装包同步 COS 方案已撤销, 清理桶内 releases/ 前缀残留对象。
+# 在确认清理完成后本 workflow 会被删除, 不长期保留。
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  purge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TCG_COS_SECRET_ID: ${{ secrets.TCG_COS_SECRET_ID }}
+      TCG_COS_SECRET_KEY: ${{ secrets.TCG_COS_SECRET_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: List and delete releases/ objects
+        run: |
+          python3 - <<'PY'
+          import sys
+          sys.path.insert(0, 'scripts')
+          import process_media_delete_queue as q
+
+          prefix = 'releases/'
+          keys = q.cos_list(prefix)
+          print('found %d objects under %s' % (len(keys), prefix))
+          for k in keys:
+              print('  key:', k)
+
+          ok = fail = 0
+          for k in keys:
+              try:
+                  before = q.cos_head(k)
+                  q.cos_delete(k)
+                  after = q.cos_head(k)
+                  print('del %s before=%s after=%s' % (k, before, after))
+                  if before and not after:
+                      ok += 1
+                  else:
+                      fail += 1
+              except Exception as e:
+                  print('FAIL %s %s' % (k, e))
+                  fail += 1
+
+          q._COS_LIST_CACHE.clear()
+          left = q.cos_list(prefix)
+          print('deleted_ok=%d fail=%d remaining=%d' % (ok, fail, len(left)))
+          if left:
+              print('remaining keys:', left)
+              sys.exit(1)
+          print('releases/ 前缀已清空')
+          PY
