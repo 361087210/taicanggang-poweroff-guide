@@ -28,6 +28,21 @@ on:
         description: '端到端自检: 业务前缀写临时对象→真删→HEAD 复核(只碰 __selftest__ 前缀)'
         type: boolean
         default: false
+      head_keys:
+        description: '只读: HEAD 探测指定 COS key 是否存在(空格分隔, 可传完整 URL)'
+        type: string
+        required: false
+        default: ''
+      purge_keys:
+        description: '按 COS key 真删(空格分隔, 支持 media-library/ 前缀), 删前删后 HEAD 复核'
+        type: string
+        required: false
+        default: ''
+      list_prefix:
+        description: '只读: 列出桶内该前缀下所有 key(默认 media-library/baseline/)'
+        type: string
+        required: false
+        default: ''
       audit_keys:
         description: '只读诊断: 桶内 key 分布 + 队列每条 path 的可删 key 命中情况'
         type: boolean
@@ -101,6 +116,38 @@ jobs:
           TCG_COS_REGION: ap-shanghai
         # V10.33.4: 证明"业务前缀里的媒体真能被删掉", 而不是只证明有删除权限
         run: python3 scripts/process_media_delete_queue.py --selftest-e2e
+
+      - name: Head COS keys (read-only)
+        if: ${{ inputs.head_keys }}
+        env:
+          TCG_COS_SECRET_ID: ${{ secrets.TCG_COS_SECRET_ID }}
+          TCG_COS_SECRET_KEY: ${{ secrets.TCG_COS_SECRET_KEY }}
+          TCG_COS_BUCKET: tcg-poweroff-guide-1539213542
+          TCG_COS_REGION: ap-shanghai
+          HEAD_KEYS: ${{ inputs.head_keys }}
+        # V10.33.6: 现场排查"对象到底在不在桶里"用只读 HEAD, 不删任何东西
+        run: python3 scripts/process_media_delete_queue.py --head-key $HEAD_KEYS
+
+      - name: List COS keys by prefix (read-only)
+        if: ${{ inputs.list_prefix }}
+        env:
+          TCG_COS_SECRET_ID: ${{ secrets.TCG_COS_SECRET_ID }}
+          TCG_COS_SECRET_KEY: ${{ secrets.TCG_COS_SECRET_KEY }}
+          TCG_COS_BUCKET: tcg-poweroff-guide-1539213542
+          TCG_COS_REGION: ap-shanghai
+          LIST_PREFIX: ${{ inputs.list_prefix }}
+        run: python3 scripts/process_media_delete_queue.py --list-keys "$LIST_PREFIX"
+
+      - name: Purge specific COS keys
+        if: ${{ inputs.purge_keys }}
+        env:
+          TCG_COS_SECRET_ID: ${{ secrets.TCG_COS_SECRET_ID }}
+          TCG_COS_SECRET_KEY: ${{ secrets.TCG_COS_SECRET_KEY }}
+          TCG_COS_BUCKET: tcg-poweroff-guide-1539213542
+          TCG_COS_REGION: ap-shanghai
+          PURGE_KEYS: ${{ inputs.purge_keys }}
+        # V10.33.6: 索引里已无引用的孤儿对象(App 界面没有入口)只能按 key 兜底真删
+        run: python3 scripts/process_media_delete_queue.py --purge-key $PURGE_KEYS
 
       - name: Process delete queue (COS / Feishu / GitHub)
         if: ${{ !inputs.probe }}

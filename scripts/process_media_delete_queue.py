@@ -518,6 +518,114 @@ def audit_keys(feishu, data_folder, rel_map):
     return 0
 
 
+def _norm_cos_key(raw):
+    """把用户给的 URL / 带前导斜杠的 key 统一成桶内相对 key。"""
+    s = (raw or '').strip().strip('"\'')
+    if not s:
+        return ''
+    if '://' in s:
+        s = urllib.parse.urlsplit(s).path
+    return urllib.parse.unquote(s).lstrip('/')
+
+
+def list_keys(prefix):
+    """只读: 列出桶内某前缀下所有 key(不截断), 供现场核对"桶里有、索引里没有"的对象。"""
+    prefix = (prefix or '').strip()
+    try:
+        keys = cos_list(prefix, max_keys=1000)
+    except Exception as e:
+        log('[list] 列对象失败(可能无 ListBucket 权限): %s' % e)
+        return 1
+    log('[list] 前缀 %s 共 %d 个对象' % (prefix or '(全部)', len(keys)))
+    for k in sorted(keys):
+        log('[list]   · %s' % k)
+    return 0
+
+
+def head_keys(keys):
+    """只读: HEAD 探测一批 COS key 是否存在。"""
+    norm = [k for k in (_norm_cos_key(x) for x in (keys or [])) if k]
+    if not norm:
+        log('[head] 没有可探测的 key')
+        return 2
+    bad = 0
+    for k in norm:
+        try:
+            exists = cos_head(k)
+            log('[head] %s %s' % ('存在  ' if exists else '不存在', k))
+        except Exception as e:
+            bad += 1
+            log('[head] 探测失败 %s -> %s' % (k, e))
+    return 1 if bad else 0
+
+
+def purge_keys(keys, dry=False, rebuild=True):
+    """按显式 key 真删(V10.33.6): 不看队列/索引, 删前 HEAD -> DELETE -> 删后 HEAD 复核。
+
+    存在的意义: 桶里可能有"索引里已无引用"的孤儿对象(旧 hash 视频), App 界面
+    没有入口能触到它, 队列也不会包含它, 于是永远删不掉。此命令提供可复核兜底:
+    只有"删前存在 -> 删后 404"才算成功; 本来就不存在记 already-absent。
+    """
+    norm = [k for k in (_norm_cos_key(x) for x in (keys or [])) if k]
+    if not norm:
+        log('[purge] 没有可删除的 key')
+        return 2
+    ok, failed = [], []
+    for k in norm:
+        try:
+            before = cos_head(k)
+        except Exception as e:
+            log('[purge] %s 删前 HEAD 失败: %s' % (k, e))
+            failed.append(k)
+            continue
+        if not before:
+            log('[purge] already-absent %s (桶内已无此对象)' % k)
+            ok.append(k)
+            continue
+        log('[purge] %s 删前存在%s' % (k, ' (dry-run, 跳过删除)' if dry else ', 执行删除'))
+        if dry:
+            ok.append(k)
+            continue
+        try:
+            cos_delete(k)
+        except Exception as e:
+            log('[purge] %s DELETE 失败: %s' % (k, e))
+            failed.append(k)
+            continue
+        try:
+            after = cos_head(k)
+        except Exception as e:
+            log('[purge] %s 删后 HEAD 失败(不否决, 需人工复核): %s' % (k, e))
+            ok.append(k)
+            continue
+        if after:
+            log('[purge] %s 删除后对象仍在 —— 判定失败' % k)
+            failed.append(k)
+            continue
+        log('[purge] OK 真删 %s (HEAD 已 404)' % k)
+        ok.append(k)
+
+    if not dry and ok:
+        try:
+            paths, alias = [], {}
+            for k in ok:
+                if k.startswith('media-library/baseline/'):
+                    paths.append(k)
+                    alias[k] = [os.path.basename(k)]
+                elif k.startswith(('vehicle_images/', 'vehicle_videos/')):
+                    paths.append(k)
+            add_tombstones(paths, reason='purge-key', aliases=alias)
+        except Exception as e:
+            log('  [warn] 墓碑写入失败(不阻断): %s' % e)
+        if rebuild:
+            try:
+                rebuild_indexes(False, [k for k in ok if k.startswith(('vehicle_images/', 'vehicle_videos/'))])
+            except Exception as e:
+                log('  [warn] 索引重建失败(不阻断): %s' % e)
+    log('[purge] 完成: 成功/已不存在 %d, 失败 %d' % (len(ok), len(failed)))
+    return 1 if failed else 0
+
+
 def cos_e2e_selftest(feishu, data_folder, rel_map):
     """端到端自检: 在**业务前缀**上传一个临时对象, 再走 handle_item 真删并复核。
 
@@ -1198,6 +1306,14 @@ def main():
     ap.add_argument('--probe', action='store_true', help='只自检 COS 凭据连通性, 不读队列不删文件')
     ap.add_argument('--enqueue', nargs='+', metavar='PATH',
                     help='先把路径写进飞书清理队列再消费(与 App 写同一文件)')
+    ap.add_argument('--head-key', nargs='+', metavar='KEY',
+                    help='只读: HEAD 探测这些 COS key 是否存在(可传完整 URL)')
+    ap.add_argument('--purge-key', nargs='+', metavar='KEY',
+                    help='按显式 COS key 真删: 删前 HEAD -> DELETE -> 删后 HEAD 复核')
+    ap.add_argument('--list-keys', metavar='PREFIX',
+                    help='只读: 列出桶内该前缀下所有 key')
+    ap.add_argument('--no-rebuild', action='store_true',
+                    help='purge 后不重建索引(仅应急)')
     ap.add_argument('--audit-keys', action='store_true',
                     help='只读诊断: 桶内 key 分布 + 队列每条 path 的可删 key 命中情况')
     ap.add_argument('--selftest-e2e', action='store_true',
@@ -1209,6 +1325,12 @@ def main():
 
     if args.probe:
         return cos_probe()
+    if args.head_key:
+        return head_keys(args.head_key)
+    if args.list_keys:
+        return list_keys(args.list_keys)
+    if args.purge_key:
+        return purge_keys(args.purge_key, dry, rebuild=not args.no_rebuild)
 
     feishu = Feishu()
     if not feishu.ready():
