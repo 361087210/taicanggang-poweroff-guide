@@ -681,6 +681,8 @@ function resolveApkUrl(info){
  * 为什么还要推导: 旧版 version.json 没有 cosUrl 字段, 但 CI 的 cos_release_sync.py
  * 已经把安装包按 releases/<tag>/<固定文件名> 放好了。这样老版本客户端拿到新版清单
  * (即使清单是 GitHub 上的旧格式)也能拼出国内地址, 不必等下一次清单更新。
+ * 为什么要 .apk.bin: COS 默认域名禁止公开分发 .apk(403 DownloadForbidden), 而
+ * .apk.bin 可以匿名下载; 对象上带了 Content-Disposition, 浏览器存盘仍是 .apk。
  * @returns {string|null}
  */
 function resolveCosApkUrl(info){
@@ -689,7 +691,7 @@ function resolveCosApkUrl(info){
   var v=info.version;
   if(!v)return null;
   var base=(typeof COS_RELEASE_PREFIX!=='undefined')?COS_RELEASE_PREFIX:'https://tcg-poweroff-guide-1539213542.cos.ap-shanghai.myqcloud.com/releases';
-  return base+'/v'+v+'/tcg_poweroff_v'+v+'.apk';
+  return base+'/v'+v+'/tcg_poweroff_v'+v+'.apk.bin';
 }
 
 /**

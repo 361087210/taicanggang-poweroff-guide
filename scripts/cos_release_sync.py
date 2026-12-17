@@ -134,7 +134,7 @@ def _cos_raw(method, key, query=None, body=None, headers=None, timeout=120):
         return e.code, dict(e.headers or {}), e.read().decode('utf-8', 'replace')
 
 
-def _multipart_put(local, key, ctype, cache_control, size):
+def _multipart_put(local, key, ctype, cache_control, size, extra_headers=None):
     """分块上传(initiate -> upload_part xN -> complete), 每块 1MB 独立请求。
 
     为什么不用单次 PUT / 官方 SDK:
@@ -143,8 +143,12 @@ def _multipart_put(local, key, ctype, cache_control, size):
       - 官方 SDK upload_file: 在本链路出现过无响应的长时间挂起(20 分钟不结束);
       - 结论: 1MB 小块 + 每块独立连接 + 有限重试, 是这个环境下唯一可控的方式。
     """
+    init_headers = {'Content-Type': 'application/xml'}
+    if extra_headers:
+        init_headers.update({k: v for k, v in extra_headers.items()
+                             if k.lower() not in ('content-type', 'content-length')})
     st, hd, body = _cos_raw('POST', key, query={'uploads': ''}, body=b'',
-                            headers={'Content-Type': 'application/xml'}, timeout=60)
+                            headers=init_headers, timeout=60)
     if st != 200:
         return None, 'initiate HTTP %s %s' % (st, (body or '')[:200])
     uid = _xml_tag(body, 'UploadId')
@@ -207,8 +211,12 @@ def _multipart_put(local, key, ctype, cache_control, size):
     log('    [mpu] 分块上传完成 %s (%d 块, %d bytes)' % (key, len(parts), size))
     return 200, ''
 
-def cos_put(local, key, cache_control=None, force=False):
-    """上传一个本地文件到 COS; 已存在且大小一致则跳过。返回 (ok, skipped_or_msg)。"""
+def cos_put(local, key, cache_control=None, force=False, disposition=None):
+    """上传一个本地文件到 COS; 已存在且大小一致则跳过。返回 (ok, skipped_or_msg)。
+
+    disposition: Content-Disposition 元数据。国内直链用 .apk.bin 这类可下载后缀,
+                 靠它让浏览器保存成真正的 .apk 文件名, 用户无需手动改名。
+    """
     if not os.path.isfile(local):
         return False, '文件不存在: %s' % local
     size = os.path.getsize(local)
@@ -228,11 +236,14 @@ def cos_put(local, key, cache_control=None, force=False):
     headers = {'Content-Type': _ctype(local), 'Content-Length': str(size)}
     if cache_control:
         headers['Cache-Control'] = cache_control
+    if disposition:
+        headers['Content-Disposition'] = disposition
     # V10.33.6: 大文件走自研分块上传(1MB/块, 抗跨境断链); 失败再退回单次 PUT
     status, body = None, ''
     if size >= 4 * 1024 * 1024:
         try:
-            got = _multipart_put(local, key, _ctype(local), cache_control, size)
+            got = _multipart_put(local, key, _ctype(local), cache_control, size,
+                                 extra_headers=headers)
         except Exception as e:
             log('    [warn] 分块上传异常(回退单次 PUT): %s' % str(e)[:160])
             got = None
@@ -266,6 +277,24 @@ def _rel_keys(tag, name):
     return '%s/%s/%s' % (PREFIX, tag, name)
 
 
+# COS 默认域名禁止公开分发 .apk/.ipa(403 DownloadForbidden, 实测), 但 .apk.bin/.ipa.bin
+# 可以匿名下载。所以安装包双写一份 .bin 直链, 靠 Content-Disposition 让浏览器
+# 仍然保存成 .apk/.ipa, App 内下载也照旧按真名落盘安装。
+PUBLIC_SUFFIX = {'.apk': '.apk.bin', '.ipa': '.ipa.bin'}
+
+
+def public_key_for(key):
+    low = key.lower()
+    for ext, suffix in PUBLIC_SUFFIX.items():
+        if low.endswith(ext):
+            return key + '.bin'
+    return None
+
+
+def _disposition(name):
+    return 'attachment; filename="%s"' % name
+
+
 def upload_release(tag, apk=None, sha=None, ipa=None, force=False, write_version=True):
     """上传一个版本的安装包, 并回写 version.json 的 cos 字段。"""
     tag = tag if tag.startswith('v') else 'v' + tag
@@ -281,10 +310,16 @@ def upload_release(tag, apk=None, sha=None, ipa=None, force=False, write_version
         ok, msg = cos_put(local, key, force=force)
         if not ok:
             result['errors'].append('%s: %s' % (kind, msg))
-        elif msg == 'skipped':
-            result['skipped'].append(key)
-        else:
-            result['uploaded'].append(key)
+            continue
+        (result['skipped'] if msg == 'skipped' else result['uploaded']).append(key)
+        pkey = public_key_for(key)
+        if pkey:
+            name = os.path.basename(local)
+            ok2, msg2 = cos_put(local, pkey, force=force, disposition=_disposition(name))
+            if not ok2:
+                result['errors'].append('%s(国内直链): %s' % (kind, msg2))
+            else:
+                (result['skipped'] if msg2 == 'skipped' else result['uploaded']).append(pkey)
     if write_version and not result['errors']:
         write_version_json(ver, result)
     return result
@@ -303,9 +338,14 @@ def write_version_json(ver, result=None):
         return None
     tag = 'v' + str(ver)
     base = '%s/%s' % (PREFIX, tag)
-    data['cosUrl'] = public_url('%s/tcg_poweroff_v%s.apk' % (base, ver))
-    data['cosSha256Url'] = public_url('%s/tcg_poweroff_v%s.apk.sha256' % (base, ver))
-    data['cosIpaUrl'] = public_url('%s/tcg_poweroff_v%s_ios.ipa' % (base, ver))
+    apk_name = 'tcg_poweroff_v%s.apk' % ver
+    ipa_name = 'tcg_poweroff_v%s_ios.ipa' % ver
+    # 默认域名下 .apk 直链会 403, 直链一律用 .bin 形态(Content-Disposition 保证文件名)
+    data['cosUrl'] = public_url('%s/%s.bin' % (base, apk_name))
+    data['cosDownloadName'] = apk_name
+    data['cosStorageUrl'] = public_url('%s/%s' % (base, apk_name))
+    data['cosSha256Url'] = public_url('%s/%s.sha256' % (base, apk_name))
+    data['cosIpaUrl'] = public_url('%s/%s.bin' % (base, ipa_name))
     data['cosVersionUrl'] = public_url('%s/version.json' % PREFIX)
     data['cosSyncedAt'] = __import__('datetime').datetime.now(
         __import__('datetime').timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
@@ -354,13 +394,25 @@ def sync_history(limit=30, force=False):
                     if r.returncode != 0:
                         failed.append('%s/%s: 下载失败 %s' % (tag, name, (r.stderr or b'').decode('utf-8', 'replace')[:160]))
                         continue
-                ok, msg = cos_put(local, _rel_keys(tag, name), force=force)
+                key = _rel_keys(tag, name)
+                ok, msg = cos_put(local, key, force=force)
                 if not ok:
                     failed.append('%s/%s: %s' % (tag, name, msg))
-                elif msg == 'skipped':
+                    continue
+                if msg == 'skipped':
                     total_skip += 1
                 else:
                     total_up += 1
+                pkey = public_key_for(key)
+                if pkey:
+                    ok2, msg2 = cos_put(local, pkey, force=force,
+                                        disposition=_disposition(name))
+                    if not ok2:
+                        failed.append('%s/%s(国内直链): %s' % (tag, name, msg2))
+                    elif msg2 == 'skipped':
+                        total_skip += 1
+                    else:
+                        total_up += 1
     log('[history] 完成: 新上传 %d, 已存在跳过 %d, 失败 %d' % (total_up, total_skip, len(failed)))
     for f in failed:
         log('    [fail] %s' % f)

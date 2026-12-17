@@ -263,6 +263,14 @@ print(json.dumps(out, ensure_ascii=False))
   const syncWf = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'sync-releases-cos.yml'), 'utf8');
   const apkWf = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'android-release.yml'), 'utf8');
   const ipaWf = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ios-release.yml'), 'utf8');
+  check('Ig 安装包双写 .bin 直链(默认域名下 .apk 会 403 DownloadForbidden)',
+    /PUBLIC_SUFFIX = \{'\.apk': '\.apk\.bin', '\.ipa': '\.ipa\.bin'\}/.test(sync)
+    && /def public_key_for\(/.test(sync)
+    && /Content-Disposition/.test(sync)
+    && /cosDownloadName/.test(sync));
+  check('Ih 客户端 COS 直链拼的是 .apk.bin 而非 .apk',
+    /tcg_poweroff_v'\+v\+'\.apk\.bin'/.test(cache));
+
   check('If 三个同步工作流都不再依赖外部 SDK',
     [syncWf, apkWf, ipaWf].every((w) => !/cos-python-sdk-v5/.test(w) && /cos_release_sync\.py/.test(w)));
 
