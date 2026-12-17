@@ -253,10 +253,18 @@ print(json.dumps(out, ensure_ascii=False))
   check('Ic selftest 汇总文案包含裸资产名',
     /照片\+视频\+裸资产名业务删除链路端到端通过/.test(pyDel));
   const sync = fs.readFileSync(path.join(ROOT, 'scripts', 'cos_release_sync.py'), 'utf8');
-  check('Id 大文件上传走 curl 流式(抗跨境 Broken pipe)',
-    /def _curl_put\(/.test(sync) && /--retry-all-errors/.test(sync));
-  check('Ie 小于 4MB 仍走 urllib, curl 缺失可回退',
-    /size >= 4 \* 1024 \* 1024/.test(sync) && /if status is None:/.test(sync));
+  check('Id 大文件走官方 SDK 分块上传(抗跨境 Broker pipe/403)',
+    /def _sdk_put\(/.test(sync) && /from qcloud_cos import CosConfig, CosS3Client/.test(sync)
+    && /upload_file\(Bucket=_bucket\(\), Key=key, LocalFilePath=local/.test(sync)
+    && /PartSize=2/.test(sync));
+  check('Ie 小文件/无 SDK 时回退 urllib 单次 PUT',
+    /size >= 4 \* 1024 \* 1024/.test(sync) && /if status is None:/.test(sync)
+    && /_cos_send\('PUT', key, data, headers, timeout=600, retries=2\)/.test(sync));
+  const syncWf = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'sync-releases-cos.yml'), 'utf8');
+  const apkWf = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'android-release.yml'), 'utf8');
+  const ipaWf = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ios-release.yml'), 'utf8');
+  check('If 三个同步工作流都装了 COS SDK',
+    [syncWf, apkWf, ipaWf].every((w) => /pip install --quiet cos-python-sdk-v5/.test(w)));
 
   /* ---------------- 汇总 ---------------- */
   console.log('\n============================================');

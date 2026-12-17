@@ -38,8 +38,8 @@ import json
 import os
 import subprocess
 import sys
-import shutil
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 
@@ -98,35 +98,49 @@ def _head_size(key):
         raise RuntimeError('COS HEAD %s -> HTTP %s' % (key, e.code))
 
 
-def _curl_put(local, key, headers, timeout=1800):
-    """大文件优先用 curl 上传: 流式 + 自动 Expect:100-continue + 断线重试。
+def _bucket():
+    return os.environ.get('TCG_COS_BUCKET') or COS_HOST.split('.')[0]
 
-    为什么: GitHub Actions(AWS) 到腾讯云上海是跨境链路, 18MB APK 用 urllib 一次性
-    write 常被中间设备掐断(Broken pipe / write timed out); curl 的 --retry-all-errors
-    + 流式发送在实测中稳定得多。curl 不可用时返回 None, 交回 urllib 兜底。
+
+def _sdk_put(local, key, ctype, cache_control, size):
+    """官方 SDK 上传(推荐路径): upload_file 自动分块 + 多线程 + 断点式重试。
+
+    为什么放弃单次 PUT: GitHub Actions(AWS) 到腾讯云上海跨境链路上, 18MB APK
+    一次性 write 会被中间设备掐断(Broken pipe / HTTP2 framing error), 手写 curl
+    请求又因签名细节被 COS 判 403。官方 SDK 的 upload_file 用 2MB 分块上传,
+    单块失败只补该块, 是这条链路上最稳的做法。SDK 不可用时返回 None 交回兜底。
     """
-    if not shutil.which('curl'):
-        return None
-    url = public_url(key)
-    args = ['curl', '-sS', '-X', 'PUT', '-T', local,
-            '--fail-with-body', '--max-time', str(timeout),
-            '--retry', '4', '--retry-delay', '6', '--retry-all-errors',
-            '-w', '\n%{http_code}']
-    for k, v in headers.items():
-        if k.lower() == 'content-length':
-            continue  # curl -T 自己按文件大小设置
-        args += ['-H', '%s: %s' % (k, v)]
-    args.append(url)
-    r = subprocess.run(args, capture_output=True, text=True)
-    out = (r.stdout or '').strip().splitlines()
     try:
-        status = int(out[-1]) if out else 0
-    except ValueError:
-        status = 0
-    body = '\n'.join(out[:-1])[:400]
-    if not status:
-        body = (r.stderr or '').strip()[:400] or body
-    return status, body
+        from qcloud_cos import CosConfig, CosS3Client
+    except Exception:
+        return None
+    try:
+        cfg = CosConfig(Region=os.environ.get('TCG_COS_REGION') or 'ap-shanghai',
+                        SecretId=env('TCG_COS_SECRET_ID'),
+                        SecretKey=env('TCG_COS_SECRET_KEY'), Scheme='https')
+        client = CosS3Client(cfg)
+    except Exception as e:
+        log('    [warn] SDK 初始化失败: %s' % str(e)[:160])
+        return None
+    extra = {'ContentType': ctype}
+    if cache_control:
+        extra['CacheControl'] = cache_control
+    last = ''
+    for attempt in range(3):
+        try:
+            if size >= 8 * 1024 * 1024:
+                client.upload_file(Bucket=_bucket(), Key=key, LocalFilePath=local,
+                                   PartSize=2, MAXThread=4, EnableMD5=False, **extra)
+            else:
+                with open(local, 'rb') as f:
+                    client.put_object(Bucket=_bucket(), Key=key, Body=f, **extra)
+            log('    [sdk] 上传成功 %s (%d bytes)' % (key, size))
+            return 200, ''
+        except Exception as e:
+            last = str(e)[:200]
+            log('    [warn] SDK 上传第 %d 次失败: %s' % (attempt + 1, last))
+            time.sleep(3 * (attempt + 1))
+    return 0, last
 
 
 def cos_put(local, key, cache_control=None, force=False):
@@ -150,17 +164,19 @@ def cos_put(local, key, cache_control=None, force=False):
     headers = {'Content-Type': _ctype(local), 'Content-Length': str(size)}
     if cache_control:
         headers['Cache-Control'] = cache_control
-    # V10.33.6: 大文件(>=4MB)走 curl 流式上传, 抗跨境断链; 小文件仍用 urllib
+    # V10.33.6: 优先官方 SDK(分块上传, 跨境断链可只补失败块); 再回退 urllib 单次 PUT
     status, body = None, ''
     if size >= 4 * 1024 * 1024:
         try:
-            got = _curl_put(local, key, headers)
+            got = _sdk_put(local, key, _ctype(local), cache_control, size)
         except Exception as e:
-            log('    [warn] curl 上传异常(回退 urllib): %s' % e)
+            log('    [warn] SDK 上传异常(回退 urllib): %s' % e)
             got = None
-        if got:
+        if got and got[0] in (200, 204):
             status, body = got
-            log('    [curl] PUT %s -> HTTP %s' % (key, status))
+        elif got:
+            status, body = got  # 明确失败就不再用 urllib 重复撞同一面墙
+            log('    [fail] SDK 上传未成功, 标记失败待重试')
     if status is None:
         status, body = _cos_send('PUT', key, data, headers, timeout=600, retries=2)
     if status not in (200, 204):

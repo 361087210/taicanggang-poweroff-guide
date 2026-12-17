@@ -40,6 +40,7 @@ jobs:
           LIMIT: ${{ github.event.inputs.limit || '30' }}
           FORCE: ${{ github.event.inputs.force || 'false' }}
         run: |
+          python3 -m pip install --quiet cos-python-sdk-v5
           ARGS="--sync-history --limit ${LIMIT}"
           if [ "$FORCE" = "true" ]; then ARGS="$ARGS --force"; fi
           python3 scripts/cos_release_sync.py $ARGS
