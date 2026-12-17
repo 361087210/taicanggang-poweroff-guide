@@ -611,6 +611,11 @@ async function httpFetch(url,opts){
   const method=(opts.method||'GET').toUpperCase();
   const headers=opts.headers||{};
   const isFeishu=/open\.feishu\.cn/.test(url);
+  /* V10.34.0: 飞书写请求统一改发服务端代理(flag: tcg_feishu_proxy_enabled, 默认关)。
+   * 代理失败直接抛错, 不回退直连 —— 否则组员写权限仍然可绕。 */
+  if(isFeishu&&window.FeishuProxy&&FeishuProxy.shouldProxy(url,method)){
+    return await FeishuProxy.request(url,opts);
+  }
   const retryable=isFeishu&&(method==='GET'||method==='HEAD');
   const maxAttempts=retryable?3:1;
   for(let attempt=0;attempt<maxAttempts;attempt++){

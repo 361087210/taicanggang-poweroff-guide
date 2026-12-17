@@ -37,6 +37,7 @@ const ROOT = path.resolve(__dirname, '..');
  */
 const TEST_SUITES = [
   'test:sync-engine',
+  'test:feishu-proxy',
   'test:v10254-deep',
   'test:v10254',
   'test:v10251-gc',

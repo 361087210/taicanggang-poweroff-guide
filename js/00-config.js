@@ -95,6 +95,10 @@
     COS_STS_ENDPOINT: 'https://1539213542-k0d2c9mqdu.ap-shanghai.tencentscf.com',
     /* 总开关: 手机端/网页端上传默认优先 COS 主源; 失败时回退飞书并明确告知原因。 */
     COS_PRIMARY_ENABLED: true,
+    /* V10.34.0: 飞书写操作是否走服务端代理。默认 false = 老链路(客户端直连)。
+     * 灰度开启: localStorage['tcg_feishu_proxy_enabled']='1'(单机) 或把本常量改 true。
+     * 前提: sts-service 已注入 TCG_FEISHU_APP_ID / TCG_FEISHU_APP_SECRET 并重新部署。 */
+    FEISHU_PROXY_ENABLED: false,
     COS_MULTIPART_THRESHOLD: 5 * 1024 * 1024,
     COS_PRESIGN_EXPIRES: 7200,
     COS_CRED_REFRESH_AHEAD: 60

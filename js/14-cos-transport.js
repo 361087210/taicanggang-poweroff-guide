@@ -737,6 +737,9 @@
     /** 当前是否持登录身份(linkKey)。供 13-media-library 的 _cosReady() 判定:
      *  组长登录后 linkKey 只在内存, 不能再要求 localStorage 里有共享令牌。 */
     hasLinkKey: function () { return !!_linkKey; },
+    /** V10.34.0: 飞书写代理需要拿登录身份(X-Link-Key)证明调用者是谁。
+     *  linkKey 只在内存, 不落盘, 所以必须由持有方暴露只读取值。 */
+    getLinkKey: function () { return _linkKey || ''; },
     setStsOverride: setStsOverride,
     getStsConfig: getStsConfig,
     testConnection: testConnection,

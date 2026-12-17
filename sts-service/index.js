@@ -25,6 +25,8 @@ const { listObjects } = require('./cos-list');
  * 客户端永远拿不到 DeleteObject 权限, 避免临时密钥被拿去清桶。 */
 const { deleteObjects, copyObject, headObject, assertAllowedKey } = require('./cos-ops');
 const { verifyIdentityByLinkKey } = require('./identity');
+/* V10.34.0: 飞书写操作收敛到服务端 —— 客户端只发"意图", app_secret 留在环境变量 */
+const { proxyRequest: feishuProxyRequest, FeishuProxyError } = require('./feishu-proxy');
 
 const StsClient = tencentcloud.sts.v20180813.Client;
 
@@ -38,6 +40,10 @@ const {
   TCG_USERS_MIRROR_PATH,  // 可选：approved_users.web.json 路径；默认读函数目录下同名文件
   TCG_STS_DURATION = '900',
   TCG_ALLOWED_ORIGIN = '*',   // 生产收紧为具体域名
+  /* V10.34.0 飞书写代理: 仅在服务端存在, 与客户端 app_secret 无关；
+   * 未注入时 action=feishu 直接 503, 客户端 fail-closed 不回退直连。 */
+  TCG_FEISHU_APP_ID,
+  TCG_FEISHU_APP_SECRET,
 } = process.env;
 
 const STS_CLIENT = new StsClient({
@@ -70,6 +76,8 @@ function logAudit(event) {
     requestId: event.requestContext && event.requestContext.requestId,
     intent: (event.body && safeParse(event.body).intent) || undefined,
     role: event.__role,
+    feishu: event.__feishu,
+    feishuError: event.__feishuError,
     ip: event.requestContext && event.requestContext.sourceIp,
   }));
 }
@@ -178,6 +186,51 @@ exports.main_handler = async (event) => {
           error: 'cos_op_failed',
           message: String((e && e.message) || e).slice(0, 200),
           status: e && e.status,
+        });
+      }
+    }
+
+    /* ---------------- V10.34.0: 飞书写操作代理 ----------------
+     * 客户端 httpFetch 命中 open.feishu.cn 写方法时改发到这里:
+     *   { action:'feishu', intent:'rw', path, method, body, query }
+     * 权限: admin + rw 双校验; 路径/方法受 feishu-proxy.js 白名单约束。
+     * 取 token 用服务端 app_secret, 客户端既不持有也不需要它。 */
+    /* 部署自检探针: 只回服务名与凭据是否注入, 不碰飞书、不产生任何写操作。
+     * 用途: 灰度前确认 SCF 上的版本确实是带飞书代理的这一版。 */
+    if (body.action === 'feishu_ping') {
+      if (identity.role !== 'admin') return json(403, { error: 'forbidden_admin_only' });
+      if (intent !== 'rw') return json(403, { error: 'forbidden_readonly_intent' });
+      return json(200, {
+        ok: true,
+        service: 'feishu-proxy',
+        version: 'v10.34.0',
+        configured: !!(TCG_FEISHU_APP_ID && TCG_FEISHU_APP_SECRET),
+      });
+    }
+
+    if (body.action === 'feishu') {
+      if (identity.role !== 'admin') return json(403, { error: 'forbidden_admin_only' });
+      if (intent !== 'rw') return json(403, { error: 'forbidden_readonly_intent' });
+      if (!TCG_FEISHU_APP_ID || !TCG_FEISHU_APP_SECRET) return json(503, { error: 'feishu_not_configured' });
+      event.__feishu = String(body.method || 'POST') + ' ' + String(body.path || '');
+      try {
+        const r = await feishuProxyRequest({
+          appId: TCG_FEISHU_APP_ID,
+          appSecret: TCG_FEISHU_APP_SECRET,
+          path: body.path,
+          method: body.method,
+          body: body.body,
+          query: body.query,
+        });
+        logAudit(event);
+        return json(200, { ok: r.ok, status: r.status, data: r.data });
+      } catch (e) {
+        event.__feishuError = e && e.code;
+        logAudit(event);
+        const status = (e instanceof FeishuProxyError && e.status) || 502;
+        return json(status, {
+          error: (e && e.code) || 'feishu_proxy_failed',
+          message: String((e && e.message) || e).slice(0, 200),
         });
       }
     }
