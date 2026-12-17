@@ -551,10 +551,33 @@ def cos_e2e_selftest(feishu, data_folder, rel_map):
             _cos_send('DELETE', key)   # 兜底清理
         except Exception:
             pass
+
+    # 视频专测: App 端 path 是 vehicle_videos/<车>/xxx.mp4, 但桶内真实位置是
+    # media-library/baseline/xxx.mp4。这条用例证明"视频路径 → baseline 对象"能删掉。
+    vname = 'tcgv_selftest_%d.mp4' % ts
+    vkey = 'media-library/baseline/%s' % vname
+    vpath = 'vehicle_videos/__selftest__/%s' % vname
+    try:
+        st, body = _cos_send('PUT', vkey, b'\x00\x00\x00\x18ftypmp42' + b'0' * 256)
+        check('视频: 上传 baseline 测试对象', st in (200, 204), 'HTTP %s %s' % (st, _cos_code(body)))
+        check('视频: 对象确实存在', cos_head(vkey), vkey)
+        ok, msg = handle_item({'path': vpath, 'kind': 'video'}, feishu, data_folder, rel_map, False)
+        log('[selftest] 视频 handle_item 返回 ok=%s msg=%s' % (ok, msg))
+        check('视频: handle_item 判成功', ok, msg)
+        check('视频: 删除后 baseline 对象已不存在', not cos_head(vkey), vkey)
+        check('视频: 结果里写明真删除', 'COS:已删除' in (msg or ''), msg)
+    except Exception as e:
+        check('视频自检执行', False, e)
+    finally:
+        try:
+            _cos_send('DELETE', vkey)
+        except Exception:
+            pass
+
     if fails:
         log('[selftest] 汇总: %d 项失败 -> %s' % (len(fails), ', '.join(fails)))
         return 1
-    log('[selftest] 汇总: 业务删除链路端到端通过, 临时对象已清理')
+    log('[selftest] 汇总: 照片+视频业务删除链路端到端通过, 临时对象已清理')
     return 0
 
 
