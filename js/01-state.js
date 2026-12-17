@@ -101,6 +101,8 @@ function _activateScreen(id){
 // V10.31.0: 资源库(screen-media-library)提权为一级 Tab, 主Tab点击不进历史栈
 // V10.32.0: COS 页与「我的」同级, 同为一级 Tab（返回键回主 Tab 时不会退栈）
 const MAIN_TAB_SCREENS=['screen-vehicles','screen-data','screen-media-library','screen-cos','screen-my'];
+/* V10.33.2 需求2: 资源库/COS 仅组长可用(组员既看不到入口, 也进不了页面) */
+const LEADER_ONLY_SCREENS=['screen-media-library','screen-cos'];
 const LOGIN_FAMILY_SCREENS=['screen-login','screen-register','screen-forgot'];
 function showScreen(id){
   // R4 V10.19.3 纵深防御: 已登录用户不得进入登录族页面(注册/登录/忘记密码)。
@@ -108,6 +110,13 @@ function showScreen(id){
   // 给已登录用户。不破坏正常流程——退出登录是"先清 currentUser(02-auth.js doLogout)
   // 再 showScreen('screen-login')", 故不会命中本守卫。
   if(state.currentUser&&LOGIN_FAMILY_SCREENS.includes(id)){
+    id='screen-vehicles';
+  }
+  /* V10.33.2 需求2: 组长专属页纵深防御 —— 组员从底栏/车型详情/返回栈任何路径都进不去。
+   * 放在 showScreen 而不是只在 open() 里判断: open() 只挡"主动点入口",
+   * 挡不住详情页跳转、历史栈回退、深链恢复这些旁路。 */
+  if(typeof LEADER_ONLY_SCREENS!=='undefined'&&LEADER_ONLY_SCREENS.includes(id)&&!(typeof isLeader==='function'&&isLeader())){
+    if(typeof showToast==='function')showToast('该页面仅组长可用');
     id='screen-vehicles';
   }
   if(state.screen&&state.screen!==id){

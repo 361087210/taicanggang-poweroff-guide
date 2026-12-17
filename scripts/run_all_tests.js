@@ -143,7 +143,8 @@ const TEST_SUITES = [
   'test:v1033-catalog-exec',
   'test:v1033-cos-write',
   'test:media-source-bench',
-  'test:cross'
+  'test:cross',
+  'test:v10332',
 ];
 
 /**

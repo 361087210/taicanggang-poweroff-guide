@@ -235,6 +235,7 @@
 
   function rowHtml(it) {
     var kind = kindOf(it.key);
+    var name = it.key.split('/').pop();
     var url = window.TCG_COS && TCG_COS.publicUrl ? TCG_COS.publicUrl(it.key) : '';
     var thumb;
     if (kind === 'photo') {
@@ -242,11 +243,17 @@
         'style="width:100%;height:100%;object-fit:cover" ' +
         'onerror="this.style.display=\'none\';this.parentNode.classList.add(\'cos-thumb-fail\')">';
     } else if (kind === 'video') {
-      thumb = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:20px;height:20px;color:#64748b"><polygon points="10 8 16 12 10 16 10 8"/><rect x="3" y="4" width="18" height="16" rx="2"/></svg>';
+      /* V10.33.2 需求2: 视频此前只有一个灰播放图标, 等于没缩略图。
+       * 交给统一缩略图盒: 先渲染封面占位, 进视口后再用 COS 公有读直链抓真实首帧
+       * (抓帧由 bindRows 末尾的 hydrateVideoThumbs 只为可见行触发, 不并发拉全桶)。 */
+      thumb = (typeof mediaThumbBox === 'function')
+        ? mediaThumbBox(it.key, { display: '', label: '视频', title: name,
+            boxCls: 'w-full h-full relative', imgCls: 'w-full h-full object-cover' })
+        : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:20px;height:20px;color:#64748b"><polygon points="10 8 16 12 10 16 10 8"/></svg>';
+      /* 视频盒自带角标, 外层 .cos-thumb 只做 44×44 容器, 不再叠第二层圆角 */
     } else {
-      thumb = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:20px;height:20px;color:#64748b"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/></svg>';
+      thumb = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:20px;height:20px;color:#64748b"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
     }
-    var name = it.key.split('/').pop();
     var dir = it.key.slice(0, Math.max(0, it.key.length - name.length - 1));
     return '' +
       '<div class="cos-row" data-key="' + esc(it.key) + '">' +
@@ -385,6 +392,10 @@
     Array.prototype.forEach.call(document.querySelectorAll('#screen-cos .cos-row'), function (row) {
       row.onclick = function () { preview(this.getAttribute('data-key')); };
     });
+    /* V10.33.2 需求2: 列表重绘后扫一次视频缩略图(IntersectionObserver 只抓可见项) */
+    if (typeof hydrateVideoThumbs === 'function') {
+      try { hydrateVideoThumbs(document.getElementById('screen-cos')); } catch (e) {}
+    }
   }
 
   function copyLink(key) {
@@ -450,6 +461,11 @@
   }
 
   function open() {
+    /* V10.33.2 需求2: COS 桶浏览/上传/删除是组长运维入口, 不对组员开放 */
+    if (typeof isLeader === 'function' && !isLeader()) {
+      if (typeof showToast === 'function') showToast('COS 页面仅组长可用');
+      return;
+    }
     if (typeof showScreen === 'function') showScreen('screen-cos');
     render();
     if (!S.loaded && !S.loading) refresh();

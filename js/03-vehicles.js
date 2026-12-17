@@ -1245,7 +1245,15 @@ async function saveVehicle(){
            * 能看到旧媒体(中间态)。失败不影响保存, 由定时任务兜底。 */
           try{
             if(window.MediaLibrary&&typeof MediaLibrary.flushDeleteQueue==='function'){
-              Promise.resolve(MediaLibrary.flushDeleteQueue()).catch(function(e){console.warn('[车型] 删除队列即时上云失败',e&&e.message);});
+              /* V10.33.2 修复「进度条显示上云成功、实际没删」:
+               * 旧版只 catch 打日志, UI 早就弹了"已同步"。现在推送后回查队列,
+               * 仍有滞留项就地提示(队列会在下次联网/进资源库时自动重试)。 */
+              Promise.resolve(MediaLibrary.flushDeleteQueue()).then(function(){
+                try{
+                  var left=(typeof MediaLibrary.pendingDeleteCount==='function')?MediaLibrary.pendingDeleteCount():0;
+                  if(left>0)showToast('云端删除暂未完成，'+left+' 项已排队自动重试');
+                }catch(e2){}
+              }).catch(function(e){console.warn('[车型] 删除队列即时上云失败',e&&e.message);});
             }
           }catch(e){}
           if(_q) showToast('已移除的 '+_q+' 项媒体将同步清理云端');

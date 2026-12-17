@@ -1143,10 +1143,16 @@ function isPurged(path){ return !!path && _trashStore().some(function(t){ return
 function trashRecord(path){ return trashEntries().find(function(t){ return t.path === path; }) || null; }
 
 /** 当前仍在引用该路径的车型(基线引用 + 登记表归属) */
-function _ownersOf(path){
+function _ownersOf(path, opts){
+  /* V10.33.2 修复「车型删媒体后重开复活」:
+   * 登记表行的 vehicleId 在写墓碑之前**恒等于本车**, 若把它算成 owner,
+   * 编辑页删独享媒体时永远被判成"共享媒体"→ 跳过墓碑/硬删 → mediaPathsFor()
+   * 又把登记表里的 extra 路径合并回车型视图 → 用户重开看到媒体还在。
+   * 因此共享判定默认只看车型基线引用; opts.baselineOnly=true 时跳过登记表回看。 */
   const out = _vehicles().filter(function(v){
     return (v.photoPaths || []).indexOf(path) >= 0 || (v.videoPaths || []).indexOf(path) >= 0;
   }).map(function(v){ return { id: v.id, display: v.display }; });
+  if(opts&&opts.baselineOnly)return out;
   const reg = registryRow(path);
   if(reg && reg.vehicleId != null && !out.some(function(o){ return String(o.id) === String(reg.vehicleId); })){
     const v = _vehicles().find(function(x){ return String(x.id) === String(reg.vehicleId); });
@@ -1331,7 +1337,9 @@ function onVehicleMediaRemoved(id, removedPaths){
   removedPaths.forEach(function(p){
     if(!_isMediaPath(p)) return;                 // base64 新图/空值: 从未上云, 无需处理
     const kind = _videoLike(p) ? 'video' : 'photo';
-    const owners = _ownersOf(p);                 // 车型已更新, 这里反映的是"剩余引用"
+    /* V10.33.2: 共享判定只认"车型基线里还有谁引用", 且排除本车 ——
+     * 否则登记表残存的 vehicleId 会把本车算成 owner, 独享媒体永远删不掉。 */
+    const owners = _ownersOf(p,{baselineOnly:true}).filter(function(o){ return String(o.id) !== String(id); });
     if(owners.length > 0){ sharedKept++; return; }  // 共享媒体: 只解除本车引用
     moveToTrash(p, 'vehicle_edit_remove', kind, owner);
     registryTombstone(p, 'vehicle_edit_remove', owner, kind);
@@ -2413,6 +2421,11 @@ function openVehicle(id){
 
 /* 页面进入时按需加载(showScreen 只加 class, 这里监听点击入口更稳) */
 function open(){
+  /* V10.33.2 需求2: 资源库台账含全车媒体路径/云端指纹, 仅组长可见 */
+  if(typeof _canEdit==='function'&&!_canEdit()){
+    if(typeof showToast==='function')showToast('资源库仅组长可用');
+    return;
+  }
   /* 从菜单进入 = 看全量台账, 清掉车型/资产定位的临时收窄 */
   _vehicleFocus = null;
   _focusPath = '';
@@ -2658,6 +2671,11 @@ window.MediaLibrary = {
   enqueueHardDelete: enqueueHardDelete,
   deleteQueueSync: deleteQueueSync,
   flushDeleteQueue: flushDeleteQueue,
+  /* V10.33.2: 供车型保存后判断"云端清理是否真的清了", 不再用 flush 的返回值猜语义 */
+  /* 注意: deleteQueuePending() 返回的是「滞留项数组」, 对外只暴露数量 ——
+   * 调用方(03-vehicles 保存后回查)拿数字比较, 若直接给数组, `left > 0`
+   * 会恒为 false → 又变成"永远显示成功"的假象。 */
+  pendingDeleteCount: function(){ return deleteQueuePending().length; },
   /* V10.28.0 回收站: 删除可恢复 */
   toggleTrash: toggleTrash,
   restoreFromTrash: restoreFromTrash,

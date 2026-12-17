@@ -244,6 +244,7 @@ async function doLogin(){
   const sessionTs=Date.now();
   const sessionSig=await signSession(user.id, user.phone, sessionTs, user.password);
   localStorage.setItem('tcg_session',JSON.stringify({uid:user.id,phone:user.phone,ts:sessionTs,sig:sessionSig}));
+  if(typeof applyLeaderOnlyNavGuard==='function')applyLeaderOnlyNavGuard();
   showScreen('screen-vehicles');
   renderBrandTags();
   showToast('登录成功');
@@ -324,6 +325,7 @@ async function restoreSession(){
     if(window.TCG_COS&&user.linkKey){ try{ window.TCG_COS.setLinkKey(user.linkKey); }catch(e){ console.warn('[COS] linkKey 注入失败',e); } }
     // V10.16.4: 会话恢复后启动空闲超时监控
     if(typeof _startIdleWatch==='function')_startIdleWatch();
+    if(typeof applyLeaderOnlyNavGuard==='function')applyLeaderOnlyNavGuard();
     return true;
   }catch(e){
     console.error('恢复会话失败:',e);
@@ -445,6 +447,7 @@ function doLogout(){
     try{ localStorage.removeItem(k); }catch(e){}
   });
   state.currentUser=null;
+  if(typeof applyLeaderOnlyNavGuard==='function')applyLeaderOnlyNavGuard();
   showScreen('screen-login');
   // V5.7: 登出后立即清空历史栈,返回键不再退回已登录的主界面(安全隐患修复)
   navReset();
@@ -507,6 +510,31 @@ function updateMyInfo(){
     if(avatar)avatar.textContent=state.currentUser.name.charAt(0);
     if(name)name.textContent=state.currentUser.name;
     if(role)role.textContent=state.currentUser.role==='admin'?'组长':'组员';
+  }
+  if(typeof applyLeaderOnlyNavGuard==='function')applyLeaderOnlyNavGuard();
+}
+
+/* ============================================================
+ * V10.33.2 需求2: 资源库 / COS 只对组长开放
+ * ------------------------------------------------------------
+ * 两道防线:
+ *  1) 底栏入口: 组员直接不渲染这两个 Tab(少一个"点了被拒"的坏体验);
+ *  2) 页面本身: showScreen/LEADER_ONLY_SCREENS 兜底(见 01-state.js)。
+ * 每次登录/会话恢复/身份刷新后都要重算 —— 组长被降级、换账号登录都必须立刻生效。
+ * ============================================================ */
+function isLeaderOnlyNavTab(tab){
+  return tab==='media-library'||tab==='cos';
+}
+function applyLeaderOnlyNavGuard(){
+  const leader=(typeof isLeader==='function')&&isLeader();
+  const tabs=document.querySelectorAll('.nav-tab');
+  Array.prototype.forEach.call(tabs,function(t){
+    if(!isLeaderOnlyNavTab(t.getAttribute('data-tab')))return;
+    t.style.display=leader?'':'none';
+  });
+  /* 组员若正停留在受限页(角色刚被撤销/异地降级), 立刻退回车型页 */
+  if(!leader&&typeof LEADER_ONLY_SCREENS!=='undefined'&&LEADER_ONLY_SCREENS.includes(state.screen)){
+    if(typeof showScreen==='function')showScreen('screen-vehicles');
   }
 }
 

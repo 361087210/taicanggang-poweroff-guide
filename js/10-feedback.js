@@ -10,13 +10,40 @@
 (function(){
 'use strict';
 
-// V10.15.4 反馈6: 问题板块选项细化(原8项扩大为15项,覆盖车型/搜索/照片/详情/步骤/钥匙/单车导出等细分场景)
-const CATEGORIES = [
-  '车辆查询-车型列表', '车辆查询-搜索筛选', '车辆查询-照片视频', '车辆查询-车辆详情',
-  '断电操作-步骤展示', '断电操作-钥匙处理', '断电操作-单辆车导出',
-  '数据同步-更新下载', '数据同步-版本升级', '账号登录注册',
-  '组员管理模块', '缓存与导出', '系统设置-界面按钮', '系统设置-提交反馈', '其他问题'
+// V10.15.4 反馈6: 问题板块选项细化(原8项扩大为15项)
+// V10.33.2 反馈7: 15项仍是扁平一列、组员难找自己遇到的问题 —— 改为「板块 → 细分项」两级,
+//   并补齐 10.3x 新增场景(资源库/COS/媒体删除/云端删除/共享媒体/权限)。落库值用
+//   "板块 / 细分项", 这样飞书侧既能按板块聚合, 又不丢细项。
+const CATEGORY_GROUPS = [
+  { group: '车辆数据', items: [
+    '车型列表显示', '新增或编辑车型', '删除车型', '品牌车系配置', '搜索与筛选',
+    '车型详情页', '照片与视频展示', '步骤与钥匙标记', '单辆车导出'
+  ] },
+  { group: '媒体与资源库', items: [
+    '照片加载失败', '视频播放或首帧', '缩略图与预览', '媒体上传或替换',
+    '媒体删除与回收站', '共享媒体多车引用', '资源库台账'
+  ] },
+  { group: '云同步与COS', items: [
+    '更新包下载', '版本升级', '云端上传失败', '云端删除未生效',
+    'COS页面浏览', 'COS上传与签名', '多设备数据不一致'
+  ] },
+  { group: '账号与权限', items: [
+    '登录', '注册与审核', '找回密码', '组员管理', '组长与组员权限', '注销账号'
+  ] },
+  { group: '界面与性能', items: [
+    '页面卡顿或白屏', '按钮与布局', '户外与深色模式', '离线缓存', '启动速度'
+  ] },
+  { group: '其他', items: [
+    '反馈提交本身', '其他问题'
+  ] }
 ];
+/** 全部细分项(AI 侧只看这一份就能准确归类, 无需猜"车载/同步"指什么) */
+function feedbackCategoryLeaves(){
+  return CATEGORY_GROUPS.map(function(g){ return g.items.map(function(it){ return g.group + ' / ' + it; }); })
+    .reduce(function(a,b){ return a.concat(b); }, []);
+}
+/* 扁平全量板块值: 供校验与旧数据兼容(顺序稳定, 勿随手改顺序) */
+const CATEGORIES = feedbackCategoryLeaves();
 
 let _draftScreenshots = []; // [{blob, dataUrl, name}]
 let _feedbackList = [];
@@ -107,7 +134,15 @@ window.initFeedbackPage = function() {
 
 /** 渲染反馈表单 */
 function renderFeedbackForm() {
-  const catOptions = CATEGORIES.map(c => `<div class="bs-item" onclick="selectFeedbackCategory('${c}')"><span class="text-sm text-gray-800">${c}</span></div>`).join('');
+  /* V10.33.2 反馈7: 分组渲染 —— 每组一个小标题, 项内只显示细分项,
+   * 点选后写回完整值「板块 / 细分项」(飞书侧可聚合、可细分)。 */
+  const catOptions = CATEGORY_GROUPS.map(g =>
+    `<div class="px-4 pt-3 pb-1 text-[11px] font-bold text-gray-400 bg-gray-50">${g.group}</div>` +
+    g.items.map(it => {
+      const full = g.group + ' / ' + it;
+      return `<div class="bs-item" onclick="selectFeedbackCategory('${full}')"><span class="text-sm text-gray-800">${it}</span></div>`;
+    }).join('')
+  ).join('');
   const html = `
     <div class="sticky top-0 z-30 bg-white shadow-sm">
       <div class="pt-12 px-4 pb-3 flex items-center gap-3">
@@ -181,7 +216,7 @@ function renderFeedbackForm() {
     <div class="modal-overlay" id="modal-fb-category" onclick="closeModal('modal-fb-category')">
       <div class="modal-sheet" onclick="event.stopPropagation()">
         <div class="px-4 py-3 border-b border-gray-100 text-center text-sm font-bold text-gray-700">选择问题板块</div>
-        <div>${catOptions}</div>
+        <div style="max-height:62vh;overflow-y:auto;-webkit-overflow-scrolling:touch;">${catOptions}</div>
       </div>
     </div>
 
@@ -379,10 +414,20 @@ window.submitFeedback = async function() {
         if (screenshotTokens.length > 0) {
           fields['问题描述'] = description + '\n\n[截图' + screenshotTokens.length + '张,已上传云盘]';
         }
-        await window.FeedbackBase.addFeedbackRecord(fields).then(function(rec){
-          // V10.15.11: 保存云端record_id,供组长后续审核状态
-          updateFeedbackLocal(id, { synced: true, screenshotTokens, recordId: (rec && rec.record_id) || '' });
-        });
+        /* V10.33.2 反馈7: 板块值变细后, 若飞书「问题板块」是单选且选项集没同步扩展,
+         * 写入会整条被拒 → 反馈丢失。这里做一次降级重提: 板块记「其他问题」,
+         * 原板块并进问题描述(内容不丢, 组长仍能按原文判断)。 */
+        let rec = null;
+        try {
+          rec = await window.FeedbackBase.addFeedbackRecord(fields);
+        } catch (eCat) {
+          console.warn('[反馈] 板块选项不被云端接受, 降级为其他问题重试:', eCat && eCat.message);
+          fields['问题描述'] = '【板块】' + category + '\n' + fields['问题描述'];
+          fields['问题板块'] = '其他问题';
+          rec = await window.FeedbackBase.addFeedbackRecord(fields);
+        }
+        // V10.15.11: 保存云端record_id,供组长后续审核状态
+        updateFeedbackLocal(id, { synced: true, screenshotTokens, recordId: (rec && rec.record_id) || '' });
         feedback.synced = true;
         showToast('反馈提交成功，飞书端AI分析中...');
         if (P) { P.stage('写入云端', 'done'); P.success('提交成功', '反馈已提交，飞书端AI分析中'); }

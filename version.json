@@ -1,9 +1,11 @@
 {
-  "version": "10.33.1",
-  "versionCode": 103301,
+  "version": "10.33.2",
+  "versionCode": 103302,
   "apkSize": "18.8MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.33.1/tcg_poweroff_v10.33.1.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.33.2/tcg_poweroff_v10.33.2.apk",
   "releaseNotes": [
+    "【V10.33.2】修复车型删除媒体假成功 + 资源库/COS 组长专属并补缩略图 + 反馈板块两级细化",
+    "【V10.33.2】车型媒体删除真实性、组长专属页、反馈板块细化",
     "【V10.33.1】发布对齐版本：内容与 10.33.0 一致的六项需求闭环，修正发版 tag 与主干不一致",
     "【V10.33.1】六项现场需求闭环正式发布：车型媒体与云端强关联、反馈修复发版自动化、COS 页可增删改查、弹窗进度可隐藏可关闭、品牌车系字典上云",
     "【V10.33.0】车型媒体增删改查与云端同步强关联：编辑页删/换的媒体一律进墓碑+回收站+云端删除队列，模块未就绪先进兜底队列下次保存回放，云端不再残留错图错视频",
