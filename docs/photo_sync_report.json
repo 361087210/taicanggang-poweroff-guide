@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-15T21:54:52.772Z",
+  "generatedAt": "2026-12-17T08:40:07.983Z",
   "source": "feishu:APP数据备份/vehicle_images",
-  "count": 21,
+  "count": 26,
   "photos": [
     {
       "name": "奇瑞捷途JETOUR(G700-GAIA)_p1_5484a3d1.jpeg",
@@ -14,6 +14,24 @@
       "releaseAsset": "奇瑞捷途JETOUR(G700-GAIA)_p1_5484a3d1.jpeg"
     },
     {
+      "name": "奇瑞捷途JETOUR(G700-GAIA)_p1_d8f56fb.jpeg",
+      "bytes": 747575,
+      "sha256": "3c129cd492612bb9302824d4953177de2d10b9678cb6f463747b8d0a1f38498f",
+      "feishuToken": "TDkbbeOnVohNunx36lScf6Xhn1b",
+      "relPath": "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_p1_d8f56fb.jpeg",
+      "syncedAt": "2026-12-17T08:39:57.034Z",
+      "releaseAsset": "奇瑞捷途JETOUR(G700-GAIA)_p1_d8f56fb.jpeg"
+    },
+    {
+      "name": "奇瑞捷途JETOUR(G700-GAIA)_p2_5484a3d1.jpeg",
+      "bytes": 699212,
+      "sha256": "e518a2a009592f671f181ffee3cfa22cacb7f634318e04e319a9c14ec3a51eac",
+      "feishuToken": "T6S9bvo3poKN3AxN19YcIwmwnyf",
+      "relPath": "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_p2_5484a3d1.jpeg",
+      "syncedAt": "2026-12-17T08:39:59.298Z",
+      "releaseAsset": "奇瑞捷途JETOUR(G700-GAIA)_p2_5484a3d1.jpeg"
+    },
+    {
       "name": "奇瑞捷途JETOUR(G700-GAIA)_p2_d8f56fb.jpeg",
       "bytes": 747575,
       "sha256": "3c129cd492612bb9302824d4953177de2d10b9678cb6f463747b8d0a1f38498f",
@@ -21,6 +39,15 @@
       "relPath": "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_p2_d8f56fb.jpeg",
       "syncedAt": "2026-12-15T21:54:43.194Z",
       "releaseAsset": "奇瑞捷途JETOUR(G700-GAIA)_p2_d8f56fb.jpeg"
+    },
+    {
+      "name": "奇瑞捷途JETOUR(G700-GAIA)_p3_11a4ac55.jpeg",
+      "bytes": 690635,
+      "sha256": "bf76ba72c68f4c0ba5fa758d8a53bfcbc9a0548680c20e11762189a26f49fb9f",
+      "feishuToken": "PvmVbJBa3oGhP1x1vLpcoJjnnoc",
+      "relPath": "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_p3_11a4ac55.jpeg",
+      "syncedAt": "2026-12-17T08:40:02.124Z",
+      "releaseAsset": "奇瑞捷途JETOUR(G700-GAIA)_p3_11a4ac55.jpeg"
     },
     {
       "name": "奇瑞捷途JETOUR(G700-GAIA)_p3_4b34a8a7.jpeg",
@@ -39,6 +66,24 @@
       "relPath": "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_p4_11a4ac55.jpeg",
       "syncedAt": "2026-12-15T21:54:48.319Z",
       "releaseAsset": "奇瑞捷途JETOUR(G700-GAIA)_p4_11a4ac55.jpeg"
+    },
+    {
+      "name": "奇瑞捷途JETOUR(G700-GAIA)_p4_cc1a90de.jpeg",
+      "bytes": 685249,
+      "sha256": "132a40c01e4952c4348a22fb32a23261f9e6586f57025f0546ff01b75fed9190",
+      "feishuToken": "AJXrbXlevoqaQoxBRr0cwagunGh",
+      "relPath": "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_p4_cc1a90de.jpeg",
+      "syncedAt": "2026-12-17T08:40:04.411Z",
+      "releaseAsset": "奇瑞捷途JETOUR(G700-GAIA)_p4_cc1a90de.jpeg"
+    },
+    {
+      "name": "奇瑞捷途JETOUR(G700-GAIA)_p5_9e96c4d6.jpeg",
+      "bytes": 634761,
+      "sha256": "d162e0e998a340f31003827f9a05f95c0ddaa8b44e150776edc23ee3d6489829",
+      "feishuToken": "AnNqb3WglolifuxwRLecTAQyngn",
+      "relPath": "vehicle_images/奇瑞捷途JETOUR(G700-GAIA)/奇瑞捷途JETOUR(G700-GAIA)_p5_9e96c4d6.jpeg",
+      "syncedAt": "2026-12-17T08:40:06.880Z",
+      "releaseAsset": "奇瑞捷途JETOUR(G700-GAIA)_p5_9e96c4d6.jpeg"
     },
     {
       "name": "奇瑞捷途JETOUR(G700-GAIA)_p5_cc1a90de.jpeg",
