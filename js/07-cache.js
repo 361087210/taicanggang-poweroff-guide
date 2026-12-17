@@ -585,17 +585,15 @@ async function fetchUpdateInfo(){
    * 为什么: 真机WebView直连fetch虽CDN源带CORS头,但弱网下无超时会无限挂起;
    * 统一httpFetch保证APP环境走原生网络栈,行为与飞书请求一致,便于排查。
    */
-  const fetchWithTimeout=async(url,ms=8000)=>{
+  const fetchWithTimeout=async(url)=>{
     return Promise.race([
       httpFetch(url,{method:'GET'}),
-      new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))
+      new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),8000))
     ]);
   };
   for(const url of UPDATE_SOURCES){
     try{
-      // V10.33.6: COS 是国内首选源, 给 4s 短超时 —— 命中就快, 海外/异常时也不拖住后面的 CDN 源
-      const ms=url.indexOf(COS_BASE)===0?4000:8000;
-      const data=await fetchWithTimeout(url+'?t='+Date.now(),ms);
+      const data=await fetchWithTimeout(url+'?t='+Date.now());
       consider(typeof data==='object'?data:null);
     }catch(e){console.debug('[AutoUpdateCache]本地内置+CDN源解析失败(进入下一源):',e.message)}
   }
@@ -662,8 +660,6 @@ function openExternal(url){
  */
 function resolveApkUrl(info){
   if(!info)return null;
-  // 0) V10.33.6: 国内 COS 直链优先(版本清单带了 cosUrl 就用它, GitHub 只作兜底)
-  if(info.cosUrl&&/^https:\/\//.test(info.cosUrl))return info.cosUrl;
   // 1) 新字段: CI按实际Release资产回写的直链
   if(info.downloadUrl&&/^https:\/\//.test(info.downloadUrl))return info.downloadUrl;
   // 2) 兼容旧字段apkUrl: 过滤掉已知断链(V5.3大写tag, 资产实际不存在)
@@ -674,36 +670,6 @@ function resolveApkUrl(info){
     return `https://github.com/${GITHUB_REPO}/releases/download/v${info.version}/tcg_poweroff_v${info.version}.apk`;
   }
   return null;
-}
-
-/**
- * 由版本号推导 COS 国内直链(V10.33.6)
- * 为什么还要推导: 旧版 version.json 没有 cosUrl 字段, 但 CI 的 cos_release_sync.py
- * 已经把安装包按 releases/<tag>/<固定文件名> 放好了。这样老版本客户端拿到新版清单
- * (即使清单是 GitHub 上的旧格式)也能拼出国内地址, 不必等下一次清单更新。
- * 为什么要 .apk.bin: COS 默认域名禁止公开分发 .apk(403 DownloadForbidden), 而
- * .apk.bin 可以匿名下载; 对象上带了 Content-Disposition, 浏览器存盘仍是 .apk。
- * @returns {string|null}
- */
-function resolveCosApkUrl(info){
-  if(!info)return null;
-  if(info.cosUrl&&/^https:\/\//.test(info.cosUrl))return info.cosUrl;
-  var v=info.version;
-  if(!v)return null;
-  var base=(typeof COS_RELEASE_PREFIX!=='undefined')?COS_RELEASE_PREFIX:'https://tcg-poweroff-guide-1539213542.cos.ap-shanghai.myqcloud.com/releases';
-  return base+'/v'+v+'/tcg_poweroff_v'+v+'.apk.bin';
-}
-
-/**
- * 国内直链下载(COS) - V10.33.6
- * 与 downloadApkDirect 的区别: 优先 COS, COS 地址缺失才退回 GitHub 直链。
- */
-function downloadApkFromCos(){
-  var url=resolveCosApkUrl(latestUpdateInfo);
-  if(!url){showToast('国内下载地址无效,请使用其他方式下载');return;}
-  openExternal(url);
-  addSyncLog('用户触发国内(COS)直链下载: '+url,'blue');
-  showToast('已开始国内直链下载,请在通知栏查看进度');
 }
 
 /**

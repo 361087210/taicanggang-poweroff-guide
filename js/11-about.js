@@ -10,14 +10,11 @@ const VERSION_HISTORY = [
   {
     version: 'V10.33.6',
     date: '2026-12-17',
-    highlight: 'COS 媒体真删闭环 + 安装包同步 COS 与国内更新直链',
+    highlight: 'COS 媒体真删闭环',
     features: [
       '修复资源库视频删不掉: 条目 path 是裸资产名(tcgv_xxx.mp4), 旧版按同名去删桶根对象(根本不存在), 现在自动换算成 media-library/baseline/tcgv_xxx.mp4 再删',
       '删除前先 HEAD 一次: 对象本来就不存在且路径不是可信 COS 键时直接判失败交后台核验, 不再出现「显示已删除、对象还在」',
       '后台删除队列放宽路径白名单, 裸视频资产名与 media-library/baseline/ 完整键都能入队并被真正消费',
-      '安装包同步 COS: 发版时 APK/IPA/SHA256 自动上传到 releases/<tag>/, 历史版本由定时任务补齐',
-      '软件更新新增国内源: 版本清单镜像到 COS releases/version.json, 检测与下载优先走腾讯云国内直链, GitHub 仅作兜底',
-      '更新弹窗新增「国内直链下载(腾讯云 COS)」入口',
       '版本 10.33.6 / 103306'
     ]
   },

@@ -158,6 +158,6 @@
     "test:v1033-cos-write": "node tests/test_v1033_cos_write_exec.js",
     "test:v10334": "python3 tests/test_v10334_real_chain.py",
     "test:v10335": "node tests/test_v10335_cloud_chain.js",
-    "test:v10336": "node tests/test_v10336_cos_real_delete_and_release.js"
+    "test:v10336": "node tests/test_v10336_cos_real_delete.js"
   }
 }

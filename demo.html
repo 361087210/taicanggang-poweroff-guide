@@ -665,7 +665,6 @@ window.addEventListener('load', function() {
 <div class="flex flex-col gap-2">
 <button id="btn-install-apk" onclick="downloadAndInstallApk()" class="w-full py-3 bg-green-600 text-white rounded-xl text-sm font-bold">应用内下载并安装（推荐）</button>
 <button onclick="downloadFromFeishu()" class="w-full py-2.5 bg-blue-50 text-blue-600 rounded-xl text-sm font-medium">飞书云盘下载（备用）</button>
-<button onclick="downloadApkFromCos()" class="w-full py-2.5 bg-amber-50 text-amber-700 rounded-xl text-sm font-medium">国内直链下载（腾讯云 COS，推荐国内网络）</button>
 <button onclick="downloadApkDirect()" class="w-full py-2.5 bg-gray-100 text-gray-600 rounded-xl text-sm font-medium">浏览器下载安装包</button>
 <!-- 网页端/PWA 专属更新按钮(APP环境默认隐藏,JS检测后切换) -->
 <button id="btn-pwa-refresh" onclick="location.reload()" class="w-full py-3 bg-green-600 text-white rounded-xl text-sm font-bold hidden">刷新页面获取新版本</button>
@@ -863,13 +862,11 @@ window.addEventListener('load', function() {
       var apkBtn=document.getElementById('btn-install-apk');
       var feishuBtn=document.querySelector('#modal-update button[onclick="downloadFromFeishu()"]');
       var browserBtn=document.querySelector('#modal-update button[onclick="downloadApkDirect()"]');
-      var cosBtn=document.querySelector('#modal-update button[onclick="downloadApkFromCos()"]');
       var pwaBtn=document.getElementById('btn-pwa-refresh');
       var hint=document.getElementById('update-footer-hint');
       if(apkBtn)apkBtn.classList.add('hidden');
       if(feishuBtn)feishuBtn.classList.add('hidden');
       if(browserBtn)browserBtn.classList.add('hidden');
-      if(cosBtn)cosBtn.classList.add('hidden');
       if(pwaBtn)pwaBtn.classList.remove('hidden');
       if(hint)hint.innerHTML='网页版自动缓存更新，刷新即可使用最新版本';
       // 缓存管理: 网页端重写为SW缓存统计+一键清除

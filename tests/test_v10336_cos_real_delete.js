@@ -11,8 +11,6 @@
  *            原样返回 → remove 删桶根同名对象(不存在) → 404 被当成功 → HEAD 也 404
  *            → 界面显示已删除, 而 baseline 真对象一直活着。
  *            后台队列又只收 vehicle_images/ / vehicle_videos/, 裸名被判非法跳过。
- *   R2 「安装包同步 COS, 检测软件更新增加一条 COS 路径」
- *      需要: 发版/历史安装包进 COS + version.json 镜像 + App 优先国内直链。
  *
  * 运行: node tests/test_v10336_cos_real_delete_and_release.js
  */
@@ -190,61 +188,16 @@ print(json.dumps(out, ensure_ascii=False))
   check('Eg purge_keys 对裸名同时尝试 baseline 与桶根',
     /media-library\/baseline\//.test(scriptSrc) && /def purge_keys/.test(scriptSrc));
 
-  /* ---------------- F. 安装包同步 COS ---------------- */
-  section('F 安装包同步 COS(以前 + 以后)');
-  const syncPath = path.join(ROOT, 'scripts', 'cos_release_sync.py');
-  check('Fa 同步脚本存在', fs.existsSync(syncPath));
-  const syncSrc = fs.existsSync(syncPath) ? fs.readFileSync(syncPath, 'utf8') : '';
-  check('Fb 支持当前版本上传(--apk/--sha256/--ipa)', /--apk/.test(syncSrc) && /--sha256/.test(syncSrc) && /--ipa/.test(syncSrc));
-  check('Fc 支持历史版本补齐(--sync-history)', /--sync-history/.test(syncSrc) && /release', 'list'/.test(syncSrc));
-  check('Fd 幂等: 已存在且大小一致跳过', /已存在且大小一致/.test(syncSrc));
-  check('Fe 上传后 HEAD 复核大小', /上传后大小不符/.test(syncSrc));
-  check('Ff key 契约 releases/<tag>/<name>', /PREFIX\s*=\s*'releases'/.test(syncSrc) && /_rel_keys/.test(syncSrc));
-  check('Fg 回写 version.json 的 cos* 字段且不动 downloadUrl',
-    /cosUrl/.test(syncSrc) && /cosVersionUrl/.test(syncSrc) && !/data\['downloadUrl'\]\s*=/.test(syncSrc));
-
-  const wfAndroid = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'android-release.yml'), 'utf8');
-  const wfIos = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ios-release.yml'), 'utf8');
-  const wfSync = path.join(ROOT, '.github', 'workflows', 'sync-releases-cos.yml');
-  check('Fh Android 发版后同步 COS', /Sync APK to COS/.test(wfAndroid) && /cos_release_sync\.py/.test(wfAndroid));
-  check('Fi iOS 发版后同步 COS', /Sync IPA to COS/.test(wfIos));
-  check('Fj 历史补齐 workflow 存在(定时 + 手动 + release 触发)',
-    fs.existsSync(wfSync) && /sync-history/.test(fs.readFileSync(wfSync, 'utf8'))
-    && /schedule/.test(fs.readFileSync(wfSync, 'utf8')));
-
-  /* ---------------- G. App 更新检测走 COS ---------------- */
-  section('G 软件更新新增 COS 路径');
-  const boot = fs.readFileSync(path.join(ROOT, 'js', '00-bootstrap.js'), 'utf8');
-  const srcBlock = (boot.match(/const UPDATE_SOURCES=\[[\s\S]*?\];/) || [''])[0];
-  const firstUrl = (srcBlock.match(/`\$\{[^`]*`/) || [''])[0];
-  check('Ga UPDATE_SOURCES 首位是 COS 镜像', /COS_BASE.*releases\/version\.json/.test(firstUrl), firstUrl);
-  check('Ga2 GitHub 源仍保留作为兜底',
-    /jsdelivr/.test(srcBlock) && /raw\.githubusercontent/.test(srcBlock));
-  check('Gb COS 基地址按桶/地域拼装', /COS_BASE/.test(boot) && /myqcloud\.com/.test(boot));
-  const cache = fs.readFileSync(path.join(ROOT, 'js', '07-cache.js'), 'utf8');
-  check('Gc resolveApkUrl 优先 cosUrl', /function resolveApkUrl\(info\)\{[\s\S]{0,400}?info\.cosUrl/.test(cache));
-  check('Gd 新增 resolveCosApkUrl / downloadApkFromCos',
-    /function resolveCosApkUrl/.test(cache) && /function downloadApkFromCos/.test(cache));
-  check('Ge 国内直链可由版本号推导(老清单也能用)',
-    /function resolveCosApkUrl\(info\)\{[\s\S]{0,600}?releases'?\+'\/v'\+v/.test(cache) || /\/v'\+v\+'\/tcg_poweroff_v'\+v/.test(cache));
-  const demo = fs.readFileSync(path.join(ROOT, 'demo.html'), 'utf8');
-  check('Gf 更新弹窗有国内直链按钮', /downloadApkFromCos\(\)/.test(demo));
-  check('Gg 网页环境隐藏该按钮(仅 App 内可用)', /cosBtn[\s\S]{0,120}?classList\.add\('hidden'\)/.test(demo));
-
   /* ---------------- H. version.json ---------------- */
-  section('H version.json 双源字段');
+  section('H version.json 版本字段');
   const vj = JSON.parse(fs.readFileSync(path.join(ROOT, 'version.json'), 'utf8'));
   const cfg = fs.readFileSync(path.join(ROOT, 'config.xml'), 'utf8');
   const cfgVer = (cfg.match(/version="([0-9.]+)"/) || [])[1];
   check('Ha version.json 与 config.xml 版本一致', vj.version === cfgVer, vj.version + ' vs ' + cfgVer);
-  check('Hb 有 cosUrl 且指向 releases/v<版本>/', !!vj.cosUrl && vj.cosUrl.indexOf('/releases/v' + vj.version + '/') > 0, vj.cosUrl);
   check('Hc 保留 GitHub downloadUrl 作为兜底', /^https:\/\/github\.com\//.test(vj.downloadUrl || ''), vj.downloadUrl);
-  check('Hd cosUrl 与 downloadUrl 文件名一致契约',
-    (vj.cosUrl || '').endsWith('tcg_poweroff_v' + vj.version + '.apk')
-    && (vj.downloadUrl || '').endsWith('tcg_poweroff_v' + vj.version + '.apk'));
 
-  /* ---------------- I. 裸资产名删除 + 安装包 curl 上传 ---------------- */
-  section('I 裸名真删与安装包上传稳健性');
+  /* ---------------- I. 裸资产名删除稳健性 ---------------- */
+  section('I 裸名真删稳健性');
   const pyDel = fs.readFileSync(path.join(ROOT, 'scripts', 'process_media_delete_queue.py'), 'utf8');
   check('Ia purge_keys 自行展开裸资产名到 baseline 真键',
     /cands = \('media-library\/baseline\/' \+ k, k\) if is_bare_video_asset\(k\) else \(k,\)/.test(pyDel));
@@ -252,27 +205,6 @@ print(json.dumps(out, ensure_ascii=False))
     /裸名: handle_item 判成功/.test(pyDel) && /裸名: purge_keys 按裸名删掉 baseline 真键/.test(pyDel));
   check('Ic selftest 汇总文案包含裸资产名',
     /照片\+视频\+裸资产名业务删除链路端到端通过/.test(pyDel));
-  const sync = fs.readFileSync(path.join(ROOT, 'scripts', 'cos_release_sync.py'), 'utf8');
-  check('Id 大文件走自研 1MB 分块上传(抗跨境 Broken pipe)',
-    /def _multipart_put\(/.test(sync) && /PART_SIZE = 1024 \* 1024/.test(sync)
-    && /query=\{'uploads': ''\}/.test(sync) && /query=\{'partNumber': num, 'uploadId': uid\}/.test(sync)
-    && /CompleteMultipartUpload/.test(sync));
-  check('Ie 小文件/无 SDK 时回退 urllib 单次 PUT',
-    /size >= 4 \* 1024 \* 1024/.test(sync) && /if status is None:/.test(sync)
-    && /_cos_send\('PUT', key, data, headers, timeout=600, retries=2\)/.test(sync));
-  const syncWf = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'sync-releases-cos.yml'), 'utf8');
-  const apkWf = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'android-release.yml'), 'utf8');
-  const ipaWf = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ios-release.yml'), 'utf8');
-  check('Ig 安装包双写 .bin 直链(默认域名下 .apk 会 403 DownloadForbidden)',
-    /PUBLIC_SUFFIX = \{'\.apk': '\.apk\.bin', '\.ipa': '\.ipa\.bin'\}/.test(sync)
-    && /def public_key_for\(/.test(sync)
-    && /Content-Disposition/.test(sync)
-    && /cosDownloadName/.test(sync));
-  check('Ih 客户端 COS 直链拼的是 .apk.bin 而非 .apk',
-    /tcg_poweroff_v'\+v\+'\.apk\.bin'/.test(cache));
-
-  check('If 三个同步工作流都不再依赖外部 SDK',
-    [syncWf, apkWf, ipaWf].every((w) => !/cos-python-sdk-v5/.test(w) && /cos_release_sync\.py/.test(w)));
 
   /* ---------------- 汇总 ---------------- */
   console.log('\n============================================');
@@ -281,5 +213,5 @@ print(json.dumps(out, ensure_ascii=False))
     fails.forEach((f) => console.log('  ✗ ' + f));
     process.exit(1);
   }
-  console.log('  V10.33.6 COS 真删 + 安装包国内直链 回归全部通过');
+  console.log('  V10.33.6 COS 媒体真删 回归全部通过');
 })();

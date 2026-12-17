@@ -1831,18 +1831,7 @@ if(typeof window!=='undefined'){
 }
 const GITHUB_REPO=(window.TCG_CONFIG&&window.TCG_CONFIG.GITHUB_REPO)||'361087210/taicanggang-poweroff-guide';
 const GITHUB_BRANCH=(window.TCG_CONFIG&&window.TCG_CONFIG.GITHUB_BRANCH)||'main';
-/* V10.33.6【国内更新直连】COS(腾讯云上海) 作为国内更新检测与安装包源。
- * 为什么: jsDelivr / raw.githubusercontent 在国内大面积不可达或极慢, 用户点检查更新
- * 常常直接失败, 装包更是几十 KB/s; COS 走国内骨干网稳定。
- * CI 的 cos_release_sync.py 把安装包放到 releases/<tag>/ 并把 version.json 镜像到
- * releases/version.json, 这里把它作为第一优先源(失败自动回退 GitHub 链)。 */
-const COS_BUCKET=(window.TCG_CONFIG&&window.TCG_CONFIG.COS_BUCKET)||'tcg-poweroff-guide-1539213542';
-const COS_REGION=(window.TCG_CONFIG&&window.TCG_CONFIG.COS_REGION)||'ap-shanghai';
-const COS_BASE=`https://${COS_BUCKET}.cos.${COS_REGION}.myqcloud.com`;
-/* 安装包国内直链前缀(与服务端 scripts/cos_release_sync.py 的 PREFIX 一致) */
-const COS_RELEASE_PREFIX=`${COS_BASE}/releases`;
 const UPDATE_SOURCES=[
-  `${COS_BASE}/releases/version.json`,
   `https://cdn.jsdelivr.net/gh/${GITHUB_REPO}@${GITHUB_BRANCH}/version.json`,
   `https://raw.githubusercontent.com/${GITHUB_REPO}/${GITHUB_BRANCH}/version.json`
 ];

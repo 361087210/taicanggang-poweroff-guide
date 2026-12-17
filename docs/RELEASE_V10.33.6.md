@@ -26,24 +26,9 @@
   `purge_keys()` 对裸名会同时尝试 `media-library/baseline/<name>` 与桶根 `<name>`。
 - 删除成功后仍按原逻辑登记对象键与资产名双墓碑，重建索引时过滤，避免复活。
 
-## 二、安装包同步 COS + 软件更新国内源
-
-现场：GitHub Release 在国内经常连不上/几十 KB/s，用户更新失败。
-
-- 新增 `scripts/cos_release_sync.py`：
-  - `releases/<tag>/tcg_poweroff_v<ver>.apk`、`.apk.sha256`、`..._ios.ipa`
-  - `releases/version.json`（version.json 镜像，作为国内更新检测源）
-  - 幂等：已存在且大小一致跳过；上传后 HEAD 复核大小，不符即报错
-  - `--sync-history`：用 `gh` 拉历史 Release 资产并补齐
-- `.github/workflows/android-release.yml` / `ios-release.yml`：tag 发版后自动上传，并回写 `version.json` 的 `cosUrl` 等字段。
-- 新增 `.github/workflows/sync-releases-cos.yml`：`release published` + 每日定时 + 手动，补齐历史安装包。
-- App `js/00-bootstrap.js`：`UPDATE_SOURCES` 首位加入 `https://<bucket>.cos.<region>.myqcloud.com/releases/version.json`。
-- App `js/07-cache.js`：`resolveApkUrl()` 优先 `cosUrl`，新增 `resolveCosApkUrl()` / `downloadApkFromCos()`。
-- `demo.html` 更新弹窗新增「国内直链下载（腾讯云 COS，推荐国内网络）」。
-
-## 三、验证
+## 二、验证
 
 - `python3 scripts/process_media_delete_queue.py --head-key media-library/baseline/tcgv_f68be9db.mp4` → 404
 - 公网直连 `curl` 该 URL → 404
 - `--purge-key` 日志：删前存在 → DELETE → 删后 HEAD 404 → 登记墓碑
-- 新增 `tests/test_v10336_cos_real_delete_and_release.js`
+- 新增 `tests/test_v10336_cos_real_delete.js`

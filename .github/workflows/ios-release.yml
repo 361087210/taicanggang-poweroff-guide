@@ -282,16 +282,3 @@ jobs:
           tag_name: ${{ github.ref_name }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      # V10.33.6: IPA 同步 COS(与 Android 同一套 releases/<tag>/ 目录契约)
-      - name: Sync IPA to COS (国内直链)
-        if: startsWith(github.ref, 'refs/tags/v')
-        continue-on-error: true
-        env:
-          TCG_COS_SECRET_ID: ${{ secrets.TCG_COS_SECRET_ID }}
-          TCG_COS_SECRET_KEY: ${{ secrets.TCG_COS_SECRET_KEY }}
-        run: |
-          TAG=${GITHUB_REF#refs/tags/}
-          if ! python3 scripts/cos_release_sync.py --tag "${TAG}" --ipa "tcg_poweroff_v${APP_VERSION}_ios.ipa" --no-version-write; then
-            echo "::warning::COS 同步 IPA 失败(仍可从 GitHub Release 下载)"
-          fi
