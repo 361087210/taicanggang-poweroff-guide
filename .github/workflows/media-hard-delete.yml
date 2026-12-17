@@ -24,6 +24,10 @@ on:
         description: '同时复核历史 done 项(用 COS HEAD 捞出"状态成功但对象还在"的假删除)'
         type: boolean
         default: true
+      selftest_e2e:
+        description: '端到端自检: 业务前缀写临时对象→真删→HEAD 复核(只碰 __selftest__ 前缀)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -68,6 +72,19 @@ jobs:
           TCG_COS_BUCKET: tcg-poweroff-guide-1539213542
           TCG_COS_REGION: ap-shanghai
         run: python3 scripts/process_media_delete_queue.py --probe
+
+      - name: Selftest COS business delete chain
+        if: ${{ inputs.selftest_e2e }}
+        env:
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_FOLDER_TOKEN: ${{ secrets.FEISHU_FOLDER_TOKEN }}
+          TCG_COS_SECRET_ID: ${{ secrets.TCG_COS_SECRET_ID }}
+          TCG_COS_SECRET_KEY: ${{ secrets.TCG_COS_SECRET_KEY }}
+          TCG_COS_BUCKET: tcg-poweroff-guide-1539213542
+          TCG_COS_REGION: ap-shanghai
+        # V10.33.4: 证明"业务前缀里的媒体真能被删掉", 而不是只证明有删除权限
+        run: python3 scripts/process_media_delete_queue.py --selftest-e2e
 
       - name: Process delete queue (COS / Feishu / GitHub)
         if: ${{ !inputs.probe }}

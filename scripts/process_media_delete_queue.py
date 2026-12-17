@@ -401,6 +401,46 @@ def cos_probe():
     return 0
 
 
+def cos_e2e_selftest(feishu, data_folder, rel_map):
+    """端到端自检: 在**业务前缀**上传一个临时对象, 再走 handle_item 真删并复核。
+
+    只碰 `vehicle_images/__selftest__/` 下自己创建的对象, 不读不删任何业务媒体。
+    与 cos_probe 的区别: probe 只证明"有删除权限", 这里证明**同一条业务删除链路**
+    (媒体类型判定 → key 计算 → HEAD 核验 → DELETE → 再 HEAD → 结果记账)真能删掉。
+    """
+    ts = int(time.time())
+    key = 'vehicle_images/__selftest__/v10334-%d.jpg' % ts
+    payload = b'\xff\xd8\xff\xe0' + b'0' * 128 + b'\xff\xd9'
+    fails = []
+
+    def check(name, ok, detail=''):
+        log('[selftest] %s %s%s' % ('PASS' if ok else 'FAIL', name, (' — ' + str(detail)) if detail else ''))
+        if not ok:
+            fails.append(name)
+
+    try:
+        st, body = _cos_send('PUT', key, payload)
+        check('上传测试对象', st in (200, 204), 'HTTP %s %s' % (st, _cos_code(body)))
+        check('对象确实存在', cos_head(key), key)
+        ok, msg = handle_item({'path': key, 'kind': 'photo'}, feishu, data_folder, rel_map, False)
+        log('[selftest] handle_item 返回 ok=%s msg=%s' % (ok, msg))
+        check('handle_item 判成功', ok, msg)
+        check('删除后 COS 已不存在', not cos_head(key), key)
+        check('结果里写明真删除', 'COS:已删除' in (msg or ''), msg)
+    except Exception as e:
+        check('自检执行', False, e)
+    finally:
+        try:
+            _cos_send('DELETE', key)   # 兜底清理
+        except Exception:
+            pass
+    if fails:
+        log('[selftest] 汇总: %d 项失败 -> %s' % (len(fails), ', '.join(fails)))
+        return 1
+    log('[selftest] 汇总: 业务删除链路端到端通过, 临时对象已清理')
+    return 0
+
+
 # ---------------------------------------------------------------- GitHub
 def gh_api(path, method='GET'):
     token = env('GH_TOKEN') or env('GITHUB_TOKEN')
@@ -944,6 +984,8 @@ def main():
     ap.add_argument('--probe', action='store_true', help='只自检 COS 凭据连通性, 不读队列不删文件')
     ap.add_argument('--enqueue', nargs='+', metavar='PATH',
                     help='先把路径写进飞书清理队列再消费(与 App 写同一文件)')
+    ap.add_argument('--selftest-e2e', action='store_true',
+                    help='端到端自检: 业务前缀写入临时对象→走 handle_item 真删→HEAD 复核(不碰业务媒体)')
     ap.add_argument('--recheck-done', action='store_true',
                     help='复核历史 done 项: COS 对象仍在则重置 pending 重新删除(捞回历史假成功)')
     args = ap.parse_args()
@@ -961,6 +1003,8 @@ def main():
     if not data_folder:
         log('[queue] 未找到「%s」目录, 无事可做' % DATA_FOLDER_NAME)
         return 0
+    if args.selftest_e2e:
+        return cos_e2e_selftest(feishu, data_folder['token'], load_release_map())
     if args.enqueue:
         enqueue_paths(feishu, data_folder['token'], args.enqueue, dry)
         # 只入队: 消费需要 COS/GitHub 凭据, 由后续步骤(或下一轮定时任务)负责
