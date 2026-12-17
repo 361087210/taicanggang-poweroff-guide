@@ -63,7 +63,14 @@ check('R2b 引用失配为 0（文件在 _共享/_未归类 却仍指向车型�
 /* V10.26.8: 不再写死 64 —— 数据会随云端同步增长, 写死会让"数据变多"被误判成"回写坏了"。
  *   正确的不变量: 索引里的 missing 明细数 == 用 App 同款解析规则算出的无法定位数。 */
 let _idxMissing = -1;
-try { _idxMissing = (JSON.parse(src('media_library.json')).assets || []).filter(a => a.status === 'missing').length; } catch (e) {}
+/* V10.33.3 口径修正: 只统计**照片**类 missing。
+ *   索引 assets 同时收录照片与视频, 视频缺片(如 tcgv_9f6cfea.mp4 待补)会让 missing
+ *   多出 1 条, 与"照片真缺失数"永远差 1 —— 门禁从"数据回归"退化成"噪声常红",
+ *   真出问题时反而没人看。视频缺片由 test:video 单独负责。 */
+try {
+  _idxMissing = (JSON.parse(src('media_library.json')).assets || [])
+    .filter(a => a.status === 'missing' && /^vehicle_images\//.test(String(a.path || ''))).length;
+} catch (e) {}
 check('R2c 真缺失数与索引 missing 明细一致（动态口径，不写死）', _idxMissing === unresolved.length,
   '索引 ' + _idxMissing + ' / 解析 ' + unresolved.length);
 

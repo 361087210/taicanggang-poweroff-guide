@@ -8,6 +8,18 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.33.3',
+    date: '2026-12-17',
+    highlight: '车型/资源库/COS 三方打通 + 按避坑指南整改',
+    features: [
+      '彻底删除媒体时同步摘除车型引用(含图片板块/标签下标对齐), 修复新设备死链与板块错位',
+      'COS 页删除对象后补投硬删队列, 资源库索引与仓库资产自动收敛, 不再留下打不开的幽灵项',
+      'CI 删除落地后清理车型镜像死引用并反写 vehicles_data, 三处口径统一',
+      '巡检区分「仅存 COS(可正常显示)」与「真缺失」, 不再误判要求补拍',
+      '说明: 本版本按《AI开发软件避坑指南》做全量工程整改, 经全量测试门禁验证'
+    ]
+  },
+  {
     version: 'V10.33.2',
     date: '2026-12-17',
     highlight: '车型媒体删除真实性、组长专属页、反馈板块细化',
@@ -978,7 +990,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.33.2'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.33.3'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 

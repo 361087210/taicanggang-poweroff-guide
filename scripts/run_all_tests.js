@@ -145,6 +145,7 @@ const TEST_SUITES = [
   'test:media-source-bench',
   'test:cross',
   'test:v10332',
+  'test:v10333',
 ];
 
 /**

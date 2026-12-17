@@ -1,6 +1,6 @@
 {
   "name": "taicanggang-poweroff-guide",
-  "version": "10.33.2",
+  "version": "10.33.3",
   "private": true,
   "description": "太仓港商品车断电操作标准化指导平台（PWA + Cordova 安卓/iOS 双端）",
   "license": "Apache-2.0",
@@ -65,6 +65,7 @@
     "test:docx-sheets": "node tests/test_v1031_docx_sheets.js",
     "test:video-sync": "node tests/test_v1032_video_release_sync.js",
     "test:v10332": "node tests/test_v10332_fixes.js",
+    "test:v10333": "node tests/test_v10333_three_way_sync.js",
     "test:v1033": "node tests/test_v1033_linkkey_migration_ux.js",
     "test:feedback-version": "node tests/test_feedback_version_field.js",
     "test:feedback-status": "node tests/test_feedback_status_enum.js",

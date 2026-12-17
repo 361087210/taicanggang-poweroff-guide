@@ -35,6 +35,29 @@ const MANIFEST_PATH = (() => {
 const fails = [];
 const warns = [];
 
+/**
+ * V10.33.3: 仓库媒体索引(media_library.json)里的路径集合。
+ * 为什么需要它: 本项目自 V10.29.2 起支持"媒体 COS-only"(资源库直传, 本地树/Release
+ * 都没有对应文件), 加载链是 本地→COS→飞书→空态。旧 C7 只查本地文件树, 会把
+ * "COS 里有、仓库里没有"的照片判成"真缺失, 需补传/补拍" —— 现场按这条去重拍
+ * 明明能正常显示的图, 白白消耗信任。现在单列"仅存 COS", 只有两处都没有才算真缺失。
+ */
+const COS_INDEX = (function () {
+  const out = new Set();
+  try {
+    const lib = JSON.parse(fs.readFileSync(path.join(ROOT, 'media_library.json'), 'utf8'));
+    (function walk(o) {
+      if (!o) return;
+      if (Array.isArray(o)) return o.forEach(walk);
+      if (typeof o === 'object') {
+        if (typeof o.path === 'string') out.add(o.path);
+        Object.values(o).forEach(walk);
+      }
+    })(lib);
+  } catch (e) { /* 索引缺失时退化为旧行为 */ }
+  return out;
+})();
+
 function loadVehicles() {
   const src = fs.readFileSync(path.join(ROOT, 'vehicles_data.js'), 'utf8');
   const declMatch = src.match(/(?:const\s+VEHICLES\s*=|window\.VEHICLES\s*=)/);
@@ -196,7 +219,7 @@ function main() {
   //   ② 引用失配    : 路径不命中, 但同名文件在别处(多为 _共享/), 可由回写脚本自动修
   //   ③ 真缺失      : 全树无同名文件, 只能补传/补拍
   function threeWay(list, topDir) {
-    const out = { ok: 0, misplaced: [], missing: [] };
+    const out = { ok: 0, misplaced: [], cosOnly: [], missing: [] };
     for (const ref of list) {
       if (/^(data:|https?:)/.test(String(ref))) continue;
       let hit = '';
@@ -204,6 +227,7 @@ function main() {
       if (hit) { out.ok++; continue; }
       const bn = basename(ref);
       if (localImages.has(bn)) out.misplaced.push(String(ref));
+      else if (COS_INDEX.has(String(ref))) out.cosOnly.push(String(ref));
       else out.missing.push(String(ref));
     }
     return out;
@@ -213,8 +237,11 @@ function main() {
   if (pSplit.misplaced.length) {
     warns.push(`C7 照片引用失配(文件在别处, 可回写修复) ${pSplit.misplaced.length} 条, 例: ${pSplit.misplaced.slice(0, 3).join(' | ')}`);
   }
+  if (pSplit.cosOnly.length) {
+    warns.push(`C7 照片仅存 COS(COS 索引有、仓库无文件, 现场可显示, 建议回补仓库备份) ${pSplit.cosOnly.length} 条, 例: ${pSplit.cosOnly.slice(0, 3).join(' | ')}`);
+  }
   if (pSplit.missing.length) {
-    warns.push(`C7 照片真缺失(全树无同名文件, 需补传/补拍) ${pSplit.missing.length} 条`);
+    warns.push(`C7 照片真缺失(仓库与 COS 索引均无, 需补传/补拍) ${pSplit.missing.length} 条`);
   }
 
   // ---- C8 视频内容指纹覆盖率 ----
@@ -239,7 +266,7 @@ function main() {
     process.exit(1);
   }
   console.log(`[audit:media] 巡检通过: ${manifest.stats.vehicleCount} 车型 / ${manifest.stats.photoCount} 照片 / ${manifest.stats.videoCount} 视频 / assets ${Object.keys(manifest.assets || {}).length} 项 / ${warns.length} 个警告`);
-  console.log(`[audit:media] 照片对账: 存在 ${pSplit.ok} | 引用失配(可自动修) ${pSplit.misplaced.length} | 真缺失 ${pSplit.missing.length}`);
+  console.log(`[audit:media] 照片对账: 存在 ${pSplit.ok} | 引用失配(可自动修) ${pSplit.misplaced.length} | 仅存COS ${pSplit.cosOnly.length} | 真缺失 ${pSplit.missing.length}`);
   console.log(`[audit:media] 视频指纹: ${vWithSha}/${vids.length} 已有 sha256`);
 }
 

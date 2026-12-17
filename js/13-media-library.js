@@ -1242,6 +1242,9 @@ function runHardDelete(path, kind){
   moveToTrash(path, 'hard_delete', kind, owners);
   markPurged(path);
   registryPurge(path);
+  /* V10.33.3 三方打通: 彻底删除不可恢复, 必须同时把车型 payload 里的引用摘掉,
+   * 否则车型/云端快照/web-data 会永久留着死引用(墓碑只能在本机视图层遮挡)。 */
+  detachVehicleRefs(path);
   _cloudForget(path);
   closeDeleteChoice();
   closePreview();
@@ -1298,6 +1301,7 @@ function purgeFromTrash(path){
       markPurged(path);
       /* 保留一条"已清理"墓碑, 防止旧设备的快照把它合并回来 */
       registryPurge(path);
+      detachVehicleRefs(path);
       _cloudForget(path);
       render();
       _scheduleRegistrySync();
@@ -2530,6 +2534,51 @@ function _cosDetach(key){
   return hit;
 }
 
+/**
+ * V10.33.3【三方打通】把某条媒体从所有车型的 payload 里真正摘除。
+ *
+ * 背景(踩坑): 资源库「彻底删除」与回收站「彻底删除」此前只写墓碑
+ *   (registryTombstone/registryPurge) + 重渲染, 车型 payload 的
+ *   photoPaths/videoPaths 里仍留着这条路径, 靠 mediaPathsFor() 用墓碑
+ *   在视图层过滤掉。表现是"看起来删了", 但:
+ *     ① 新设备/清除数据后墓碑没同步到 → 车型页出现死链(图直接 404);
+ *     ② 云端车型快照、web-data、manifest 三方仍把它当引用, 死引用永久累积;
+ *     ③ photoSections/photoLabels 与 photoPaths 按下标对齐, 只过滤不摘除时
+ *        下标会整体错位, 后面每张图都顶着前一图的板块标签。
+ *   因此"不可恢复的彻底删除"必须同步摘引用, 而不是只写墓碑。
+ *
+ * 与 _cosDetach 的区别: _cosDetach 只过滤数组(供改名/重分配复用), 本函数
+ *   额外对齐 photoSections/photoLabels 并落盘标脏, 保证三方数据一致。
+ *
+ * @param {string} path 媒体路径
+ * @returns {Array<object>} 受影响的车型(已持久化 + 标脏)
+ */
+function detachVehicleRefs(path){
+  path = String(path || '').trim();
+  if(!path) return [];
+  var hit = [];
+  _vehicles().forEach(function(v){
+    var changed = false;
+    ['photoPaths', 'videoPaths'].forEach(function(f){
+      var arr = v[f];
+      if(!Array.isArray(arr)) return;
+      /* 倒序剔除, 保证每次 splice 后剩余下标仍然有效 */
+      for(var i = arr.length - 1; i >= 0; i--){
+        if(arr[i] !== path) continue;
+        arr.splice(i, 1);
+        if(f === 'photoPaths'){
+          if(Array.isArray(v.photoSections) && v.photoSections.length > i) v.photoSections.splice(i, 1);
+          if(Array.isArray(v.photoLabels) && v.photoLabels.length > i) v.photoLabels.splice(i, 1);
+        }
+        changed = true;
+      }
+    });
+    if(changed) hit.push(v);
+  });
+  if(hit.length) _cosPersistChanged(hit);
+  return hit;
+}
+
 /** 车型数据变了要落盘 + 标脏 + 触发上行同步，否则改动只活在内存里 */
 function _cosPersistChanged(hit){
   (hit || []).forEach(function(v){
@@ -2556,10 +2605,18 @@ function onCosObjectDeleted(key){
   }
   var owners = _ownersOf(key);
   var kind = _cosKindOf(key);
-  var hit = _cosDetach(key);          /* 先摘引用，再写墓碑，避免"删了又复活" */
+  var hit = detachVehicleRefs(key);   /* 先摘引用(含板块/标签下标对齐)，再写墓碑，避免"删了又复活" */
   registryTombstone(key, 'cos_page_delete', owners, kind);
   registryPurge(key);                 /* 云端对象已不存在，登记表不能再让它复活 */
   _regSave();
+  /* V10.33.3 三方打通: COS 页删除只删了对象本身, 仓库里的照片/视频资产与
+   * media_library.json 索引不会跟着变 —— 资源库会留下"索引里有、点开 404"的幽灵项,
+   * manifest 也仍把它算进资产。车辆目录下的 key 补投硬删队列, 由 CI(每15分钟)
+   * git rm + 重建索引收敛。COS 对象已被删除, 消费端对 404 幂等, 不会重复删错。 */
+  if(/^vehicle_(images|videos)\//.test(key)){
+    try{ enqueueHardDelete(key, kind, owners); _scheduleDeleteQueueSync(); }
+    catch(e){ console.warn('[资源库] COS 删除补投队列失败', e); }
+  }
   _cosPersistChanged(hit);
   try { _scheduleRegistrySync(); } catch(e){}
   return { ok: true, key: key, kind: kind, owners: owners, vehicles: hit.map(function(v){ return v.id; }) };
@@ -2706,6 +2763,8 @@ window.MediaLibrary = {
   applyBackupSnapshot: applyBackupSnapshot,
   onVehicleMediaRemoved: onVehicleMediaRemoved,   // V10.31.2 需求3: 编辑页移除媒体 → 云端删除
   /* V10.33.0 需求3: COS 页增删改查与台账强关联 */
+  /* V10.33.3: 供车型删除/资源库彻底删除时统一摘引用 */
+  detachVehicleRefs: detachVehicleRefs,
   onCosObjectDeleted: onCosObjectDeleted,
   onCosObjectRenamed: onCosObjectRenamed,
   onCosObjectReassigned: onCosObjectReassigned,

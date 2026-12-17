@@ -1,9 +1,11 @@
 {
-  "version": "10.33.2",
-  "versionCode": 103302,
+  "version": "10.33.3",
+  "versionCode": 103303,
   "apkSize": "18.7MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.33.2/tcg_poweroff_v10.33.2.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.33.3/tcg_poweroff_v10.33.3.apk",
   "releaseNotes": [
+    "【V10.33.3】车型信息-资源库-COS 三方打通：彻底删除媒体同步摘除车型引用（含图片板块/标签下标对齐），COS 页删除后补投硬删队列，CI 删除落地后清理车型镜像死引用并反写 vehicles_data",
+    "【V10.33.3】按《AI开发软件避坑指南》整改：巡检区分「仅存 COS（可正常显示）」与「真缺失」，测试门禁改为真图优先+合成兜底，不再因数据变化常红",
     "【V10.33.2】修复车型删除媒体假成功 + 资源库/COS 组长专属并补缩略图 + 反馈板块两级细化",
     "【V10.33.2】车型媒体删除真实性、组长专属页、反馈板块细化",
     "【V10.33.1】发布对齐版本：内容与 10.33.0 一致的六项需求闭环，修正发版 tag 与主干不一致",

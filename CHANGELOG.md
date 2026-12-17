@@ -2,6 +2,35 @@
 
 本文件记录太仓港商品车断电操作标准化指导平台的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [10.33.3] - 2026-12-17
+
+### 车型信息 — 资源库 — COS 三方打通 + 按《AI开发软件避坑指南》整改
+
+核心目标：任意一方变动，其余两方必须跟着变，不允许出现「文件删了引用还在」「索引里有对象点开 404」这类半截状态。
+
+#### 🐛 修复:
+- **资源库/回收站「彻底删除」不摘车型引用**：新增 `detachVehicleRefs(path)`，从所有车型 `photoPaths/videoPaths` 中剔除该路径，
+  照片同步剔除 `photoSections/photoLabels` 同下标项（否则后面的图顶着前一张的板块名），并逐车型标脏落盘。
+  接入 `runHardDelete`、`purgeFromTrash`、`onCosObjectDeleted` 三个入口。
+- **COS 页删对象留下资源库幽灵项**：删除后对 `vehicle_images/`、`vehicle_videos/` 前缀对象补投硬删队列，
+  由 CI 每 15 分钟 `git rm` 并重建索引；COS 对象已删时消费端 404 幂等。
+- **CI 删除落地后不清理车型镜像**：新增 `scripts/prune_vehicle_media_refs.js`，只处理删除成功的路径，
+  失败项保留引用供重试；`process_media_delete_queue.py` 收敛链改为
+  `prune → gen_vehicles_data → gen_media_library → gen_media_mapping`。
+- **巡检把 COS 托管资产误判为真缺失**：`audit_media_consistency.js` 引入 COS 索引，C7 改三层判定。
+  结果由「真缺失 68」变为「仅存 COS 68 / 真缺失 0」，不再误导现场补拍。
+
+#### 🔧 工程门禁:
+- `test:v10263-shared-refs` R2c 只统计照片类 missing，视频缺片不再让照片门禁常红。
+- `test:v10283-package-photo-budget` 样本改为「真图优先 + 合成兜底」，不再依赖仓库里恰好存在 >800KB 大图。
+- 本地 `node_modules` 与 `package-lock.json` 对齐（`npm ci`），jsdom 26/29 混装导致的 6 个套件环境性红灯消除。
+
+#### ✅ 验证:
+- 新增 `npm run test:v10333`：31 passed / 0 failed。
+- `npm run test:all`：109 / 110 通过；唯一失败 `test:video` 为真实缺片（`tcgv_9f6cfea.mp4`，COS 与 manifest 均无），需现场补传。
+- `npm run audit:media`：存在 206 / 引用失配 0 / 仅存 COS 68 / 真缺失 0。
+- 死代码 0，覆盖率触达 PASS，版本 10.33.3 / 103303。
+
 ## [10.33.1] - 2026-12-16
 
 ### 发布对齐版本（内容与 10.33.0 一致）

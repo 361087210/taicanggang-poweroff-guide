@@ -89,12 +89,27 @@ function mkTmp() {
   if (!hasImageMagick()) {
     console.log('  [SKIP] 未安装 ImageMagick，跳过压缩行为断言（CI ubuntu-latest 自带）');
   } else {
-    const big = biggestPhoto();
-    check('S0 仓库存在可测的大图样本(>800KB)', !!big && big.size > 800 * 1024);
+    /* V10.33.3: 样本从"依赖仓库里恰好有大图"改为"真图优先 + 合成兜底"。
+     *   原因: V10.30 起打包照片统一瘦身到 ≤1600px, 仓库里已没有 >800KB 的图,
+     *   S0 于是恒红, 连带 S1/S2 拿不到样本也红 —— 门禁天天红就等于没有门禁,
+     *   真正的"瘦身脚本不压缩/不卡预算"回归反而会被当成噪声忽略。
+     *   合成样本用随机噪声(几乎不可压缩), 稳定性不依赖业务数据。 */
+    const realBig = biggestPhoto();
+    let samplePath = realBig ? realBig.path : null;
+    let sampleTag = 'repo';
+    if (!realBig || realBig.size <= 800 * 1024) {
+      const dSyn = mkTmp();
+      samplePath = path.join(dSyn, 'synth.jpg');
+      spawnSync('convert', ['-size', '2600x1800', 'xc:', '+noise', 'Random', '-quality', '100', samplePath], { encoding: 'utf8' });
+      sampleTag = 'synth';
+    }
+    const sampleSize = fs.existsSync(samplePath) ? fs.statSync(samplePath).size : 0;
+    check('S0 存在可测的大图样本(仓库真图或合成兜底, >800KB)', sampleSize > 800 * 1024,
+      'size=' + sampleSize + ' via=' + sampleTag);
 
     // S1: dry-run 只报告，不改文件
     const d1 = mkTmp();
-    fs.copyFileSync(big.path, path.join(d1, 'big.jpg'));
+    fs.copyFileSync(samplePath, path.join(d1, 'big.jpg'));
     const h1 = fs.statSync(path.join(d1, 'big.jpg')).size;
     const r1 = run([d1, '--dry-run']);
     check('S1a dry-run 退出 0 且报告待压缩', r1.status === 0 && /dry-run/.test(r1.stdout));

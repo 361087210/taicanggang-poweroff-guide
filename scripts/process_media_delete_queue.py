@@ -450,11 +450,27 @@ def handle_item(item, feishu, data_folder, rel_map, dry):
     return True, '; '.join(notes) or '已处理'
 
 
-def rebuild_indexes(dry):
+def rebuild_indexes(dry, deleted_paths=None):
+    """删除落地后收敛三处索引: 车型镜像引用 → vehicles_data.js → media_library → manifest。
+
+    V10.33.3 三方打通: 此前只重建 media_library/manifest, 车型镜像
+    (web-data/vehicle_sync_data.json) 里的 photoPaths/videoPaths 仍留着刚删掉的路径,
+    于是每次硬删都在车型数据里留一条死引用, 现场看到"删了还显示空图/新设备 404",
+    巡检 C7 的"真缺失"也只增不减。prune 是幂等的窄操作, 失败不阻断删除主流程。
+    """
     if dry:
         log('  [dry] 跳过索引重建')
         return
+    deleted = [p for p in (deleted_paths or []) if p]
+    if deleted:
+        try:
+            r = subprocess.run(['node', 'scripts/prune_vehicle_media_refs.js', '--paths'] + deleted, cwd=ROOT)
+            if r.returncode != 0:
+                log('  [warn] 车型镜像死引用清理失败(exit %s), 不阻断删除流程' % r.returncode)
+        except Exception as e:
+            log('  [warn] 车型镜像死引用清理异常: %s' % e)
     for cmd, label in (
+        (['node', 'scripts/gen_vehicles_data.js'], 'vehicles_data.js(车型镜像反写)'),
         (['node', 'scripts/gen_media_library.js'], 'media_library.json'),
         (['node', 'scripts/gen_media_mapping.js'], 'mapping/manifest'),
     ):
@@ -563,7 +579,8 @@ def main():
         log('    %s %s' % ('OK' if ok else 'FAIL', msg))
 
     if not dry:
-        rebuild_indexes(dry)
+        # 只把"真正删除成功"的路径交给清理逻辑, 失败项保留引用(下次重试仍需定位)
+        rebuild_indexes(dry, [p for p, (ok, _msg) in results.items() if ok])
         if json.dumps(rel_map, ensure_ascii=False, sort_keys=True) != rel_before:
             save_release_map(rel_map)
         # 回写前重新拉一次, 避免覆盖 App 期间新排的请求(以 path 为键只更新状态)
