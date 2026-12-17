@@ -214,12 +214,15 @@ def _cos_code(body):
     return m.group(1) if m else (body or '')[:120]
 
 
-def _cos_send(method, key, body=None, extra_headers=None):
+def _cos_send(method, key, body=None, extra_headers=None, timeout=60, retries=1):
     """签名发一个 COS 请求, 返回 (http_status, 响应文本); 签名不匹配时换 Uri 形态重试。
 
     请求路径一律发百分号编码形式(HTTP 请求行不能带非 ASCII), 但签名用的 Uri 形态
     因 key 而异: 纯 ASCII 路径两种形态相同; 含中文等非 ASCII 时 COS 按解码后的路径
     校验, 必须先按原始路径签。
+
+    timeout / retries 供大文件上传使用: 安装包(十几 MB)在跨境链路上 60s 写超时
+    是常态, 调用方可放大超时并自动重试。
     """
     secret_id = env('TCG_COS_SECRET_ID')
     secret_key = env('TCG_COS_SECRET_KEY')
@@ -236,15 +239,24 @@ def _cos_send(method, key, body=None, extra_headers=None):
         }
         if extra_headers:
             hdrs.update(extra_headers)
-        req = urllib.request.Request(url, data=body, headers=hdrs, method=method)
-        try:
-            with urllib.request.urlopen(req, timeout=60) as r:
-                return r.status, r.read().decode('utf-8', 'replace')
-        except urllib.error.HTTPError as e:
-            text = e.read().decode('utf-8', 'replace')[:600]
-            if e.code == 403 and _cos_code(text) == 'SignatureDoesNotMatch' and i + 1 < len(forms):
-                continue
-            return e.code, text
+        left = retries
+        while True:
+            req2 = urllib.request.Request(url, data=body, headers=hdrs, method=method)
+            try:
+                with urllib.request.urlopen(req2, timeout=timeout) as r:
+                    return r.status, r.read().decode('utf-8', 'replace')
+            except urllib.error.HTTPError as e:
+                text = e.read().decode('utf-8', 'replace')[:600]
+                if e.code == 403 and _cos_code(text) == 'SignatureDoesNotMatch' and i + 1 < len(forms):
+                    break
+                return e.code, text
+            except Exception as e:
+                # 写超时/连接重置等瞬时错误: 有限次重试后上抛, 由调用方记为失败
+                if left > 0:
+                    left -= 1
+                    time.sleep(3)
+                    continue
+                raise RuntimeError('COS %s 写超时/网络错误(%s): %s' % (method, key, e))
     return 403, ''
 
 

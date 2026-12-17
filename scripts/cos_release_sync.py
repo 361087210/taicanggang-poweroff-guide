@@ -118,7 +118,8 @@ def cos_put(local, key, cache_control=None, force=False):
     headers = {'Content-Type': _ctype(local), 'Content-Length': str(size)}
     if cache_control:
         headers['Cache-Control'] = cache_control
-    status, body = _cos_send('PUT', key, data, headers)
+    # 安装包十几 MB, 跨境链路上 60s 写超时很常见: 放大到 600s 并重试 2 次
+    status, body = _cos_send('PUT', key, data, headers, timeout=600, retries=2)
     if status not in (200, 204):
         return False, 'PUT %s -> HTTP %s %s' % (key, status, (body or '')[:200])
     # 上传后复核大小, 避免"返回 200 但对象不完整"

@@ -585,15 +585,17 @@ async function fetchUpdateInfo(){
    * 为什么: 真机WebView直连fetch虽CDN源带CORS头,但弱网下无超时会无限挂起;
    * 统一httpFetch保证APP环境走原生网络栈,行为与飞书请求一致,便于排查。
    */
-  const fetchWithTimeout=async(url)=>{
+  const fetchWithTimeout=async(url,ms=8000)=>{
     return Promise.race([
       httpFetch(url,{method:'GET'}),
-      new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),8000))
+      new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))
     ]);
   };
   for(const url of UPDATE_SOURCES){
     try{
-      const data=await fetchWithTimeout(url+'?t='+Date.now());
+      // V10.33.6: COS 是国内首选源, 给 4s 短超时 —— 命中就快, 海外/异常时也不拖住后面的 CDN 源
+      const ms=url.indexOf(COS_BASE)===0?4000:8000;
+      const data=await fetchWithTimeout(url+'?t='+Date.now(),ms);
       consider(typeof data==='object'?data:null);
     }catch(e){console.debug('[AutoUpdateCache]本地内置+CDN源解析失败(进入下一源):',e.message)}
   }
