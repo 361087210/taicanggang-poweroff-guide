@@ -409,12 +409,15 @@ def audit_keys(feishu, data_folder, rel_map):
     只读, 不删任何对象。
     """
     log('[audit] 桶=%s 地域=%s' % (COS_BUCKET, COS_REGION))
+    prefix_keys = {}
     try:
         for prefix in ('vehicle_images/', 'vehicle_videos/', 'media-library/baseline/'):
             try:
-                keys = cos_list(prefix, max_keys=1000)
-                log('[audit] 前缀 %-26s 对象数=%d%s' % (
-                    prefix, len(keys), (' 例:' + keys[0]) if keys else ''))
+                keys = [k for k in cos_list(prefix, max_keys=1000) if not k.endswith('/')]
+                prefix_keys[prefix] = keys
+                log('[audit] 前缀 %-26s 对象数=%d' % (prefix, len(keys)))
+                for k in keys[:8]:
+                    log('[audit]    · %s' % k)
             except Exception as e:
                 log('[audit] 前缀 %-26s 列举失败: %s' % (prefix, e))
         if not env('TCG_COS_SECRET_ID'):
@@ -422,6 +425,37 @@ def audit_keys(feishu, data_folder, rel_map):
     except Exception as e:
         log('[audit] COS 不可用: %s' % e)
         return 1
+
+    # 资源库现有媒体在桶里的命中率: 这是"用户删了还看得见"的核心指标
+    try:
+        lib_path = os.path.join(ROOT, 'media_library.json')
+        with open(lib_path, 'r', encoding='utf-8') as f:
+            lib = json.load(f)
+        assets = lib.get('assets') or []
+    except Exception as e:
+        log('[audit] 资源库读取失败: %s' % e)
+        assets = []
+
+    stat = {'photo': [0, 0], 'video': [0, 0]}
+    misses = []
+    for a in assets:
+        path = a.get('path') or ''
+        if not path:
+            continue
+        kind = a.get('kind') or kind_of(path, None)
+        if kind not in stat:
+            continue
+        keys = cos_keys_for(path, kind, rel_map)
+        exist = [k for k in keys if cos_head(k)]
+        stat[kind][1] += 1
+        if exist:
+            stat[kind][0] += 1
+        elif kind == 'video':
+            misses.append((path, keys))
+    log('[audit] 资源库命中: 照片 %d/%d, 视频 %d/%d' % (
+        stat['photo'][0], stat['photo'][1], stat['video'][0], stat['video'][1]))
+    for path, keys in misses[:10]:
+        log('[audit] 视频未命中: %s  候选=%s' % (path, keys))
 
     qf = feishu.child(data_folder, QUEUE_NAME, 'file')
     if not qf:
