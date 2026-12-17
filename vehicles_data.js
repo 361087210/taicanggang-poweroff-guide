@@ -1,4 +1,4 @@
-// 飞书云端同步于 2026-12-17T02:50:40.350Z
+// 飞书云端同步于 2026-12-17T14:17:44.439Z
 window.VEHICLES = [
   {
     "id": 1,
@@ -844,7 +844,7 @@ window.VEHICLES = [
     "brand": "长安",
     "series": "深蓝",
     "config": "S7/S5",
-    "display": "长安深蓝(S7/S5/S05)",
+    "display": "长安深蓝S7/S5/S05",
     "size": "",
     "powerType": "混动",
     "position": "屏幕下电",
@@ -864,7 +864,7 @@ window.VEHICLES = [
     "remarks": "屏幕下电，不拔电池负极",
     "photos": 3,
     "photoPaths": [
-      "vehicle_images/长安深蓝(S7_S5_S05)/image30.png",
+      "vehicle_images/长安深蓝S7_S5_S05/image30.png",
       "vehicle_images/长安深蓝(S7_S5_S05)/长安深蓝(S7_S5_S05)_p2_2b8b978c.jpeg",
       "vehicle_images/长安深蓝(S7_S5_S05)/长安深蓝(S7_S5_S05)_p3_36b96077.jpeg"
     ],
@@ -879,8 +879,9 @@ window.VEHICLES = [
       "车尾"
     ],
     "keyPhotoRemark": "",
-    "videos": 1,
+    "videos": 2,
     "videoPaths": [
+      "media-library/baseline/tcgv_34bd98ed.mp4",
       "vehicle_videos/长安深蓝(S7_S5_S05)/长安深蓝_S7_S5.mp4"
     ]
   },

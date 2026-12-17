@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-17T08:40:08.230Z",
+  "generatedAt": "2026-12-17T14:52:49.061Z",
   "qiniu": {
     "bucket": "tcg-media",
     "cdnBase": "",
@@ -503,7 +503,7 @@
     },
     {
       "id": 21,
-      "display": "长安深蓝(S7/S5/S05)",
+      "display": "长安深蓝S7/S5/S05",
       "photos": [
         {
           "fileName": "image30.png",
@@ -528,6 +528,14 @@
         }
       ],
       "videos": [
+        {
+          "fileName": "tcgv_34bd98ed.mp4",
+          "sha256": "",
+          "size": 0,
+          "mime": "video/mp4",
+          "qiniuKey": "",
+          "releaseAsset": ""
+        },
         {
           "fileName": "长安深蓝_S7_S5.mp4",
           "sha256": "4b3e39ed2b82ccf8e7233674125cb6b20b33f608330af7ad0564758633bc081d",
@@ -4442,7 +4450,7 @@
   "stats": {
     "vehicleCount": 100,
     "photoCount": 274,
-    "videoCount": 49,
+    "videoCount": 50,
     "totalBytes": 21911803
   }
 }
