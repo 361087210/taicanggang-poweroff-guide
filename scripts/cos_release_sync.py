@@ -40,6 +40,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import time
 import urllib.error
 import urllib.parse
@@ -149,35 +150,47 @@ def _multipart_put(local, key, ctype, cache_control, size):
     uid = _xml_tag(body, 'UploadId')
     if not uid:
         return None, 'initiate 无 UploadId: %s' % (body or '')[:200]
+    # 跨境链路单块 1MB 要几十秒, 串行传 18MB 会到 20 分钟; 4 路并发压到 5 分钟级
     parts = []
+    total_chunks = (size + PART_SIZE - 1) // PART_SIZE
+
+    def _put_part(num, chunk):
+        for attempt in range(3):
+            try:
+                pst, phd, pbody = _cos_raw(
+                    'PUT', key, query={'partNumber': num, 'uploadId': uid}, body=chunk,
+                    headers={'Content-Type': 'application/octet-stream'}, timeout=300)
+            except Exception as e:
+                log('    [warn] 分块 %d/%d 第 %d 次异常: %s'
+                    % (num, total_chunks, attempt + 1, str(e)[:120]))
+                time.sleep(2)
+                continue
+            if pst == 200:
+                return (num, (phd.get('ETag') or phd.get('Etag') or '').strip())
+            log('    [warn] 分块 %d/%d 第 %d 次 HTTP %s %s'
+                % (num, total_chunks, attempt + 1, pst, (pbody or '')[:120]))
+            time.sleep(2)
+        raise RuntimeError('分块 %d 上传失败' % num)
+
     try:
+        jobs = []
         with open(local, 'rb') as f:
             num = 1
             while True:
                 chunk = f.read(PART_SIZE)
                 if not chunk:
                     break
-                done = False
-                for attempt in range(3):
-                    try:
-                        pst, phd, pbody = _cos_raw(
-                            'PUT', key, query={'partNumber': num, 'uploadId': uid}, body=chunk,
-                            headers={'Content-Type': 'application/octet-stream'}, timeout=180)
-                    except Exception as e:
-                        log('    [warn] 分块 %d 第 %d 次异常: %s' % (num, attempt + 1, str(e)[:120]))
-                        time.sleep(2)
-                        continue
-                    if pst == 200:
-                        etag = (phd.get('ETag') or phd.get('Etag') or '').strip()
-                        parts.append((num, etag))
-                        done = True
-                        break
-                    log('    [warn] 分块 %d 第 %d 次 HTTP %s %s'
-                        % (num, attempt + 1, pst, (pbody or '')[:120]))
-                    time.sleep(2)
-                if not done:
-                    raise RuntimeError('分块 %d 上传失败' % num)
+                jobs.append((num, chunk))
                 num += 1
+        done = 0
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futs = [pool.submit(_put_part, n, c) for n, c in jobs]
+            for fu in as_completed(futs):
+                parts.append(fu.result())
+                done += 1
+                if done % 5 == 0 or done == len(jobs):
+                    log('    [mpu] %d/%d 块完成' % (done, len(jobs)))
+        parts.sort()
         xml = '<CompleteMultipartUpload>' + ''.join(
             '<Part><PartNumber>%d</PartNumber><ETag>%s</ETag></Part>' % (pn, et)
             for pn, et in parts) + '</CompleteMultipartUpload>'

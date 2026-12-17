@@ -19,6 +19,10 @@ on:
         description: '已存在也重传(true/false)'
         required: false
         default: 'false'
+      probe:
+        description: '只跑后缀探针(探测默认域名能否公开下 apk)'
+        required: false
+        default: 'false'
 
 permissions:
   contents: read
@@ -40,6 +44,10 @@ jobs:
           LIMIT: ${{ github.event.inputs.limit || '30' }}
           FORCE: ${{ github.event.inputs.force || 'false' }}
         run: |
+          if [ "${{ github.event.inputs.probe }}" = "true" ]; then
+            python3 scripts/cos_probe_apk.py
+            exit 0
+          fi
           ARGS="--sync-history --limit ${LIMIT}"
           if [ "$FORCE" = "true" ]; then ARGS="$ARGS --force"; fi
           python3 scripts/cos_release_sync.py $ARGS
