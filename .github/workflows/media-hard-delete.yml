@@ -28,6 +28,10 @@ on:
         description: '端到端自检: 业务前缀写临时对象→真删→HEAD 复核(只碰 __selftest__ 前缀)'
         type: boolean
         default: false
+      audit_keys:
+        description: '只读诊断: 桶内 key 分布 + 队列每条 path 的可删 key 命中情况'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -72,6 +76,18 @@ jobs:
           TCG_COS_BUCKET: tcg-poweroff-guide-1539213542
           TCG_COS_REGION: ap-shanghai
         run: python3 scripts/process_media_delete_queue.py --probe
+
+      - name: Audit COS keys vs queue
+        if: ${{ inputs.audit_keys }}
+        env:
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_FOLDER_TOKEN: ${{ secrets.FEISHU_FOLDER_TOKEN }}
+          TCG_COS_SECRET_ID: ${{ secrets.TCG_COS_SECRET_ID }}
+          TCG_COS_SECRET_KEY: ${{ secrets.TCG_COS_SECRET_KEY }}
+          TCG_COS_BUCKET: tcg-poweroff-guide-1539213542
+          TCG_COS_REGION: ap-shanghai
+        run: python3 scripts/process_media_delete_queue.py --audit-keys
 
       - name: Selftest COS business delete chain
         if: ${{ inputs.selftest_e2e }}

@@ -401,6 +401,65 @@ def cos_probe():
     return 0
 
 
+def audit_keys(feishu, data_folder, rel_map):
+    """现场诊断: 桶内真实 key 分布 vs 队列每条 path 能算出几个可删 key。
+
+    用来回答"为什么用户删掉的媒体还在桶里": 如果某条 path 命中 0 个 COS key,
+    说明客户端记录的路径和桶内对象命名对不上(视频最常见), 后台永远删不掉。
+    只读, 不删任何对象。
+    """
+    log('[audit] 桶=%s 地域=%s' % (COS_BUCKET, COS_REGION))
+    try:
+        for prefix in ('vehicle_images/', 'vehicle_videos/', 'media-library/baseline/'):
+            try:
+                keys = cos_list(prefix, max_keys=1000)
+                log('[audit] 前缀 %-26s 对象数=%d%s' % (
+                    prefix, len(keys), (' 例:' + keys[0]) if keys else ''))
+            except Exception as e:
+                log('[audit] 前缀 %-26s 列举失败: %s' % (prefix, e))
+        if not env('TCG_COS_SECRET_ID'):
+            return 1
+    except Exception as e:
+        log('[audit] COS 不可用: %s' % e)
+        return 1
+
+    qf = feishu.child(data_folder, QUEUE_NAME, 'file')
+    if not qf:
+        log('[audit] 没有队列文件')
+        return 0
+    try:
+        queue = json.loads(feishu.download(qf['token']).decode('utf-8'))
+    except Exception as e:
+        log('[audit] 队列读取失败: %s' % e)
+        return 1
+
+    items = queue.get('items') or []
+    log('[audit] 队列共 %d 条' % len(items))
+    zero, alive = [], []
+    for it in items:
+        path = it.get('path') or ''
+        if not path:
+            continue
+        kind = kind_of(path, it.get('kind'))
+        keys = cos_keys_for(path, kind, rel_map)
+        exist = [k for k in keys if cos_head(k)]
+        status = it.get('status')
+        head = '[audit] %-8s %-10s keys=%d 桶内存活=%d %s' % (
+            status, kind, len(keys), len(exist), path)
+        log(head + (('  命中:' + ', '.join(exist)) if exist else ''))
+        if status == 'done' and exist:
+            alive.append(path)
+        if not keys:
+            zero.append(path)
+    log('[audit] 汇总: 队列 %d 条, 算不出 key 的 %d 条, 状态 done 但桶内仍存活 %d 条'
+        % (len(items), len(zero), len(alive)))
+    for p_ in zero:
+        log('[audit] 算不出 key(命名漂移/前缀不符): %s' % p_)
+    for p_ in alive:
+        log('[audit] 假删除(状态 done 但对象还在): %s' % p_)
+    return 0
+
+
 def cos_e2e_selftest(feishu, data_folder, rel_map):
     """端到端自检: 在**业务前缀**上传一个临时对象, 再走 handle_item 真删并复核。
 
@@ -984,6 +1043,8 @@ def main():
     ap.add_argument('--probe', action='store_true', help='只自检 COS 凭据连通性, 不读队列不删文件')
     ap.add_argument('--enqueue', nargs='+', metavar='PATH',
                     help='先把路径写进飞书清理队列再消费(与 App 写同一文件)')
+    ap.add_argument('--audit-keys', action='store_true',
+                    help='只读诊断: 桶内 key 分布 + 队列每条 path 的可删 key 命中情况')
     ap.add_argument('--selftest-e2e', action='store_true',
                     help='端到端自检: 业务前缀写入临时对象→走 handle_item 真删→HEAD 复核(不碰业务媒体)')
     ap.add_argument('--recheck-done', action='store_true',
@@ -1003,6 +1064,8 @@ def main():
     if not data_folder:
         log('[queue] 未找到「%s」目录, 无事可做' % DATA_FOLDER_NAME)
         return 0
+    if args.audit_keys:
+        return audit_keys(feishu, data_folder['token'], load_release_map())
     if args.selftest_e2e:
         return cos_e2e_selftest(feishu, data_folder['token'], load_release_map())
     if args.enqueue:
