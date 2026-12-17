@@ -660,6 +660,8 @@ function openExternal(url){
  */
 function resolveApkUrl(info){
   if(!info)return null;
+  // 0) V10.33.6: 国内 COS 直链优先(版本清单带了 cosUrl 就用它, GitHub 只作兜底)
+  if(info.cosUrl&&/^https:\/\//.test(info.cosUrl))return info.cosUrl;
   // 1) 新字段: CI按实际Release资产回写的直链
   if(info.downloadUrl&&/^https:\/\//.test(info.downloadUrl))return info.downloadUrl;
   // 2) 兼容旧字段apkUrl: 过滤掉已知断链(V5.3大写tag, 资产实际不存在)
@@ -670,6 +672,34 @@ function resolveApkUrl(info){
     return `https://github.com/${GITHUB_REPO}/releases/download/v${info.version}/tcg_poweroff_v${info.version}.apk`;
   }
   return null;
+}
+
+/**
+ * 由版本号推导 COS 国内直链(V10.33.6)
+ * 为什么还要推导: 旧版 version.json 没有 cosUrl 字段, 但 CI 的 cos_release_sync.py
+ * 已经把安装包按 releases/<tag>/<固定文件名> 放好了。这样老版本客户端拿到新版清单
+ * (即使清单是 GitHub 上的旧格式)也能拼出国内地址, 不必等下一次清单更新。
+ * @returns {string|null}
+ */
+function resolveCosApkUrl(info){
+  if(!info)return null;
+  if(info.cosUrl&&/^https:\/\//.test(info.cosUrl))return info.cosUrl;
+  var v=info.version;
+  if(!v)return null;
+  var base=(typeof COS_RELEASE_PREFIX!=='undefined')?COS_RELEASE_PREFIX:'https://tcg-poweroff-guide-1539213542.cos.ap-shanghai.myqcloud.com/releases';
+  return base+'/v'+v+'/tcg_poweroff_v'+v+'.apk';
+}
+
+/**
+ * 国内直链下载(COS) - V10.33.6
+ * 与 downloadApkDirect 的区别: 优先 COS, COS 地址缺失才退回 GitHub 直链。
+ */
+function downloadApkFromCos(){
+  var url=resolveCosApkUrl(latestUpdateInfo);
+  if(!url){showToast('国内下载地址无效,请使用其他方式下载');return;}
+  openExternal(url);
+  addSyncLog('用户触发国内(COS)直链下载: '+url,'blue');
+  showToast('已开始国内直链下载,请在通知栏查看进度');
 }
 
 /**

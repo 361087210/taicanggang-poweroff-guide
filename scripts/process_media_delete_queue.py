@@ -56,6 +56,15 @@ COS_HOST = '%s.cos.%s.myqcloud.com' % (COS_BUCKET, COS_REGION)
 FEISHU_BASE = 'https://open.feishu.cn/open-apis'
 
 
+VIDEO_EXTS = ('.mp4', '.mov', '.m4v', '.webm')
+
+
+def is_bare_video_asset(path):
+    """资源库里的视频条目 path 可能是裸资产名(tcgv_xxx.mp4)而非完整键。"""
+    p = (path or '').strip('/')
+    return ('/' not in p) and p.lower().endswith(VIDEO_EXTS)
+
+
 def log(msg):
     sys.stdout.write(str(msg) + '\n')
     sys.stdout.flush()
@@ -205,7 +214,7 @@ def _cos_code(body):
     return m.group(1) if m else (body or '')[:120]
 
 
-def _cos_send(method, key, body=None):
+def _cos_send(method, key, body=None, extra_headers=None):
     """签名发一个 COS 请求, 返回 (http_status, 响应文本); 签名不匹配时换 Uri 形态重试。
 
     请求路径一律发百分号编码形式(HTTP 请求行不能带非 ASCII), 但签名用的 Uri 形态
@@ -221,10 +230,13 @@ def _cos_send(method, key, body=None):
     forms = [raw, encoded] if raw != encoded else [encoded]
     url = 'https://%s%s' % (COS_HOST, encoded)
     for i, uri in enumerate(forms):
-        req = urllib.request.Request(url, data=body, headers={
+        hdrs = {
             'Host': COS_HOST,
             'Authorization': cos_signature(secret_id, secret_key, method, key, COS_HOST, uri=uri),
-        }, method=method)
+        }
+        if extra_headers:
+            hdrs.update(extra_headers)
+        req = urllib.request.Request(url, data=body, headers=hdrs, method=method)
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 return r.status, r.read().decode('utf-8', 'replace')
@@ -291,6 +303,15 @@ def cos_keys_for(path, kind, rel_map, allow_list=True):
     """
     name = os.path.basename(path)
     out = []
+    # V10.33.6 真凶修复: 资源库视频条目在索引里的 path 是裸资产名(tcgv_xxx.mp4),
+    #   旧版不认这个形态 —— 既不是 vehicle_videos/ 也不是 media-library/, 于是按
+    #   "照片"原样删桶根同名 key(不存在) → 404 当成功 → baseline 真对象永远删不掉。
+    if path.startswith('media-library/baseline/'):
+        kind = 'video'
+        if path not in out:
+            out.append(path)
+    elif is_bare_video_asset(path):
+        kind = 'video'
     if kind == 'video':
         assets = {}
         try:
@@ -417,6 +438,10 @@ def _match_keys(path, kind, rel_map, idx):
     """用内存索引判断一条媒体在桶里到底有哪些对象(不删, 只判断存不存在)。"""
     name = os.path.basename(path)
     hit = []
+    if path.startswith('media-library/baseline/'):
+        kind = 'video'
+    elif is_bare_video_asset(path):
+        kind = 'video'
     if kind == 'video':
         base = idx.get('media-library/baseline/', set())
         for c in asset_candidates(path, rel_map) or [name]:
@@ -544,7 +569,18 @@ def list_keys(prefix):
 
 def head_keys(keys):
     """只读: HEAD 探测一批 COS key 是否存在。"""
-    norm = [k for k in (_norm_cos_key(x) for x in (keys or [])) if k]
+    norm = []
+    for raw in (keys or []):
+        k = _norm_cos_key(raw)
+        if not k:
+            continue
+        # V10.33.6: 只传裸资产名时同时尝试桶根与 baseline 真键, 后者才是常规位置
+        if is_bare_video_asset(k):
+            for cand in ('media-library/baseline/' + k, k):
+                if cand not in norm:
+                    norm.append(cand)
+        elif k not in norm:
+            norm.append(k)
     if not norm:
         log('[head] 没有可探测的 key')
         return 2
@@ -792,8 +828,12 @@ def handle_item(item, feishu, data_folder, rel_map, dry):
     notes = []
     gh_err = ''
 
-    if not path.startswith('vehicle_images/') and not path.startswith('vehicle_videos/'):
-        return False, '非法路径(只允许 vehicle_images/ 或 vehicle_videos/): %s' % path
+    # V10.33.6: 资源库视频条目的 path 是裸资产名(tcgv_xxx.mp4) 或 baseline 完整键,
+    #   旧版一律判"非法路径"直接返回失败 —— 手机端点了删除, 后台连删都不删。
+    if not (path.startswith(('vehicle_images/', 'vehicle_videos/', 'media-library/baseline/'))
+            or is_bare_video_asset(path)):
+        return False, ('非法路径(只允许 vehicle_images/ vehicle_videos/ '
+                       'media-library/baseline/ 或裸视频资产名): %s') % path
 
     # 1) COS —— 先算全候选 key, 再逐个"删前存在 / 删后不存在"双向核验
     if dry:
@@ -936,9 +976,11 @@ def enqueue_paths(feishu, data_folder_token, paths, dry):
         p = (p or '').strip().lstrip('/')
         if not p:
             continue
-        if not p.startswith(('vehicle_images/', 'vehicle_videos/')):
+        # V10.33.6: 资源库视频的 path 是裸资产名/ baseline 键, 旧白名单会把它们挡在队列外
+        if not (p.startswith(('vehicle_images/', 'vehicle_videos/', 'media-library/baseline/'))
+                or is_bare_video_asset(p)):
             raise RuntimeError('路径不在媒体目录白名单内: %s' % p)
-        items.append({'path': p, 'kind': 'video' if p.startswith('vehicle_videos/') else 'photo',
+        items.append({'path': p, 'kind': kind_of(p, None),
                       'owners': [], 'at': now, 'status': 'pending', 'tries': 0, 'source': 'cli'})
     if not items:
         raise RuntimeError('没有可入队的路径')

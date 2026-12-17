@@ -676,12 +676,26 @@ function _cosManaged(path){
  * 界面却显示"已删除"。这就是"无法成功删除媒体"的直接原因。
  * @returns {string} 真实对象键;无法映射时原样返回(交给后台队列兜底)
  */
+const _VIDEO_EXT_RE = /\.(mp4|mov|m4v|webm)$/i;
+/** V10.33.6: 资源库视频条目 path 是裸资产名(tcgv_xxx.mp4), 不是完整 COS 键 */
+function _isBareVideoAsset(p){
+  const s = String(p || '');
+  return s.indexOf('/') === -1 && _VIDEO_EXT_RE.test(s);
+}
+
 function _cosKeyFor(path){
   const p = String(path || '');
   if(!p) return '';
   if(p.indexOf('media-library/') === 0) return p;
   if(p.indexOf('vehicle_images/') === 0) return p;   // 照片: 路径即键
-  if(p.indexOf('vehicle_videos/') !== 0) return p;
+  if(p.indexOf('vehicle_videos/') !== 0){
+    /* V10.33.6【手机端删不掉的真凶】: 资源库视频在 media_library.json 里的 path
+     * 就是裸资产名(tcgv_xxx.mp4)。旧版这里直接 return p, 删的是桶根的同名 key
+     * (根本不存在) —— remove 把 404 当成功, HEAD 也 404, 于是 UI 显示"已删除",
+     * 而 media-library/baseline/tcgv_xxx.mp4 真对象一直活着。 */
+    if(_isBareVideoAsset(p)) return 'media-library/baseline/' + p;
+    return p;
+  }
   const name = p.split('/').pop();
   let asset = null;
   try{
@@ -708,6 +722,24 @@ function _cosKeyFor(path){
 async function _cosDeleteVerified(path){
   const key = _cosKeyFor(path);
   const res = { ok: false, verified: false, key: key, reason: '' };
+  /* V10.33.6: 删前先确认对象在不在。
+   * 为什么: 删错 key 与"本来就删掉了"在 remove 的返回里无法区分。若 key 与原 path
+   * 完全一致(= 没命中任何可信映射)且对象本来就不存在 —— 说明这条路径压根不是
+   * 桶里的真键, 必须报失败交给后台兜底, 绝不能再让界面显示"已删除"。 */
+  let existedBefore = null;
+  if(window.TCG_COS && typeof window.TCG_COS.head === 'function'){
+    try{
+      const b = await Promise.race([
+        window.TCG_COS.head(key),
+        new Promise(function(_r, rej){ setTimeout(function(){ rej(new Error('HEAD 超时(10s)')); }, 10000); })
+      ]);
+      existedBefore = !!(b && b.exists);
+    }catch(e){ existedBefore = null; }
+  }
+  if(existedBefore === false && key === path){
+    res.reason = '未命中 COS 真键(' + key + ' 不存在)，已交后台核验';
+    return res;
+  }
   try{
     await Promise.race([
       window.TCG_COS.remove(key),
@@ -2959,6 +2991,8 @@ function onCosObjectReassigned(key, vehicleId){
 }
 
 window.MediaLibrary = {
+  isBareVideoAsset: _isBareVideoAsset,
+  cosKeyFor: _cosKeyFor,
   open: open,
   refresh: refresh,
   setFilter: setFilter,

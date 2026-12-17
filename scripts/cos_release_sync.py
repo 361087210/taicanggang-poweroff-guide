@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""把安装包(APK/IPA/校验文件)同步到 COS, 并回写 version.json 的国内直链路径。
+
+为什么需要这个脚本
+------------------
+V10.33.6 现场问题: GitHub Release 在国内网络经常连不上/极慢, 用户点「下载安装包」
+要么 404 超时, 要么几十 KB/s 下到一半失败; 而 COS(腾讯云上海) 国内速度稳定。
+此脚本把「以前发过的」和「以后新发的」安装包都放到同一个稳定位置:
+
+    releases/<tag>/tcg_poweroff_v<ver>.apk
+    releases/<tag>/tcg_poweroff_v<ver>.apk.sha256
+    releases/<tag>/tcg_poweroff_v<ver>_ios.ipa
+    releases/version.json                ← version.json 镜像(国内更新检测源)
+
+设计要点
+--------
+1. 幂等: 已存在且大小一致的对象直接跳过(--force 可强传), 定时任务反复跑不会重复上传。
+2. 可复核: 上传后 HEAD 一次, 大小不符直接报错退出, 不写 version.json 的假地址。
+3. 回写 version.json 只新增/更新 cos* 字段, 不碰 downloadUrl(GitHub 作为海外/兜底源)。
+
+用法
+----
+    # 当前 tag 构建产物(tag 触发时由 workflow 调用)
+    python3 scripts/cos_release_sync.py --tag v10.33.6 \
+        --apk release/tcg_poweroff_v10.33.6.apk \
+        --sha256 release/tcg_poweroff_v10.33.6.apk.sha256 \
+        --ipa release/tcg_poweroff_v10.33.6_ios.ipa
+
+    # 历史安装包全量补齐(定时/手动)
+    python3 scripts/cos_release_sync.py --sync-history --limit 30
+
+    # 只刷新 COS 上的 version.json 镜像(App 国内更新检测源)
+    python3 scripts/cos_release_sync.py --publish-version
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.parse
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from process_media_delete_queue import COS_HOST, _cos_send, cos_head, env, log  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+VERSION_FILE = os.path.join(ROOT, 'version.json')
+OWNER = '361087210'
+REPO = 'taicanggang-poweroff-guide'
+PREFIX = 'releases'
+
+CONTENT_TYPES = {
+    '.apk': 'application/vnd.android.package-archive',
+    '.ipa': 'application/octet-stream',
+    '.sha256': 'text/plain; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.txt': 'text/plain; charset=utf-8',
+}
+
+
+def public_url(key):
+    return 'https://%s/%s' % (COS_HOST, urllib.parse.quote(key, safe='/'))
+
+
+def _ctype(name):
+    for ext, ct in CONTENT_TYPES.items():
+        if name.lower().endswith(ext):
+            return ct
+    return 'application/octet-stream'
+
+
+def _head_size(key):
+    """返回对象大小(字节), 不存在返回 None。HEAD 响应体为空, 用 Content-Length 头。"""
+    import urllib.request
+
+    secret_id = env('TCG_COS_SECRET_ID')
+    secret_key = env('TCG_COS_SECRET_KEY')
+    if not secret_id or not secret_key:
+        raise RuntimeError('缺少 COS 密钥(TCG_COS_SECRET_ID / TCG_COS_SECRET_KEY)')
+    from process_media_delete_queue import cos_signature
+
+    encoded = '/' + urllib.parse.quote(key, safe='/~')
+    req = urllib.request.Request('https://%s%s' % (COS_HOST, encoded), method='HEAD', headers={
+        'Host': COS_HOST,
+        'Authorization': cos_signature(secret_id, secret_key, 'HEAD', key, COS_HOST,
+                                       uri='/' + key if key != urllib.parse.unquote(encoded[1:]) else encoded),
+    })
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return int(r.headers.get('Content-Length') or 0)
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise RuntimeError('COS HEAD %s -> HTTP %s' % (key, e.code))
+
+
+def cos_put(local, key, cache_control=None, force=False):
+    """上传一个本地文件到 COS; 已存在且大小一致则跳过。返回 (ok, skipped_or_msg)。"""
+    if not os.path.isfile(local):
+        return False, '文件不存在: %s' % local
+    size = os.path.getsize(local)
+    if size <= 0:
+        return False, '文件为空: %s' % local
+    if not force:
+        try:
+            remote = _head_size(key)
+        except Exception as e:
+            log('    [warn] HEAD 预检失败(继续上传): %s' % e)
+            remote = None
+        if remote == size:
+            log('    [skip] %s 已存在且大小一致(%d bytes)' % (key, size))
+            return True, 'skipped'
+    with open(local, 'rb') as f:
+        data = f.read()
+    headers = {'Content-Type': _ctype(local), 'Content-Length': str(size)}
+    if cache_control:
+        headers['Cache-Control'] = cache_control
+    status, body = _cos_send('PUT', key, data, headers)
+    if status not in (200, 204):
+        return False, 'PUT %s -> HTTP %s %s' % (key, status, (body or '')[:200])
+    # 上传后复核大小, 避免"返回 200 但对象不完整"
+    try:
+        got = _head_size(key)
+    except Exception as e:
+        return False, '上传后 HEAD 失败: %s' % e
+    if got != size:
+        return False, '上传后大小不符: %s = %s, 期望 %s' % (key, got, size)
+    log('    [put] %s (%d bytes) -> %s' % (key, size, public_url(key)))
+    return True, public_url(key)
+
+
+def gh_json(args):
+    out = subprocess.run(['gh'] + args, cwd=ROOT, capture_output=True)
+    if out.returncode != 0:
+        raise RuntimeError('gh %s 失败: %s' % (' '.join(args), (out.stderr or b'').decode('utf-8', 'replace')[:300]))
+    return json.loads(out.stdout.decode('utf-8') or '{}')
+
+
+def _rel_keys(tag, name):
+    return '%s/%s/%s' % (PREFIX, tag, name)
+
+
+def upload_release(tag, apk=None, sha=None, ipa=None, force=False, write_version=True):
+    """上传一个版本的安装包, 并回写 version.json 的 cos 字段。"""
+    tag = tag if tag.startswith('v') else 'v' + tag
+    ver = tag.lstrip('v')
+    result = {'tag': tag, 'version': ver, 'uploaded': [], 'skipped': [], 'errors': []}
+    for local, kind in ((apk, 'apk'), (sha, 'sha256'), (ipa, 'ipa')):
+        if not local:
+            continue
+        if not os.path.isfile(local):
+            result['errors'].append('%s: 文件不存在 %s' % (kind, local))
+            continue
+        key = _rel_keys(tag, os.path.basename(local))
+        ok, msg = cos_put(local, key, force=force)
+        if not ok:
+            result['errors'].append('%s: %s' % (kind, msg))
+        elif msg == 'skipped':
+            result['skipped'].append(key)
+        else:
+            result['uploaded'].append(key)
+    if write_version and not result['errors']:
+        write_version_json(ver, result)
+    return result
+
+
+def write_version_json(ver, result=None):
+    """把 COS 直链写进 version.json(只更新 cos* 字段, 不动 downloadUrl)。"""
+    if not os.path.isfile(VERSION_FILE):
+        log('[version] 找不到 version.json, 跳过回写')
+        return None
+    with open(VERSION_FILE, encoding='utf-8') as f:
+        data = json.load(f)
+    if str(data.get('version')) != str(ver):
+        log('[version] version.json 当前是 %s, 与本次同步 %s 不一致, 跳过回写(避免指错版本)'
+            % (data.get('version'), ver))
+        return None
+    tag = 'v' + str(ver)
+    base = '%s/%s' % (PREFIX, tag)
+    data['cosUrl'] = public_url('%s/tcg_poweroff_v%s.apk' % (base, ver))
+    data['cosSha256Url'] = public_url('%s/tcg_poweroff_v%s.apk.sha256' % (base, ver))
+    data['cosIpaUrl'] = public_url('%s/tcg_poweroff_v%s_ios.ipa' % (base, ver))
+    data['cosVersionUrl'] = public_url('%s/version.json' % PREFIX)
+    data['cosSyncedAt'] = __import__('datetime').datetime.now(
+        __import__('datetime').timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    with open(VERSION_FILE, 'w', encoding='utf-8') as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+        f.write('\n')
+    log('[version] 已回写 cosUrl/cosSha256Url/cosIpaUrl/cosVersionUrl -> %s' % ver)
+    return data
+
+
+def publish_version_mirror():
+    """把仓库里的 version.json 传到 COS, 作为国内更新检测源。"""
+    if not os.path.isfile(VERSION_FILE):
+        return False, '找不到 version.json'
+    ok, msg = cos_put(VERSION_FILE, '%s/version.json' % PREFIX,
+                      cache_control='no-cache, max-age=60', force=True)
+    return ok, msg
+
+
+def sync_history(limit=30, force=False):
+    """把 GitHub Release 历史安装包逐个同步到 COS(已存在且大小一致则跳过)。"""
+    tag_ver = _read_version()
+    log('[history] 读取 Release 列表(最近 %d 个)…' % limit)
+    releases = gh_json(['release', 'list', '--limit', str(limit), '--json', 'tagName,isDraft'])
+    total_up, total_skip, failed = 0, 0, []
+    for rel in releases:
+        tag = rel.get('tagName') or ''
+        if not tag or rel.get('isDraft'):
+            continue
+        try:
+            detail = gh_json(['release', 'view', tag, '--json', 'assets'])
+        except Exception as e:
+            failed.append('%s: 读取资产失败 %s' % (tag, e))
+            continue
+        names = [a.get('name') for a in (detail.get('assets') or [])
+                 if (a.get('name') or '').endswith(('.apk', '.ipa', '.sha256'))]
+        if not names:
+            log('[history] %s 无安装包资产, 跳过' % tag)
+            continue
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in names:
+                local = os.path.join(tmp, name)
+                if not os.path.isfile(local):
+                    r = subprocess.run(['gh', 'release', 'download', tag, '-p', name, '-D', tmp, '--clobber'],
+                                       cwd=ROOT, capture_output=True)
+                    if r.returncode != 0:
+                        failed.append('%s/%s: 下载失败 %s' % (tag, name, (r.stderr or b'').decode('utf-8', 'replace')[:160]))
+                        continue
+                ok, msg = cos_put(local, _rel_keys(tag, name), force=force)
+                if not ok:
+                    failed.append('%s/%s: %s' % (tag, name, msg))
+                elif msg == 'skipped':
+                    total_skip += 1
+                else:
+                    total_up += 1
+    log('[history] 完成: 新上传 %d, 已存在跳过 %d, 失败 %d' % (total_up, total_skip, len(failed)))
+    for f in failed:
+        log('    [fail] %s' % f)
+    # 顺手刷新 COS 上的 version.json 镜像, 让国内检测源始终指向当前线上版本
+    ok, msg = publish_version_mirror()
+    log('[history] version.json 镜像: %s' % ('ok ' + str(msg) if ok else 'fail ' + str(msg)))
+    if tag_ver:
+        log('[history] 本地 version.json 版本 = %s' % tag_ver)
+    return 0 if not failed else 1
+
+
+def _read_version():
+    try:
+        with open(VERSION_FILE, encoding='utf-8') as f:
+            return str(json.load(f).get('version') or '')
+    except Exception:
+        return ''
+
+
+def main():
+    ap = argparse.ArgumentParser(description='安装包同步到 COS + 回写国内直链')
+    ap.add_argument('--tag', help='版本 tag, 如 v10.33.6(不传则用 version.json 的版本)')
+    ap.add_argument('--apk')
+    ap.add_argument('--sha256')
+    ap.add_argument('--ipa')
+    ap.add_argument('--force', action='store_true', help='已存在也重新上传')
+    ap.add_argument('--sync-history', action='store_true', help='同步历史 Release 安装包')
+    ap.add_argument('--limit', type=int, default=30, help='历史同步最多处理多少个 Release')
+    ap.add_argument('--publish-version', action='store_true', help='只上传 version.json 镜像')
+    ap.add_argument('--no-version-write', action='store_true', help='不回写 version.json')
+    args = ap.parse_args()
+
+    if not env('TCG_COS_SECRET_ID') or not env('TCG_COS_SECRET_KEY'):
+        log('[error] 缺少 COS 密钥(TCG_COS_SECRET_ID / TCG_COS_SECRET_KEY)')
+        return 2
+
+    rc = 0
+    if args.sync_history:
+        rc = sync_history(args.limit, args.force)
+
+    if args.apk or args.sha256 or args.ipa:
+        ver = (args.tag or '').lstrip('v') or _read_version()
+        if not ver:
+            log('[error] 无法确定版本(tag/version.json 都为空)')
+            return 2
+        res = upload_release('v' + ver, args.apk, args.sha256, args.ipa,
+                             force=args.force, write_version=not args.no_version_write)
+        if res['errors']:
+            for e in res['errors']:
+                log('    [error] %s' % e)
+            rc = 1
+        if not args.no_version_write and not res['errors']:
+            ok, msg = publish_version_mirror()
+            if not ok:
+                log('[error] version.json 镜像上传失败: %s' % msg)
+                rc = 1
+
+    if args.publish_version and not (args.apk or args.sha256 or args.ipa or args.sync_history):
+        ok, msg = publish_version_mirror()
+        if not ok:
+            log('[error] version.json 镜像上传失败: %s' % msg)
+            rc = 1
+    return rc
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -142,6 +142,7 @@ const TEST_SUITES = [
   'test:v1033-media-exec',
   'test:v10334',
   'test:v10335',
+  'test:v10336',
   'test:v1033-catalog-exec',
   'test:v1033-cos-write',
   'test:media-source-bench',

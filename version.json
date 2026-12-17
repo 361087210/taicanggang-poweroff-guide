@@ -1,9 +1,16 @@
 {
-  "version": "10.33.5",
-  "versionCode": 103305,
+  "version": "10.33.6",
+  "versionCode": 103306,
   "apkSize": "18.7MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.33.5/tcg_poweroff_v10.33.5.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.33.6/tcg_poweroff_v10.33.6.apk",
   "releaseNotes": [
+    "【V10.33.6】修复点名的 COS 对象删不掉：资源库里的视频条目 path 是裸资产名(tcgv_xxx.mp4)，旧代码按同名去删桶根对象(原本不存在)，404 被当成功，真正的 media-library/baseline/tcgv_xxx.mp4 一直躺着；现统一换算成 baseline 真实键再删，并删前删后各 HEAD 一次",
+    "【V10.33.6】删除前存在性预检：对象本来就不存在且路径不是可信 COS 键时直接判失败并交后台核验，杜绝「界面显示已删除、对象还在」的假成功",
+    "【V10.33.6】后台删除队列放宽路径白名单，裸视频资产名与 media-library/baseline/ 完整键都能入队并被真实消费；新增 --head-key/--purge-key/--list-keys 用于按真实键排查与兜底真删",
+    "【V10.33.6】安装包同步 COS：发版自动把 APK/IPA/SHA256 上传到 releases/<tag>/，历史版本由每日定时任务补齐，上传后 HEAD 校验大小",
+    "【V10.33.6】软件更新增加国内源：version.json 镜像到 COS，App 检查更新与下载优先走腾讯云国内直链，GitHub 仅作兜底",
+    "【V10.33.6】更新弹窗新增「国内直链下载（腾讯云 COS，推荐国内网络）」入口",
+    "【V10.33.6】版本 10.33.6 / 103306",
     "【V10.33.5】云端索引真正进到 App：media_library.json 随包永远优先，旧逻辑只有本地读不到才用线上索引，CI 每 15 分钟重建的删除结果永远进不来；现改为先用本地秒开、后台比对线上 generatedAt 更新时间则替换并重渲染，点「刷新」强制重比，且刷新不会再用随包旧索引把新索引顶掉",
     "【V10.33.5】COS 视频删不掉的真因：资源库里的视频是展示路径(中文名/车型目录)，并非 COS 对象键(media-library/baseline/tcgv_xxx.mp4)，旧代码直接 remove(展示路径) 删的是不存在的 key，404 被当成功；新增路径→真实键换算(资产表精确命中 + 前缀别名兜底)",
     "【V10.33.5】删除后强制 HEAD 复核：remove 成功不算数，HEAD 仍存在即判定失败并留在队列；HEAD 不可用时不否决，交后台二次核验",
@@ -281,5 +288,9 @@
     "bitableFeedbackTableId": "tblxq32PwxKuUXOg",
     "approvalCode": "",
     "chatId": "oc_5f7c4e8becbfeb487b0eb107ede3f5fb"
-  }
+  },
+  "cosUrl": "https://tcg-poweroff-guide-1539213542.cos.ap-shanghai.myqcloud.com/releases/v10.33.6/tcg_poweroff_v10.33.6.apk",
+  "cosSha256Url": "https://tcg-poweroff-guide-1539213542.cos.ap-shanghai.myqcloud.com/releases/v10.33.6/tcg_poweroff_v10.33.6.apk.sha256",
+  "cosIpaUrl": "https://tcg-poweroff-guide-1539213542.cos.ap-shanghai.myqcloud.com/releases/v10.33.6/tcg_poweroff_v10.33.6_ios.ipa",
+  "cosVersionUrl": "https://tcg-poweroff-guide-1539213542.cos.ap-shanghai.myqcloud.com/releases/version.json"
 }
