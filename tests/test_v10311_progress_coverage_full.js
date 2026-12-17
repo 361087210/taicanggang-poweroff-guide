@@ -134,6 +134,30 @@ check('E8 fail() 不影响后续 open', !!P && (function () {
   return P.isOpen() === true;
 })());
 
+/* ---------- G. V10.34.0 详情折叠 ---------- */
+section('G 进度弹窗可展开/收起');
+{
+  const doc = dom.window.document;
+  P.open({ title: '折叠测试', stages: [{ name: 'a' }, { name: 'b' }] });
+  const host = doc.querySelector('.tcg-progress');
+  const body = doc.getElementById('tcg-progress-body');
+  const tg = doc.getElementById('tcg-progress-toggle');
+  check('G1 DOM 含详情容器与折叠按钮', !!body && !!tg && !!body.querySelector('#tcg-progress-stages'));
+  check('G2 默认展开且按钮为「收起」', tg.textContent === '收起' && tg.getAttribute('aria-expanded') === 'true' && !host.classList.contains('tcg-progress--collapsed'));
+  P.collapse();
+  check('G3 收起后加 collapsed 且按钮变「展开」', host.classList.contains('tcg-progress--collapsed') && tg.textContent === '展开' && tg.getAttribute('aria-expanded') === 'false');
+  P.expand();
+  check('G4 展开后恢复', !host.classList.contains('tcg-progress--collapsed') && tg.textContent === '收起');
+  P.collapse();
+  P.fail('失败原因', new Error('boom'));
+  check('G5 失败态自动展开, 不让错误被折叠藏住', !host.classList.contains('tcg-progress--collapsed') && tg.textContent === '收起');
+  P.open({ title: '新一轮' });
+  check('G6 新任务默认展开(不继承上一轮折叠态)', !host.classList.contains('tcg-progress--collapsed'));
+  P.close();
+  const css = src('css/app.css');
+  check('G7 卡片限高并要求内部滚动', /\.tcg-progress-card\{[^}]*max-height:72vh/.test(css) && /\.tcg-progress-body\{[^}]*overflow-y:auto/.test(css));
+}
+
 /* ---------- F. 版本 ---------- */
 section('F 版本一致性');
 const pkg = JSON.parse(src('package.json'));

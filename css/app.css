@@ -397,10 +397,24 @@ html.web-env img{
 .tcg-progress--dock .tcg-progress-bar{margin-top:10px;}
 .tcg-progress--dock .tcg-progress-actions{margin-top:10px;}
 .tcg-progress-card{
-  width:100%;max-width:340px;background:#fff;border-radius:16px;
+  width:100%;max-width:min(92vw,400px);max-height:72vh;background:#fff;border-radius:16px;
   padding:20px 18px 16px;box-shadow:0 16px 48px rgba(0,0,0,.22);
+  display:flex;flex-direction:column;overflow:hidden;
   animation:tcgPop .18s ease-out;
 }
+/* V10.34.0: 详情区独立滚动, 阶段/错误再多也不会把弹窗撑出屏幕 */
+.tcg-progress-body{
+  min-height:0;overflow-y:auto;overflow-x:hidden;
+  -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+}
+.tcg-progress--collapsed .tcg-progress-body{display:none;}
+.tcg-progress-toggle{
+  flex:0 0 auto;appearance:none;border:1px solid #e5e7eb;background:#f9fafb;color:#6b7280;
+  font-size:11px;line-height:1;padding:6px 9px;border-radius:8px;cursor:pointer;
+}
+.tcg-progress-toggle:hover{background:#f3f4f6;color:#374151;}
+.tcg-progress-stages{max-height:38vh;overflow-y:auto;}
+.tcg-progress-detail pre{max-height:30vh;}
 @keyframes tcgPop{from{transform:scale(.96);opacity:.6}to{transform:scale(1);opacity:1}}
 .tcg-progress-head{display:flex;align-items:center;gap:10px;}
 .tcg-progress-icon{
@@ -755,3 +769,4 @@ button.text-gray-400.text-xl{
 .cos-upload-acts{display:flex;gap:8px;margin-top:12px;}
 .cos-upload-acts button{flex:1 1 0;height:38px;border-radius:9px;border:1px solid #dcdfe6;background:#f6f7f9;font-size:14px;}
 .cos-upload-acts button.is-primary{background:#2f6fed;border-color:#2f6fed;color:#fff;}
+.tcg-progress--dock .tcg-progress-toggle{display:none;}

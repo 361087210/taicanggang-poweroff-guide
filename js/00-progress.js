@@ -56,13 +56,16 @@
       +       '<div class="tcg-progress-title" id="tcg-progress-title">处理中</div>'
       +       '<div class="tcg-progress-sub" id="tcg-progress-sub"></div>'
       +     '</div>'
+      +     '<button type="button" class="tcg-progress-toggle" id="tcg-progress-toggle" aria-expanded="true" title="收起/展开详情">收起</button>'
       +   '</div>'
       +   '<div class="tcg-progress-bar"><div class="tcg-progress-fill" id="tcg-progress-fill"></div></div>'
       +   '<div class="tcg-progress-meta"><span id="tcg-progress-pct">0%</span><span id="tcg-progress-timer"></span></div>'
-      +   '<div class="tcg-progress-stages" id="tcg-progress-stages"></div>'
-      +   '<details class="tcg-progress-detail" id="tcg-progress-detail">'
-      +     '<summary>错误详情</summary><pre id="tcg-progress-detail-text"></pre>'
-      +   '</details>'
+      +   '<div class="tcg-progress-body" id="tcg-progress-body">'
+      +     '<div class="tcg-progress-stages" id="tcg-progress-stages"></div>'
+      +     '<details class="tcg-progress-detail" id="tcg-progress-detail">'
+      +       '<summary>错误详情</summary><pre id="tcg-progress-detail-text"></pre>'
+      +     '</details>'
+      +   '</div>'
       +   '<div class="tcg-progress-actions" id="tcg-progress-actions"></div>'
       + '</div>';
     doc.body.appendChild(_el);
@@ -97,6 +100,19 @@
         +   '<span class="tcg-stage-dot"></span><span class="tcg-stage-name">' + _esc(nm) + '</span>'
         + '</div>';
     }).join('');
+  }
+
+  /* V10.34.0: 详情折叠 —— 阶段多/错误长时把弹窗撑成整屏, 用户看不到背后的页面。
+   * 收起后只留标题+进度条+百分比; 失败时自动展开, 不让错误信息被折叠藏掉。 */
+  function _toggleCollapse(force){
+    _state.collapsed = (typeof force === 'boolean') ? force : !_state.collapsed;
+    if(_el && _el.classList) _el.classList.toggle('tcg-progress--collapsed', !!_state.collapsed);
+    var tg = _q('tcg-progress-toggle');
+    if(tg){
+      tg.textContent = _state.collapsed ? '展开' : '收起';
+      tg.setAttribute('aria-expanded', String(!_state.collapsed));
+    }
+    return api;
   }
 
   function _esc(s){
@@ -214,6 +230,19 @@
     }
     /* 阶段圆点重置 */
     _renderStages(opts.stages);
+    /* V10.34.0: 每次开新任务默认展开, 并复位折叠按钮状态 */
+    _state.collapsed = false;
+    if(_el && _el.classList) _el.classList.remove('tcg-progress--collapsed');
+    var tgBtn = _q('tcg-progress-toggle');
+    if(tgBtn){
+      tgBtn.textContent = '收起';
+      tgBtn.setAttribute('aria-expanded', 'true');
+      tgBtn.onclick = function(ev){
+        if(ev && ev.preventDefault) ev.preventDefault();
+        if(ev && ev.stopPropagation) ev.stopPropagation();
+        _toggleCollapse();
+      };
+    }
     _state.percent = 0;
     _paint();
     _timerStart();
@@ -316,6 +345,8 @@
       if(sub) sub.textContent = text || '请稍后重试';
       var icon = _q('tcg-progress-icon');
       if(icon) icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 8v5M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>';
+      /* V10.34.0: 失败必须让用户直接看到原因, 不允许处于折叠态 */
+      _toggleCollapse(false);
       _showDetail(detail);
       var acts = [{label:'关闭', cls:'tcg-btn-ghost', fn: close}];
       if(_state.onRetry) acts.push({label:'重试', cls:'tcg-btn-primary', fn: function(){
@@ -487,6 +518,7 @@
     open: open, set: set, inc: inc, stage: stage,
     success: success, fail: fail, close: close, isOpen: isOpen, run: run, touch: touch,
     minimize: minimize, hide: minimize, restore: restore,
+    collapse: _toggleCollapse, expand: function(){ return _toggleCollapse(false); },
     /* 测试用: 暴露内部状态只读快照 */
     _snapshot: function(){ return {open:_state.open, percent:_state.percent, lastFail:_state.lastFail}; }
   };
