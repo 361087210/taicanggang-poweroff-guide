@@ -526,6 +526,7 @@ def cos_e2e_selftest(feishu, data_folder, rel_map):
     (媒体类型判定 → key 计算 → HEAD 核验 → DELETE → 再 HEAD → 结果记账)真能删掉。
     """
     ts = int(time.time())
+    _TOMBSTONE_WRITE['enabled'] = False   # 自检对象不进墓碑
     key = 'vehicle_images/__selftest__/v10334-%d.jpg' % ts
     payload = b'\xff\xd8\xff\xe0' + b'0' * 128 + b'\xff\xd9'
     fails = []
@@ -574,6 +575,7 @@ def cos_e2e_selftest(feishu, data_folder, rel_map):
         except Exception:
             pass
 
+    _TOMBSTONE_WRITE['enabled'] = True
     if fails:
         log('[selftest] 汇总: %d 项失败 -> %s' % (len(fails), ', '.join(fails)))
         return 1
@@ -680,6 +682,7 @@ def handle_item(item, feishu, data_folder, rel_map, dry):
     kind = kind_of(path, item.get('kind'))
     name = os.path.basename(path)
     notes = []
+    gh_err = ''
 
     if not path.startswith('vehicle_images/') and not path.startswith('vehicle_videos/'):
         return False, '非法路径(只允许 vehicle_images/ 或 vehicle_videos/): %s' % path
@@ -739,6 +742,12 @@ def handle_item(item, feishu, data_folder, rel_map, dry):
         else:
             try:
                 assets = cached_assets()
+                # 记录 Release 资产名(tcgv_xxx.mp4), 供墓碑在展示层精确判死
+                dead_assets = [name]
+                mapped = (rel_map.get('map') or {}).get(name)
+                if mapped and mapped != name:
+                    dead_assets.append(mapped)
+                item['_deadAssets'] = sorted(set(dead_assets))
                 originals = [k for k, v in (rel_map.get('map') or {}).items() if v == name]
                 hit = assets.get(name)
                 if not hit:
@@ -757,17 +766,28 @@ def handle_item(item, feishu, data_folder, rel_map, dry):
                     strip_bootstrap_asset(orig, name)
                 notes.append('映射已清理')
             except Exception as e:
-                return False, 'GitHub 清理失败: %s' % e
+                # V10.33.5【关键】: COS/飞书已删成功时, GitHub 清理失败不能否决整条删除。
+                # 旧实现 return False 会让一条"COS 已真删"的记录被打成 error 反复重试,
+                # 现场看到的就是"COS 删不掉"; 这里降级为可重试的附注, 由墓碑防止展示层复活。
+                gh_err = str(e)
+                notes.append('GitHub:清理失败(%s), 待重试' % gh_err)
+                log('    [warn] GitHub 资产清理失败(不阻断删除): %s' % gh_err)
     else:
         if dry:
             log('    [dry] git rm %s' % path)
         else:
             r = subprocess.run(['git', 'rm', '--ignore-unmatch', '-q', path], cwd=ROOT)
             if r.returncode != 0:
-                return False, 'git rm 失败(exit %s)' % r.returncode
-            notes.append('GitHub:照片已删除')
+                gh_err = 'git rm exit %s' % r.returncode
+                notes.append('GitHub:清理失败(%s), 待重试' % gh_err)
+                log('    [warn] git rm 失败(不阻断删除): %s' % gh_err)
+            else:
+                notes.append('GitHub:照片已删除')
 
-    return True, '; '.join(notes) or '已处理'
+    msg = '; '.join(notes) or '已处理'
+    if gh_err:
+        msg += ' || ghRetry=1'
+    return True, msg
 
 
 def rebuild_indexes(dry, deleted_paths=None):
@@ -950,6 +970,60 @@ def write_update_notice(feishu, sub_token, payload, media_at):
         log('  [warn] 更新通知写入失败(组员靠全量比对仍可发现): %s' % e)
         return False
 
+
+
+def _now_iso():
+    return datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3] + 'Z'
+
+
+TOMBSTONE_FILE = 'docs/media_tombstones.json'
+_TOMBSTONE_WRITE = {'enabled': True}
+
+
+def load_tombstones():
+    """读取删除墓碑(已彻底删除的媒体路径)。展示层据此过滤, 防止 GH/COS 清理滞后导致"删了还在"。"""
+    try:
+        with open(os.path.join(ROOT, TOMBSTONE_FILE), 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {'schemaVersion': 1, 'paths': []}
+    except Exception:
+        return {'schemaVersion': 1, 'paths': [], 'items': []}
+
+
+def add_tombstones(paths, reason='queue-ok', aliases=None):
+    """把已真删(COS 关键步骤成功)的路径写进墓碑。aliases: path -> [Release 资产名]。幂等。"""
+    if not _TOMBSTONE_WRITE['enabled']:
+        return 0
+    aliases = aliases or {}
+    paths = [p for p in (paths or []) if p]
+    if not paths:
+        return 0
+    data = load_tombstones()
+    known = set(data.get('paths') or [])
+    items = [it for it in (data.get('items') or []) if isinstance(it, dict)]
+    now = _now_iso()
+    added = 0
+    for p in paths:
+        if p in known:
+            continue
+        known.add(p)
+        rec = {'path': p, 'at': now, 'reason': reason}
+        al = [a for a in (aliases.get(p) or []) if a and a != os.path.basename(p)]
+        if al:
+            rec['assets'] = al
+        items.append(rec)
+        added += 1
+    if not added:
+        return 0
+    data['schemaVersion'] = 1
+    data['updatedAt'] = now
+    data['paths'] = sorted(known)
+    data['items'] = items
+    os.makedirs(os.path.dirname(os.path.join(ROOT, TOMBSTONE_FILE)), exist_ok=True)
+    with open(os.path.join(ROOT, TOMBSTONE_FILE), 'w', encoding='utf-8') as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+    log('  [tombstone] 新增 %d 条删除墓碑' % added)
+    return added
 
 
 def prune_payload_paths(payload, dead_paths):
@@ -1196,6 +1270,17 @@ def main():
         log('    %s %s' % ('OK' if ok else 'FAIL', msg))
 
     if not dry:
+        # V10.33.5: COS 真删成功的路径立刻写墓碑 —— 即使 GitHub Release/仓库清理失败,
+        # 展示层(gen_media_library/gen_media_mapping)也会把它过滤掉, 不再"删了还在"。
+        try:
+            ok_paths = [p for p, (ok, _msg) in results.items() if ok]
+            alias_map = {}
+            for _it in items or []:
+                if _it.get('path') in ok_paths and _it.get('_deadAssets'):
+                    alias_map[_it['path']] = _it['_deadAssets']
+            add_tombstones(ok_paths, aliases=alias_map)
+        except Exception as e:
+            log('  [warn] 墓碑写入失败(不阻断删除): %s' % e)
         # 只把"真正删除成功"的路径交给清理逻辑, 失败项保留引用(下次重试仍需定位)
         rebuild_indexes(dry, [p for p, (ok, _msg) in results.items() if ok])
         if json.dumps(rel_map, ensure_ascii=False, sort_keys=True) != rel_before:

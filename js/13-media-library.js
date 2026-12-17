@@ -665,6 +665,79 @@ function _cosManaged(path){
   return !!(r && (r.source === 'upload-cos' || r.source === 'cos-upload'));
 }
 
+/**
+ * V10.33.5: 媒体路径 → COS 对象键(单一转换点)。
+ * 现场根因: 视频的"车型引用路径"和"COS 对象键"不是同一个东西——
+ *   照片: vehicle_images/<车型>/<文件>  == COS key(仓库/飞书/桶三处同名)
+ *   视频: 引用为 vehicle_videos/<车型>/<原名>.mp4, 而对象在
+ *         media-library/baseline/<tcgv_hash>.mp4(与 Release 资产同名同字节)
+ * 旧代码直接 TCG_COS.remove(path) 删视频 → 删的是一个根本不存在的 key,
+ * 服务端 404 又被 remove() 当作"幂等成功", 于是 COS 里视频永远删不掉,
+ * 界面却显示"已删除"。这就是"无法成功删除媒体"的直接原因。
+ * @returns {string} 真实对象键;无法映射时原样返回(交给后台队列兜底)
+ */
+function _cosKeyFor(path){
+  const p = String(path || '');
+  if(!p) return '';
+  if(p.indexOf('media-library/') === 0) return p;
+  if(p.indexOf('vehicle_images/') === 0) return p;   // 照片: 路径即键
+  if(p.indexOf('vehicle_videos/') !== 0) return p;
+  const name = p.split('/').pop();
+  let asset = null;
+  try{
+    if(typeof MEDIA_DIRECT_ASSETS !== 'undefined' && MEDIA_DIRECT_ASSETS && MEDIA_DIRECT_ASSETS[name]){
+      asset = MEDIA_DIRECT_ASSETS[name];
+    }
+  }catch(e){}
+  if(!asset){
+    try{
+      if(typeof _mediaAliasByPrefix === 'function' && typeof _normMediaKey === 'function'){
+        asset = _mediaAliasByPrefix(_normMediaKey(name));
+      }
+    }catch(e){}
+  }
+  return asset ? ('media-library/baseline/' + asset) : p;
+}
+
+/**
+ * V10.33.5: COS 删除后复核(HEAD)。
+ * 为什么必须复核: remove() 把 404 当成功——"删错 key"和"已经删掉"在返回里无法区分。
+ * 只有删除后再 HEAD 一次仍不存在, 才算真删除;HEAD 本身失败不否决(交给后台队列核验)。
+ * @returns {Promise<{ok:boolean, verified:boolean, key:string, reason:string}>}
+ */
+async function _cosDeleteVerified(path){
+  const key = _cosKeyFor(path);
+  const res = { ok: false, verified: false, key: key, reason: '' };
+  try{
+    await Promise.race([
+      window.TCG_COS.remove(key),
+      new Promise(function(_r, rej){ setTimeout(function(){ rej(new Error('COS 删除超时(20s)')); }, 20000); })
+    ]);
+    res.ok = true;
+  }catch(e){
+    res.reason = 'COS 即时删除失败: ' + ((e && e.message) || e);
+    return res;
+  }
+  if(window.TCG_COS && typeof window.TCG_COS.head === 'function'){
+    try{
+      const h = await Promise.race([
+        window.TCG_COS.head(key),
+        new Promise(function(_r, rej){ setTimeout(function(){ rej(new Error('HEAD 超时(10s)')); }, 10000); })
+      ]);
+      if(h && h.exists){
+        res.ok = false;
+        res.reason = 'COS 复核仍存在: ' + key;
+        return res;
+      }
+      res.verified = true;
+    }catch(e){
+      /* 复核能力不可用时不否决删除结果(写权限已成功), 由后台队列二次核验 */
+      res.verified = false;
+    }
+  }
+  return res;
+}
+
 function _assetUrl(path){
   try {
     if(_cosManaged(path) && window.TCG_COS && typeof window.TCG_COS.publicUrl === 'function'){
@@ -1048,7 +1121,7 @@ async function onUploadFiles(fileList){
           /* P1 失败回滚: 本地登记失败 → 删掉刚上传的云端文件, 避免孤儿 */
           try{
             if(useCos && window.TCG_COS && typeof window.TCG_COS.remove === 'function'){
-              await window.TCG_COS.remove(rowPath);
+              await window.TCG_COS.remove(_cosKeyFor(rowPath));
             }else if(fileToken && window.FeishuAPI && typeof window.FeishuAPI.driveDeleteFile === 'function'){
               await window.FeishuAPI.driveDeleteFile(fileToken);
             }
@@ -1266,23 +1339,32 @@ async function runHardDelete(path, kind){
   if(P){ P.stage('本地隐藏', 'done'); P.stage('COS 对象', 'active'); P.set(55, '正在删除 COS 对象…'); }
   _scheduleRegistrySync();
 
-  /* 1) COS 对象: 立即删, 限时 20 秒; 失败交给后台队列兜底, 但结果要如实记录 */
-  if(_cosManaged(path) && window.TCG_COS && typeof window.TCG_COS.remove === 'function'){
-    try{
-      await Promise.race([
-        window.TCG_COS.remove(path),
-        new Promise(function(_r, rej){ setTimeout(function(){ rej(new Error('COS 删除超时(20s)')); }, 20000); })
-      ]);
-      out.cos = true;
-      if(P) P.stage('COS 对象', 'done');
-    }catch(e){
-      out.cos = false;
-      out.reason = 'COS 即时删除失败: ' + ((e && e.message) || e);
-      console.warn('[资源库] COS 对象即时删除失败, 已留给后台队列', out.reason);
+  /* 1) COS 对象: 立即删并用 HEAD 复核(不是看 remove 是否抛错)
+   *    V10.33.5 根因: 视频引用路径 != COS 对象键, 旧代码删的是不存在的 key,
+   *    404 被 remove 当成功 → 桶里对象一直活着, 界面却显示已删除。 */
+  const cosKey = _cosKeyFor(path);
+  out.cosKey = cosKey;
+  const cosApplies = (cosKey !== path) || _cosManaged(path);
+  if(cosApplies && window.TCG_COS && typeof window.TCG_COS.remove === 'function' && _cosReady()){
+    const del = await _cosDeleteVerified(path);
+    out.cos = !!del.ok;
+    if(del.ok){
+      if(P) P.stage('COS 对象', 'done', del.verified ? '已复核不存在' : '已提交删除');
+    }else{
+      out.reason = del.reason || 'COS 即时删除失败';
+      console.warn('[资源库] COS 对象即时删除未成功, 已留给后台队列', out.reason);
       if(P) P.stage('COS 对象', 'done', '已交给后台清理');
     }
+    /* V10.33.5: 视频删的是 baseline 里的资产对象, 资源库索引里该条目的 path 是
+     * 资产名(tcgv_xxx.mp4)而不是车型引用路径 —— 必须把资产名也登记墓碑,
+     * 否则本机/其他设备的资源库仍然显示这条视频("删了还在")。 */
+    if(del.ok && cosKey !== path && cosKey.indexOf('media-library/baseline/') === 0){
+      const asset = cosKey.split('/').pop();
+      try{ registryTombstone(asset, 'cos_asset_alias', owners, 'video'); }catch(e){}
+      try{ markPurged(asset); }catch(e){}
+    }
   }else{
-    if(P) P.stage('COS 对象', 'done', '非 COS 托管');
+    if(P) P.stage('COS 对象', 'done', cosApplies ? '当前身份无 COS 直删权限' : '非 COS 托管');
   }
 
   /* 2) 云端队列: 同步等待真实上传结果, 不再 fire-and-forget */
@@ -1355,7 +1437,17 @@ function purgeFromTrash(path){
     try{
       if(P){ P.stage('删除云端对象', 'active'); P.set(20, '正在删除云端对象…'); }
       if(cosManaged && window.TCG_COS && typeof window.TCG_COS.remove === 'function'){
-        await window.TCG_COS.remove(path);
+        /* V10.33.5: 回收站这条入口同样要换算真实键并 HEAD 复核,
+         * 否则视频仍是"弹窗显示已彻底删除, 桶里对象还在"。 */
+        if(!_cosReady()) throw new Error('当前身份无 COS 直删权限, 请让组长操作');
+        const cosKey = _cosKeyFor(path);
+        const del = await _cosDeleteVerified(path);
+        if(!del.ok) throw new Error(del.reason || ('COS 删除未完成: ' + cosKey));
+        if(cosKey !== path && cosKey.indexOf('media-library/baseline/') === 0){
+          const asset = cosKey.split('/').pop();
+          try{ markPurged(asset); }catch(e2){}
+          try{ registryTombstone(asset, 'cos_asset_alias', [], 'video'); }catch(e2){}
+        }
       }else{
         await window.FeishuAPI.driveDeleteFile(cf.token);
       }
@@ -2410,6 +2502,49 @@ function loadIndex(){
     .catch(function(){ return _remoteJson(); });
 }
 
+/* ---------------- V10.33.5 索引云端跟进 ----------------
+ * 现场根因("云端同步没打通"): 旧逻辑只在本地索引读不到时才用线上索引。
+ * 而 media_library.json 是随 APK/IPA 打包的, 本地那份永远存在、永远优先,
+ * 于是 CI 每 15 分钟重建并发布的新索引(已剔除删除项)永远进不了 App ——
+ * 车型数据、COS、云端索引都更新了, 资源库界面却还是删之前的旧快照。
+ * 修复: 先用本地索引秒开, 再后台比对线上索引的 generatedAt, 线上更新则替换并重渲染。 */
+const INDEX_STAMP_KEY = 'tcg_ml_index_stamp';
+let _idxCloudChecked = false;
+
+function _indexStamp(j){
+  return String((j && (j.generatedAt || j.updatedAt || j.timestamp)) || '');
+}
+
+/** V10.33.5: 只读诊断 —— 当前索引时间戳与条数(现场判断"为什么还是旧列表"用) */
+function indexState(){
+  return {
+    generatedAt: _indexStamp(_data),
+    assets: (_data && _data.assets) ? _data.assets.length : 0,
+    stamp: (function(){ try{ return localStorage.getItem(INDEX_STAMP_KEY) || ''; }catch(e){ return ''; } })(),
+    checked: _idxCloudChecked,
+  };
+}
+
+async function pullCloudIndexIfNewer(opts){
+  const force = !!(opts && opts.force);
+  if(_idxCloudChecked && !force) return false;
+  _idxCloudChecked = true;
+  let remote = null;
+  try{ remote = await _remoteJson(); }catch(e){ return false; }
+  if(!remote || !Array.isArray(remote.assets)) return false;
+  const rt = _indexStamp(remote);
+  let lt = _indexStamp(_data);
+  if(!lt){ try{ lt = localStorage.getItem(INDEX_STAMP_KEY) || ''; }catch(e){ lt = ''; } }
+  if(lt && rt && rt <= lt) return false;      // 本地/已缓存的就是最新
+  if(!rt && lt) return false;                  // 线上无时间戳时不冒险覆盖
+  _data = remote;
+  try{ localStorage.setItem(INDEX_STAMP_KEY, rt); }catch(e){}
+  _loading = false;
+  render();
+  _toast('资源库索引已同步最新');
+  return true;
+}
+
 /**
  * 索引加载(去重): 详情页装饰与台账页共用同一份索引, 不允许并发重复拉取。
  * @param {boolean} refetch 为 true 时强制重取(台账页「刷新」用)
@@ -2420,7 +2555,19 @@ function ensureIndex(refetch){
   _indexPromise = loadIndex()
     .then(function(j){
       if(!j || !Array.isArray(j.assets)) throw new Error('索引格式异常');
-      _data = j; _indexPromise = null; return _data;
+      /* V10.33.5: 「刷新」读到的是随包旧索引时, 不许把内存里更新的线上索引顶掉 ——
+       * 否则用户点一次刷新就退回删除前的旧列表, 看起来就是"云端没同步"。 */
+      const incoming = _indexStamp(j);
+      const current = _indexStamp(_data);
+      if(current && incoming && incoming < current){
+        _indexPromise = null;
+        try{ Promise.resolve().then(function(){ return pullCloudIndexIfNewer({ force: true }); }).catch(function(){}); }catch(e){}
+        return _data;
+      }
+      _data = j; _indexPromise = null;
+      /* 首屏用本地索引, 不阻塞; 随后后台跟进线上索引(一次会话一次) */
+      try{ Promise.resolve().then(pullCloudIndexIfNewer).catch(function(){}); }catch(e){}
+      return _data;
     }, function(e){
       _indexPromise = null; throw e;
     });
@@ -2429,6 +2576,10 @@ function ensureIndex(refetch){
 
 function refresh(force){
   if(_loading) return;
+  /* V10.33.5: 用户点「刷新」时强制重新比对云端索引, 不能因为本会话已比对过就跳过 */
+  if(force){
+    try{ Promise.resolve().then(function(){ return pullCloudIndexIfNewer({ force: true }); }).catch(function(){}); }catch(e){}
+  }
   if(_data && !force){ render(); return; }
   _loading = true; _error = '';
   render();
@@ -2904,6 +3055,12 @@ window.MediaLibrary = {
   _cosBlockReason: _cosBlockReason,
   _cosManaged: _cosManaged,
   _assetUrl: _assetUrl,
+  /* V10.33.5: 供单测与现场排查直接调用 —— 视频删不掉就是这里算错键 */
+  _cosKeyFor: _cosKeyFor,
+  _cosDeleteVerified: _cosDeleteVerified,
+  pullCloudIndexIfNewer: pullCloudIndexIfNewer,
+  indexState: indexState,
+  ensureIndex: ensureIndex,
   replaceFlow: replaceFlow,
   onReplaceFile: onReplaceFile
 };

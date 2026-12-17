@@ -86,11 +86,12 @@ function makeEnv(ledger, vehicles, fetchDelay) {
     body: { appendChild: function () {} }
   };
   let fetchCount = 0;
+  const fetchLog = [];
   const ctx = {
     window: {}, document: doc, console: console,
     setTimeout: setTimeout, clearTimeout: clearTimeout,
-    fetch: function () {
-      fetchCount++;
+    fetch: function (url) {
+      fetchCount++; fetchLog.push(String(url || ''));
       const go = function () { return { ok: true, json: function () { return Promise.resolve(JSON.parse(JSON.stringify(ledger))); } }; };
       return fetchDelay ? new Promise(function (res) { setTimeout(function () { res(go()); }, fetchDelay); }) : Promise.resolve(go());
     },
@@ -100,7 +101,7 @@ function makeEnv(ledger, vehicles, fetchDelay) {
   ctx.VEHICLES = ctx.window.VEHICLES;
   vm.createContext(ctx);
   vm.runInContext(src('js/13-media-library.js'), ctx, { filename: MOD });
-  return { ctx: ctx, els: els, detail: detail, fetches: function () { return fetchCount; } };
+  return { ctx: ctx, els: els, detail: detail, fetches: function () { return fetchCount; }, fetchLog: fetchLog };
 }
 
 const sleep = (ms) => new Promise(function (r) { setTimeout(r, ms); });
@@ -218,7 +219,11 @@ sleep(20).then(function () {
     env3.ctx.window.MediaLibrary.openPath(AS);
     env3.ctx.window.MediaLibrary.decorateVehicleMedia(V1);
     return sleep(60).then(function () {
-      check('L6a 并发装饰+定位只请求一次索引', env3.fetches() === 1, 'fetches=' + env3.fetches());
+      /* V10.33.5: 首屏加载后新增「线上索引跟进」——本地索引仍必须只拉一次, 线上最多跟进一次 */
+      const localN = env3.fetchLog.filter(function (u) { return u.indexOf('github.io') < 0; }).length;
+      const remoteN = env3.fetchLog.length - localN;
+      check('L6a 并发装饰+定位本地索引只拉一次', localN === 1, 'local=' + localN + ' remote=' + remoteN);
+      check('L6a2 线上索引跟进最多一次(不阻塞首屏)', remoteN <= 1, 'remote=' + remoteN);
       check('L6b 装饰仍能拿到状态', tile3.querySelectorAll('[data-media-badge]')[0] !== undefined);
       finish();
     });

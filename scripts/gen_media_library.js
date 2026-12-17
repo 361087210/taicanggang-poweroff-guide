@@ -101,8 +101,34 @@ function imageSize(absPath) {
 const MIN_PHOTO_WIDTH = 900;
 const MIN_VIDEO_HEIGHT = 720;
 
+/** V10.33.5: 删除墓碑 —— COS 已真删的媒体路径/Release 资产名, 清理滞后也不再展示 */
+function loadTombstones() {
+  const paths = new Set();
+  const assets = new Set();
+  try {
+    const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs', 'media_tombstones.json'), 'utf8'));
+    (data.paths || []).forEach(p => { if (p) paths.add(p); });
+    (data.items || []).forEach(it => {
+      if (!it) return;
+      if (it.path) paths.add(it.path);
+      (it.assets || []).forEach(a => { if (a) assets.add(a); });
+    });
+  } catch (e) { /* 无墓碑文件=正常 */ }
+  return { paths: paths, assets: assets };
+}
+
 function main() {
   const manifest = readJson('docs/vehicle_media_manifest.json');
+  const tombstones = loadTombstones();
+  const isDead = (relPath) => {
+    const p = String(relPath || '');
+    if (!p) return false;
+    if (tombstones.paths.has(p)) return true;
+    /* 视频在资源库里以 Release 资产名出现(tcgv_xxxxxxxx.mp4, 全局唯一), 用资产名精确判死,
+     * 绝不按 basename 匹配 —— 不同车型目录下同名文件很常见, 一刀切会误杀。 */
+    return tombstones.assets.has(path.basename(p));
+  };
+
   let releaseMap = {};
   try { releaseMap = readJson('docs/media_release_map.json').map || {}; } catch (e) { /* 可选 */ }
 
@@ -147,6 +173,8 @@ function main() {
       const hit = photoCandidates(folder, p.fileName).find(([, rel]) => isFile(rel));
       const status = hit ? hit[0] : 'missing';
       const rel = hit ? hit[1] : `${MP.PHOTO_TOP}/${folder}/${p.fileName}`;
+      /* 已彻底删除(墓碑) → 既不进资源库, 也不计"缺失" */
+      if (isDead(rel) || isDead(`${MP.PHOTO_TOP}/${folder}/${p.fileName}`)) return;
       const a = upsert(rel, 'photo', status, veh);
       bump(veh, 'photo', status);
       if (status === 'missing' && a.missingFor) a.missingFor.push(veh);
@@ -156,6 +184,7 @@ function main() {
     (v.videos || []).forEach(p => {
       const local = `${MP.VIDEO_TOP}/${folder}/${p.fileName}`;
       const cdn = releaseMap[p.fileName] || '';
+      if (isDead(local) || (cdn && isDead(cdn)) || isDead(p.fileName)) return;
       if (isFile(local)) { const a = upsert(local, 'video', 'ok', veh); bump(veh, 'video', 'ok'); if (p.sha256 && !a.sha256) a.sha256 = p.sha256; }
       else if (cdn) { const a = upsert(cdn, 'video', 'remote', veh); bump(veh, 'video', 'remote'); if (p.sha256 && !a.sha256) a.sha256 = p.sha256; }
       else { const a = upsert(local, 'video', 'missing', veh); bump(veh, 'video', 'missing'); if (a.missingFor) a.missingFor.push(veh); }
@@ -195,7 +224,7 @@ function main() {
     .filter(f => f.relPath.indexOf(orphanFolderPrefix) === 0)
     .map(f => ({ fileName: f.fileName, relPath: f.relPath }));
   const orphans = unfiledAll
-    .filter(f => !referencedNames.has(f.fileName))
+    .filter(f => !referencedNames.has(f.fileName) && !isDead(f.relPath))
     .map(f => {
       const size = sizeOf(f.relPath);
       return { path: f.relPath, kind: 'photo', kindLabel: '照片', status: 'orphan',

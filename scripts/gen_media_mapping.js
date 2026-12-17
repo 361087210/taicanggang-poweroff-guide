@@ -44,6 +44,21 @@ const MANIFEST_DIR = (() => {
 })();
 const MANIFEST_PATH = path.join(MANIFEST_DIR, 'vehicle_media_manifest.json');
 
+/** V10.33.5: 删除墓碑(与 gen_media_library 同一份), 用于把已真删媒体挡在 manifest 外 */
+const TOMBSTONES = (() => {
+  const paths = new Set(); const assets = new Set();
+  try {
+    const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs', 'media_tombstones.json'), 'utf8'));
+    (data.paths || []).forEach(p => { if (p) paths.add(p); });
+    (data.items || []).forEach(it => {
+      if (!it) return;
+      if (it.path) paths.add(it.path);
+      (it.assets || []).forEach(a => { if (a) assets.add(a); });
+    });
+  } catch (e) { /* 无墓碑=正常 */ }
+  return { paths, assets };
+})();
+
 /** 从 vehicles_data.js 安全提取 VEHICLES 数组(不用 eval, 受限表达式求值)
  * V10.14.0 基建修复: vehicles_data.js 经 sync_feishu_local.js 云端同步重写后,
  * 声明格式从 `const VEHICLES=` 变为 `window.VEHICLES = [`(写回保持该格式),
@@ -223,8 +238,16 @@ function buildManifest(vehicles, mediaAssets, localImages) {
   for (const v of vehicles) {
     const photoPaths = Array.isArray(v.photoPaths) ? v.photoPaths : [];
     const videoPaths = Array.isArray(v.videoPaths) ? v.videoPaths : [];
-    const photos = photoPaths.map(p => mediaEntry(p, 'photo', mediaAssets, localImages, warnings));
-    const videos = videoPaths.map(p => mediaEntry(p, 'video', mediaAssets, localImages, warnings));
+    /* V10.33.5: 墓碑内的媒体不再进 manifest —— COS 已真删但 Release/仓库清理滞后时,
+     * 若 manifest 仍保留引用, gen_media_library 会把它重新算成 remote/missing, 现场"删了还在"。 */
+    const alive = (p) => {
+      const rel = String(p || '');
+      if (!rel) return false;
+      if (TOMBSTONES.paths.has(rel)) return false;
+      return !TOMBSTONES.assets.has(path.basename(rel));
+    };
+    const photos = photoPaths.filter(alive).map(p => mediaEntry(p, 'photo', mediaAssets, localImages, warnings));
+    const videos = videoPaths.filter(alive).map(p => mediaEntry(p, 'video', mediaAssets, localImages, warnings));
     manifest.vehicles.push({ id: v.id, display: v.display, photos, videos });
     photoCount += photos.length;
     videoCount += videos.length;
