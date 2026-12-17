@@ -401,37 +401,64 @@ def cos_probe():
     return 0
 
 
-def audit_keys(feishu, data_folder, rel_map):
-    """现场诊断: 桶内真实 key 分布 vs 队列每条 path 能算出几个可删 key。
+def _bucket_index(prefixes):
+    """一次性把若干前缀下的对象名读进内存, 避免逐个媒体发 List 请求(306 条会跑几分钟)。"""
+    idx = {}
+    for prefix in prefixes:
+        try:
+            idx[prefix] = set(k for k in cos_list(prefix, max_keys=1000) if not k.endswith('/'))
+        except Exception as e:
+            log('[audit] 前缀 %s 列举失败: %s' % (prefix, e))
+            idx[prefix] = set()
+    return idx
 
-    用来回答"为什么用户删掉的媒体还在桶里": 如果某条 path 命中 0 个 COS key,
-    说明客户端记录的路径和桶内对象命名对不上(视频最常见), 后台永远删不掉。
-    只读, 不删任何对象。
+
+def _match_keys(path, kind, rel_map, idx):
+    """用内存索引判断一条媒体在桶里到底有哪些对象(不删, 只判断存不存在)。"""
+    name = os.path.basename(path)
+    hit = []
+    if kind == 'video':
+        base = idx.get('media-library/baseline/', set())
+        for c in asset_candidates(path, rel_map) or [name]:
+            k = 'media-library/baseline/%s' % c
+            if k in base:
+                hit.append(k)
+        stem = _stem_key(name)
+        for k in base:
+            if k not in hit and _stem_key(os.path.basename(k)) == stem:
+                hit.append(k)
+    else:
+        images = idx.get('vehicle_images/', set())
+        if path in images:
+            hit.append(path)
+        folder = path.rsplit('/', 1)[0] + '/' if '/' in path else ''
+        target = _basename_key(name)
+        for k in images:
+            if k not in hit and k.startswith(folder) and _basename_key(os.path.basename(k)) == target:
+                hit.append(k)
+    return hit
+
+
+def audit_keys(feishu, data_folder, rel_map):
+    """现场诊断: 桶内真实 key 分布 vs 资源库/队列每条 path 能否命中对象。
+
+    回答"为什么用户删掉的媒体还在桶里": 命中 0 个对象说明客户端记录的路径与桶内
+    命名对不上(视频最常见), 后台再怎么删也删不到。只读, 不删任何对象。
     """
     log('[audit] 桶=%s 地域=%s' % (COS_BUCKET, COS_REGION))
-    prefix_keys = {}
-    try:
-        for prefix in ('vehicle_images/', 'vehicle_videos/', 'media-library/baseline/'):
-            try:
-                keys = [k for k in cos_list(prefix, max_keys=1000) if not k.endswith('/')]
-                prefix_keys[prefix] = keys
-                log('[audit] 前缀 %-26s 对象数=%d' % (prefix, len(keys)))
-                for k in keys[:8]:
-                    log('[audit]    · %s' % k)
-            except Exception as e:
-                log('[audit] 前缀 %-26s 列举失败: %s' % (prefix, e))
-        if not env('TCG_COS_SECRET_ID'):
-            return 1
-    except Exception as e:
-        log('[audit] COS 不可用: %s' % e)
+    idx = _bucket_index(('vehicle_images/', 'vehicle_videos/', 'media-library/baseline/'))
+    for prefix in ('vehicle_images/', 'vehicle_videos/', 'media-library/baseline/'):
+        keys = sorted(idx.get(prefix, ()))
+        log('[audit] 前缀 %-26s 对象数=%d' % (prefix, len(keys)))
+        for k in keys[:8]:
+            log('[audit]    · %s' % k)
+    if not env('TCG_COS_SECRET_ID'):
         return 1
 
-    # 资源库现有媒体在桶里的命中率: 这是"用户删了还看得见"的核心指标
+    # 资源库现有媒体命中率: "删了还看得见"的核心指标
     try:
-        lib_path = os.path.join(ROOT, 'media_library.json')
-        with open(lib_path, 'r', encoding='utf-8') as f:
-            lib = json.load(f)
-        assets = lib.get('assets') or []
+        with open(os.path.join(ROOT, 'media_library.json'), 'r', encoding='utf-8') as f:
+            assets = (json.load(f) or {}).get('assets') or []
     except Exception as e:
         log('[audit] 资源库读取失败: %s' % e)
         assets = []
@@ -445,17 +472,16 @@ def audit_keys(feishu, data_folder, rel_map):
         kind = a.get('kind') or kind_of(path, None)
         if kind not in stat:
             continue
-        keys = cos_keys_for(path, kind, rel_map)
-        exist = [k for k in keys if cos_head(k)]
         stat[kind][1] += 1
-        if exist:
+        hit = _match_keys(path, kind, rel_map, idx)
+        if hit:
             stat[kind][0] += 1
         elif kind == 'video':
-            misses.append((path, keys))
+            misses.append((path, list(asset_candidates(path, rel_map))))
     log('[audit] 资源库命中: 照片 %d/%d, 视频 %d/%d' % (
         stat['photo'][0], stat['photo'][1], stat['video'][0], stat['video'][1]))
-    for path, keys in misses[:10]:
-        log('[audit] 视频未命中: %s  候选=%s' % (path, keys))
+    for path, cand in misses[:10]:
+        log('[audit] 视频未命中: %s  候选=%s' % (path, cand))
 
     qf = feishu.child(data_folder, QUEUE_NAME, 'file')
     if not qf:
@@ -475,20 +501,18 @@ def audit_keys(feishu, data_folder, rel_map):
         if not path:
             continue
         kind = kind_of(path, it.get('kind'))
-        keys = cos_keys_for(path, kind, rel_map)
-        exist = [k for k in keys if cos_head(k)]
-        status = it.get('status')
-        head = '[audit] %-8s %-10s keys=%d 桶内存活=%d %s' % (
-            status, kind, len(keys), len(exist), path)
-        log(head + (('  命中:' + ', '.join(exist)) if exist else ''))
-        if status == 'done' and exist:
+        hit = _match_keys(path, kind, rel_map, idx)
+        log('[audit] %-6s %-6s 桶内对象=%d %s%s' % (
+            it.get('status'), kind, len(hit), path,
+            (('  命中:' + ', '.join(hit)) if hit else '')))
+        if it.get('status') == 'done' and hit:
             alive.append(path)
-        if not keys:
+        if not hit:
             zero.append(path)
-    log('[audit] 汇总: 队列 %d 条, 算不出 key 的 %d 条, 状态 done 但桶内仍存活 %d 条'
+    log('[audit] 汇总: 队列 %d 条, 桶内找不到对象的 %d 条, 状态 done 但对象仍在 %d 条'
         % (len(items), len(zero), len(alive)))
     for p_ in zero:
-        log('[audit] 算不出 key(命名漂移/前缀不符): %s' % p_)
+        log('[audit] 桶内无对应对象: %s' % p_)
     for p_ in alive:
         log('[audit] 假删除(状态 done 但对象还在): %s' % p_)
     return 0
