@@ -41,8 +41,8 @@ def main():
     rows = []
     for suffix, ctype in CANDIDATES:
         key = '%s/probe-%s.%s' % (PROBE_DIR, 'release', suffix)
-        st, _hd, body = _cos_send('PUT', key, BODY, {'Content-Type': ctype},
-                                  timeout=60, retries=2)
+        st, body = _cos_send('PUT', key, BODY, {'Content-Type': ctype},
+                             timeout=60, retries=2)
         if st not in (200, 204):
             rows.append((suffix, 'upload:%s' % st, (body or '')[:120]))
             continue
