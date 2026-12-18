@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.join(PROJECT_ROOT, "scripts"))
 from sync_release_to_feishu import (
     get_token, list_children, get_or_create_folder,
     upload_file, delete_if_exists, list_children_all, DATA_FOLDER_NAME, RELEASE_FOLDER_NAME,
-    QPS_INTERVAL, qps_gate, APP_VERSION
+    QPS_INTERVAL, qps_gate, APP_VERSION, expected_feishu_names
 )
 
 # 注: APP_VERSION 由 sync_release_to_feishu 从项目根 version.json 动态读取(单一真源)。
@@ -37,24 +37,36 @@ def sync_to_root(token, root_token, assets_dir):
         deleted = delete_if_exists(token, ver_folder, name)
         d = upload_file(token, ver_folder, path)
         results.append((name, os.path.getsize(path), d.get("file_token", "")))
-        print(f"  [OK] {'覆盖' if deleted else '新增'} {name} ({os.path.getsize(path):,} B)")
+        if d.get("_split_parts"):
+            print(f"  [OK] {name} 超 20MB, 已拆为 {len(d['_split_parts'])} 卷 + `{d['_split_note']}`")
+        else:
+            print(f"  [OK] {'覆盖' if deleted else '新增'} {name} ({os.path.getsize(path):,} B)")
 
     # 终验: 既要"都在", 也要"都只有一份"
     # V10.27.7: 旧版只看"名字能查到" —— list_children 用 name 做键, 同名副本被吞成一条,
     # 所以 v10.27.2 那对四副本、v10.27.1/v10.27.5 的重复 IPA 一直显示"完成 ✔"。
+    # V10.34.2: >20MB 产物云端是分卷形态, 逐个分卷+合并说明校验。
     groups = list_children_all(token, ver_folder)
     ok = True
     for name, _, _ in results:
-        got = [f for f in groups.get(name, []) if f.get("type") == "file"]
-        if not got:
-            ok = False
-            print(f"    ✗ {name} 缺失!")
-        elif len(got) > 1:
-            # 并发窗口里别人又传了一份 —— 当作失败, 让 workflow 红灯/下轮自我修复
-            ok = False
-            print(f"    ✗ {name} 有 {len(got)} 份副本(应唯一)")
-        else:
-            print(f"    ✓ {name}")
+        expect = expected_feishu_names(os.path.join(assets_dir, name))
+        parts_ok = True
+        for en in expect:
+            got = [f for f in groups.get(en, []) if f.get("type") == "file"]
+            if not got:
+                parts_ok = False
+                ok = False
+                print(f"    ✗ {en} 缺失!")
+            elif len(got) > 1:
+                # 并发窗口里别人又传了一份 —— 当作失败, 让 workflow 红灯/下轮自我修复
+                parts_ok = False
+                ok = False
+                print(f"    ✗ {en} 有 {len(got)} 份副本(应唯一)")
+        if parts_ok:
+            if len(expect) == 1:
+                print(f"    ✓ {name}")
+            else:
+                print(f"    ✓ {name} (拆卷 {len(expect) - 1} 份 + 合并说明)")
     extra = [n for n, fs in groups.items()
              if len([f for f in fs if f.get("type") == "file"]) > 1]
     if extra:

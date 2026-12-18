@@ -38,6 +38,7 @@
     "test:v1016": "node tests/test_v1016_self_learning.js",
     "test:version": "node scripts/check_version_consistency.js",
     "check:cos-env": "node scripts/check_cos_env_naming.js",
+    "test:release-split": "python3 tests/test_release_split_upload.py",
     "test:all": "node scripts/run_all_tests.js",
     "sync:push": "node scripts/sync_feishu_local.js --push",
     "sync:pull": "node scripts/sync_feishu_local.js --pull",

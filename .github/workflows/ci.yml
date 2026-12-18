@@ -58,6 +58,11 @@ jobs:
         run: node scripts/check_field_duplicates.js
 
       # 媒体归属门禁: 保证每张照片/视频都落在它自己的车型目录里(A1 三段式/A2 归属一致/A3 显示名唯一/A4 目录唯一)
+      # V10.34.2: 先查"目录名旧式写法"—— 若表格镜像带回了 `长安深蓝(S7_S5_S05)` 这类
+      #   同车型的另一种写法, 这里会直接点名待归一化项(修复: node scripts/normalize_media_refs.js --apply)
+      - name: 媒体引用目录归一化(不得残留旧式目录名)
+        run: node scripts/normalize_media_refs.js --check
+
       - name: 媒体归属门禁(引用必须落在本车型目录)
         run: node scripts/check_media_ownership.js
 

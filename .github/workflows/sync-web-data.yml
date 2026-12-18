@@ -72,6 +72,10 @@ jobs:
           #   不回写的话每次同步都会把 31 条 404 引用写回产物(audit C7「引用失配」)。
           node scripts/fix_shared_refs.js
           node scripts/fix_shared_refs.js --verify
+          # V10.34.2: 表格侧残留"旧式目录名"写法(如 长安深蓝(S7_S5_S05))时自动归一化为
+          #   规范目录(长安深蓝S7_S5_S05), 否则每次同步都会把门禁 A2 的红数据写回来。
+          #   只纠正同车型的另一种写法(去噪指纹相同), 不删引用、不动文件。
+          node scripts/normalize_media_refs.js --apply
           node scripts/gen_media_mapping.js
           node scripts/gen_media_library.js
 

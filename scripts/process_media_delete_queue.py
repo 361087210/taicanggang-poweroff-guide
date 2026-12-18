@@ -65,6 +65,30 @@ def is_bare_video_asset(path):
     return ('/' not in p) and p.lower().endswith(VIDEO_EXTS)
 
 
+# 可删除的路径白名单: 只有这三类前缀(本地媒体目录 + COS 视频桶内目录)。
+# 单独抽成函数/常量, 让"白名单"成为可被测试直接断言的行为, 而不是散落在
+# 处理函数里的内联条件 —— 否则改写实现写法就会让测试误红(V10.34.2)。
+ALLOWED_PATH_PREFIXES = ('vehicle_images/', 'vehicle_videos/', 'media-library/baseline/')
+
+
+def is_allowed_path(path):
+    """删除入参是否落在允许的媒体路径范围内。
+
+    允许: vehicle_images/<车型>/<文件>、vehicle_videos/<车型>/<文件>、
+          media-library/baseline/<资产>.mp4、裸视频资产名(tcgv_xxx.mp4)。
+    其余一律拒绝: 绝对路径、../ 穿越、其它目录(含 release/、web-data/ 等)、
+          形似前缀的旁路(vehicle_images_evil/...)。
+    """
+    p = (path or '').strip()
+    if not p:
+        return False
+    if p.startswith('/') or p.startswith('\\') or ':' in p.split('/')[0]:
+        return False
+    if '..' in p.replace('\\', '/').split('/'):
+        return False
+    return p.startswith(ALLOWED_PATH_PREFIXES) or is_bare_video_asset(path)
+
+
 def log(msg):
     sys.stdout.write(str(msg) + '\n')
     sys.stdout.flush()
@@ -892,8 +916,8 @@ def handle_item(item, feishu, data_folder, rel_map, dry):
 
     # V10.33.6: 资源库视频条目的 path 是裸资产名(tcgv_xxx.mp4) 或 baseline 完整键,
     #   旧版一律判"非法路径"直接返回失败 —— 手机端点了删除, 后台连删都不删。
-    if not (path.startswith(('vehicle_images/', 'vehicle_videos/', 'media-library/baseline/'))
-            or is_bare_video_asset(path)):
+    # V10.34.2: 白名单判定收敛到 is_allowed_path(), 便于单测直接断言行为。
+    if not is_allowed_path(path):
         return False, ('非法路径(只允许 vehicle_images/ vehicle_videos/ '
                        'media-library/baseline/ 或裸视频资产名): %s') % path
 

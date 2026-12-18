@@ -44,6 +44,7 @@ const TEST_SUITES = [
   'test:v10251',
   'test:version',
   'check:cos-env',
+  'test:release-split',
   'check:two-end',
   'test:two-end-gate',
   'test:logic',

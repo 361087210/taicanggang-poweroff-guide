@@ -163,8 +163,26 @@ check('T8d 照片走 git rm', /'git',\s*'rm'/.test(py));
 check('T8e 视频删 Release 资产', py.indexOf('releases/assets/') >= 0);
 check('T8f 重建索引与映射', py.indexOf('gen_media_library.js') >= 0 && py.indexOf('gen_media_mapping.js') >= 0);
 check('T8g 回写 done/error 状态', /'status'\]\s*=\s*'done' if ok else 'error'/.test(py));
-check('T8h 路径白名单(只能删两个媒体目录)', py.indexOf("path.startswith('vehicle_images/')") >= 0 &&
-  py.indexOf("path.startswith('vehicle_videos/')") >= 0);
+/* V10.34.2: 白名单改为**行为断言** —— 直接调用脚本里的 is_allowed_path() 跑用例,
+ * 不再用"源码里是否出现某个 startswith 字面量"来判定。
+ * 旧写法在实现收敛成元组/常量后必红(V10.33.6 已扩到三类目录), 属于"实现演进即红灯",
+ * 而它本该守的是"越界路径一律拒绝"。 */
+let wlOut = '', wlErr = '', wlOk = false;
+try {
+  wlOut = execSync(
+    "python3 -c \"import sys; sys.path.insert(0,'scripts');" +
+    "import process_media_delete_queue as q;" +
+    "cases=[('vehicle_images/车型/a.jpeg',1),('vehicle_videos/车型/a.mp4',1)," +
+    "('media-library/baseline/tcgv_abc123.mp4',1),('tcgv_abc123.mp4',1)," +
+    "('/etc/passwd',0),('../../etc/passwd',0),('vehicle_images/../web-data/x.json',0)," +
+    "('release/app.apk',0),('vehicle_images_evil/a.jpeg',0),('',0)];" +
+    "bad=[p for p,v in cases if bool(q.is_allowed_path(p))!=bool(v)];" +
+    "print('%d/%d %s' % (len(cases)-len(bad), len(cases), bad))\"",
+    { cwd: ROOT, stdio: 'pipe' }).toString().trim();
+  const m = wlOut.match(/^(\d+)\/(\d+)/);
+  wlOk = !!m && m[1] === m[2];
+} catch (e) { wlErr = String((e && e.stderr) || e.message).slice(0, 300); }
+check('T8h 路径白名单(只允许两个媒体目录 + COS 视频目录, 越界一律拒绝)', wlOk, wlOut || wlErr);
 check('T8i 缺 COS 密钥时明确报错', py.indexOf('缺少 COS 密钥') >= 0);
 
 let pyOk = true, pyErr = '';
