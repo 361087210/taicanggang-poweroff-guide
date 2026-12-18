@@ -1,7 +1,7 @@
 {
   "version": "10.33.6",
   "versionCode": 103306,
-  "apkSize": "18.7MB",
+  "apkSize": "19.7MB",
   "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.33.6/tcg_poweroff_v10.33.6.apk",
   "releaseNotes": [
     "【V10.33.6】修复点名的 COS 对象删不掉：资源库里的视频条目 path 是裸资产名(tcgv_xxx.mp4)，旧代码按同名去删桶根对象(原本不存在)，404 被当成功，真正的 media-library/baseline/tcgv_xxx.mp4 一直躺着；现统一换算成 baseline 真实键再删，并删前删后各 HEAD 一次",
