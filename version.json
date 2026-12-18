@@ -1,9 +1,11 @@
 {
-  "version": "10.34.0",
-  "versionCode": 103400,
+  "version": "10.34.1",
+  "versionCode": 103401,
   "apkSize": "19.7MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.34.0/tcg_poweroff_v10.34.0.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.34.1/tcg_poweroff_v10.34.1.apk",
   "releaseNotes": [
+    "【V10.34.1】修复 COS 页面打不开：云函数环境变量双前缀兼容(TGC_COS_*/COS_*) + STS 凭据取值按 SDK 嵌套结构读取",
+    "【V10.34.1】COS 通道恢复可用；云端列举/写操作加 15-20 秒超时，不再无限转圈",
     "【V10.34.0】SCF 部署链路修复（cos-sts 打包自包含，消除 443 退出）",
     "【V10.34.0】SCF 部署修复 + 发布说明补齐",
     "【V10.33.6】修复点名的 COS 对象删不掉：资源库里的视频条目 path 是裸资产名(tcgv_xxx.mp4)，旧代码按同名去删桶根对象(原本不存在)，404 被当成功，真正的 media-library/baseline/tcgv_xxx.mp4 一直躺着；现统一换算成 baseline 真实键再删，并删前删后各 HEAD 一次",

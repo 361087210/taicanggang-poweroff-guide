@@ -31,12 +31,12 @@ const { proxyRequest: feishuProxyRequest, FeishuProxyError } = require('./feishu
 const StsClient = tencentcloud.sts.v20180813.Client;
 
 // ---------- 环境变量（SCF 配置中注入，零明文落库）----------
+/* V10.34.1 修复: 变量名双前缀兼容。
+ * 事故背景: SCF 控制台按 `COS_SECRET_ID` 等裸名注入, 而本文件读 `TCG_COS_*`,
+ * 解构结果全是 undefined → 列举/STS 一律 missing_server_credentials。为避免同名
+ * 事故复发, 这里优先读 `TCG_COS_*`, 缺失时回落到裸名 `COS_*`(即 scripts/cos_upload_*.py
+ * 用的那套命名), 两套都支持; 两者都缺时由 assertCosEnv() 明确报错, 不再静默。 */
 const {
-  TCG_COS_SECRET_ID,      // 永久 SecretId（仅服务端）
-  TCG_COS_SECRET_KEY,     // 永久 SecretKey（仅服务端）
-  TCG_COS_REGION = 'ap-shanghai',
-  TCG_COS_BUCKET = 'tcg-poweroff-guide-1539213542',
-  TCG_COS_APPID = '1539213542',
   TCG_USERS_MIRROR_PATH,  // 可选：approved_users.web.json 路径；默认读函数目录下同名文件
   TCG_STS_DURATION = '900',
   TCG_ALLOWED_ORIGIN = '*',   // 生产收紧为具体域名
@@ -45,6 +45,21 @@ const {
   TCG_FEISHU_APP_ID,
   TCG_FEISHU_APP_SECRET,
 } = process.env;
+
+const TCG_COS_SECRET_ID = process.env.TCG_COS_SECRET_ID || process.env.COS_SECRET_ID;
+const TCG_COS_SECRET_KEY = process.env.TCG_COS_SECRET_KEY || process.env.COS_SECRET_KEY;
+const TCG_COS_REGION = process.env.TCG_COS_REGION || process.env.COS_REGION || 'ap-shanghai';
+const TCG_COS_BUCKET = process.env.TCG_COS_BUCKET || process.env.COS_BUCKET || 'tcg-poweroff-guide-1539213542';
+const TCG_COS_APPID = process.env.TCG_COS_APPID || process.env.COS_APPID || '1539213542';
+
+/** V10.34.1: 启动自检 —— 永久密钥缺失时在日志里点名缺哪个变量(不含值)。
+ *  云端表现为 502 missing_server_credentials 时, 直接看日志即可定位是命名错还是没配。 */
+const COS_ENV_REQUIRED = ['TCG_COS_SECRET_ID', 'TCG_COS_SECRET_KEY'];
+function missingCosEnv() {
+  return COS_ENV_REQUIRED.filter(function (n) {
+    return !(process.env[n] || process.env[n.replace(/^TCG_/, '')]);
+  });
+}
 
 const STS_CLIENT = new StsClient({
   credential: { secretId: TCG_COS_SECRET_ID, secretKey: TCG_COS_SECRET_KEY },
@@ -111,6 +126,17 @@ exports.main_handler = async (event) => {
     if (!identity.ok) return json(401, { error: 'unauthorized' });
 
     event.__role = identity.role;
+
+    /* V10.34.1: 需要永久密钥的 action 先做一次显式自检, 缺失时报出变量名。
+     * 这样同样的配置事故会以 500 env_missing + 变量名暴露在日志/响应里,
+     * 而不是沉到 SDK 里变成含糊的 missing_server_credentials。 */
+    const COS_ACTIONS = ['list', 'sts', 'delete', 'rename', 'head'];
+    const cosAction = body.action || 'sts';
+    if (COS_ACTIONS.indexOf(cosAction) >= 0 && missingCosEnv().length) {
+      const miss = missingCosEnv();
+      console.error('[TCG_COS] 环境变量缺失:', miss.join(', '), '(TCG_ 前缀或裸名均可)');
+      return json(500, { error: 'env_missing', message: 'missing env: ' + miss.join(', ') });
+    }
 
     /* V10.32.0: 「COS 页」数据源 —— 只读列举桶内对象。
      * 权限收敛：前缀白名单 + 单页上限 500，只回传 key/size/最后修改时间；
@@ -203,8 +229,11 @@ exports.main_handler = async (event) => {
       return json(200, {
         ok: true,
         service: 'feishu-proxy',
-        version: 'v10.34.0',
+        version: 'v10.34.1',
         configured: !!(TCG_FEISHU_APP_ID && TCG_FEISHU_APP_SECRET),
+        /* V10.34.1: 自检顺带回报 COS 凭据是否就绪(只回布尔, 不回名字/值),
+         * 下次再遇到 "COS 页打不开" 时, 调这一个动作就能区分是配置缺失还是别的问题。 */
+        cosEnv: missingCosEnv().length === 0,
       });
     }
 
@@ -253,13 +282,18 @@ exports.main_handler = async (event) => {
     const res = await STS_CLIENT.GetFederationToken(params);
     logAudit(event);
 
+    /* V10.34.1 修复: SDK 返回结构为 { Credentials: { TmpSecretId, TmpSecretKey, Token }, ExpiredTime },
+     * 旧代码读顶层 res.TmpSecretId 永远取不到值, 导致下发 credentials 为空,
+     * 客户端抛「STS 响应无 credentials」而无法上传/改名/删除。这里同时兼容两种形态。 */
+    const cred = (res && (res.Credentials || res)) || {};
+
     return json(200, {
       credentials: {
-        tmpSecretId: res.TmpSecretId,
-        tmpSecretKey: res.TmpSecretKey,
-        securityToken: res.Token,
-        startTime: res.StartTime || nowSec() - 30,  // 时钟回拨保护
-        expiredTime: res.ExpiredTime,
+        tmpSecretId: cred.TmpSecretId,
+        tmpSecretKey: cred.TmpSecretKey,
+        securityToken: cred.Token,
+        startTime: cred.StartTime || nowSec() - 30,  // 时钟回拨保护
+        expiredTime: cred.ExpiredTime || res.ExpiredTime,
       },
       bucket: TCG_COS_BUCKET,
       region: TCG_COS_REGION,

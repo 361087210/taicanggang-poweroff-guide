@@ -1,3 +1,14 @@
+---
+AIGC:
+    Label: "1"
+    ContentProducer: 001191440300708461136T1XGW3
+    ProduceID: f648e86f5ed916b055a1d1b5623eab41_a9b9335dfaae11f1aa13525400ffa3eb
+    ReservedCode1: 175khxNlJlfdCeS1uJEkG6CiMMddU1onIGtQuz8uf1E++lzQmo7Vjx6WrczXdK5zS7XQcJXi2OolginsLDYNRFwutE5eHh1jEp7QModvCgmmJBtT1gjllqHQqeiEyF444X4ZzjL2NqkJXMu7C1gxlvmwi/8mizvJjxQzs5I2GgsY1VQUirPJUOibI18=
+    ContentPropagator: 001191440300708461136T1XGW3
+    PropagateID: f648e86f5ed916b055a1d1b5623eab41_a9b9335dfaae11f1aa13525400ffa3eb
+    ReservedCode2: 175khxNlJlfdCeS1uJEkG6CiMMddU1onIGtQuz8uf1E++lzQmo7Vjx6WrczXdK5zS7XQcJXi2OolginsLDYNRFwutE5eHh1jEp7QModvCgmmJBtT1gjllqHQqeiEyF444X4ZzjL2NqkJXMu7C1gxlvmwi/8mizvJjxQzs5I2GgsY1VQUirPJUOibI18=
+---
+
 # V10.34.0 发布说明
 
 发布日期：2026-12-18
@@ -50,3 +61,4 @@
 | `tcg_poweroff_v10.34.0.apk.sha256` | APK 校验和 |
 | `tcg_poweroff_v10.34.0_ios.ipa` | iOS 安装包（CI 构建） |
 | `sts-service.zip` | SCF 部署包（自包含实现 + node_modules，可直接覆盖上传到 `cos-sts`） |
+*（内容由AI生成，仅供参考）*

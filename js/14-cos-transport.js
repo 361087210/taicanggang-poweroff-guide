@@ -630,6 +630,30 @@
     return base.replace(/\/+$/, '') + '/' + String(key).split('/').map(encodeURIComponent).join('/');
   }
 
+  /* V10.34.1: 带超时的 fetch。
+   * 事故背景: 云函数 502 时 fetch 会很快失败, 但 SCF 冷启动/网关挂起时 Promise
+   * 可能长时间不 settle, COS 页就一直转圈, 用户只能看到"打不开"。统一给 15s 上限,
+   * 超时按普通失败处理 → 页面走已有的"回退本地索引 + 标注原因"分支。
+   * 老 WebView 无 AbortController 时退化为原生 fetch(不阻断功能)。 */
+  function fetchWithTimeout(url, init, ms, what) {
+    if (typeof AbortController === 'undefined') return fetch(url, init);
+    var ac = new AbortController();
+    var timer = setTimeout(function () { ac.abort(); }, ms);
+    var opts = {};
+    for (var k in init) { if (Object.prototype.hasOwnProperty.call(init, k)) opts[k] = init[k]; }
+    opts.signal = ac.signal;
+    return fetch(url, opts).then(function (r) {
+      clearTimeout(timer);
+      return r;
+    }, function (e) {
+      clearTimeout(timer);
+      if (e && (e.name === 'AbortError' || /abort/i.test(String(e.message || '')))) {
+        throw new Error('云端响应超时（' + Math.round(ms / 1000) + ' 秒），请稍后重试：' + what);
+      }
+      throw e;
+    });
+  }
+
   /** V10.32.0: 列举 COS 对象 —— 给「COS」一级页提供真实文件清单。
    *  为什么不在客户端直连 ListBucket: policy.js 刻意不下发 GetBucket/ListBucket,
    *  任何拿到临时密钥的人都无法遍历整个桶。这里改走 cos-sts 云函数 action=list,
@@ -643,7 +667,7 @@
     var linkKey = _linkKey || (window.TCG && window.TCG.getLinkKey && window.TCG.getLinkKey()) || '';
     if (!endpoint) return Promise.reject(new Error('TCG_COS_LIST_UNSUPPORTED'));
     if (!linkKey) return Promise.reject(new Error('TCG_COS_NO_LINKKEY'));
-    return fetch(endpoint, {
+    return fetchWithTimeout(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Link-Key': linkKey },
       body: JSON.stringify({
@@ -652,7 +676,7 @@
         marker: opts.marker || '',
         limit: opts.limit || 100,
       }),
-    }).then(function (r) {
+    }, 15000, '列举云文件').then(function (r) {
       if (r.status < 200 || r.status >= 300) {
         throw new Error('TCG_COS_LIST_HTTP_' + r.status);
       }
@@ -680,11 +704,11 @@
     var linkKey = _linkKey || (window.TCG && window.TCG.getLinkKey && window.TCG.getLinkKey()) || '';
     if (!endpoint) return Promise.reject(new Error('TCG_COS_OPS_NO_ENDPOINT'));
     if (!linkKey) return Promise.reject(new Error('TCG_COS_NO_LINKKEY'));
-    return fetch(endpoint, {
+    return fetchWithTimeout(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Link-Key': linkKey },
       body: JSON.stringify(payload),
-    }).then(function (r) {
+    }, 20000, '云端文件操作').then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
         if (r.status === 403) throw new Error('TCG_COS_OPS_FORBIDDEN');
         if (r.status < 200 || r.status >= 300 || (j && j.ok === false)) {

@@ -19,10 +19,12 @@
 from __future__ import print_function
 import argparse
 import os
+import subprocess
 import sys
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
 SRC_DIR = os.path.join(ROOT, 'sts-service')
 IMPL_DIR = os.path.join(ROOT, 'cloudfunctions', 'cos-sts')
 
@@ -39,6 +41,8 @@ def main():
     ap.add_argument('--no-node-modules', action='store_true',
                     help='不打包 node_modules（仅当函数启用“在线安装依赖”时才可用）')
     ap.add_argument('--quiet', action='store_true')
+    ap.add_argument('--skip-env-check', action='store_true',
+                    help='跳过 COS 环境变量命名校验(仅在本地做包体实验时使用)')
     args = ap.parse_args()
 
     if not os.path.isdir(SRC_DIR):
@@ -68,6 +72,19 @@ def main():
             pass
     else:
         skip_names.add('node_modules')
+
+    # V10.34.1: 打包前先过环境变量命名门禁 —— 代码读 TCG_COS_*, 控制台按 COS_* 配,
+    # 事故就是这么来的。这里做静态校验(零依赖/不联网), 漂移就直接拒绝打包。
+    if not args.skip_env_check:
+        check = subprocess.run(
+            ['node', os.path.join(HERE, 'check_cos_env_naming.js')],
+            cwd=ROOT, capture_output=True, text=True)
+        if check.returncode != 0:
+            sys.stderr.write(check.stdout + check.stderr)
+            sys.stderr.write('[pack] 环境变量命名校验未通过, 已中止打包\n')
+            return 1
+        if not args.quiet:
+            print('[pack] 环境变量命名校验: PASS')
 
     out_dir = os.path.dirname(os.path.abspath(args.out))
     if out_dir and not os.path.isdir(out_dir):

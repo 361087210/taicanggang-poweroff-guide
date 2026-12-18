@@ -43,6 +43,7 @@ const TEST_SUITES = [
   'test:v10251-gc',
   'test:v10251',
   'test:version',
+  'check:cos-env',
   'check:two-end',
   'test:two-end-gate',
   'test:logic',
