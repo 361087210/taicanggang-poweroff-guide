@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-17T14:52:49.061Z",
+  "generatedAt": "2026-12-18T15:22:43.689Z",
   "qiniu": {
     "bucket": "tcg-media",
     "cdnBase": "",
@@ -3068,6 +3068,29 @@
         }
       ],
       "videos": []
+    },
+    {
+      "id": 1797605993441707,
+      "display": "测试同步A-1218",
+      "photos": [
+        {
+          "fileName": "测试同步A-1218_p1_2f77bf14.jpeg",
+          "sha256": "",
+          "size": 0,
+          "mime": "image/jpeg",
+          "qiniuKey": ""
+        }
+      ],
+      "videos": [
+        {
+          "fileName": "测试同步A-1218_v1_b20cf165.mp4",
+          "sha256": "",
+          "size": 0,
+          "mime": "video/mp4",
+          "qiniuKey": "",
+          "releaseAsset": ""
+        }
+      ]
     }
   ],
   "assets": {
@@ -4448,9 +4471,9 @@
     }
   },
   "stats": {
-    "vehicleCount": 100,
-    "photoCount": 274,
-    "videoCount": 50,
+    "vehicleCount": 101,
+    "photoCount": 275,
+    "videoCount": 51,
     "totalBytes": 21911803
   }
 }

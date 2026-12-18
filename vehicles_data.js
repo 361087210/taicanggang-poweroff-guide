@@ -1,4 +1,4 @@
-// 飞书云端同步于 2026-12-17T14:17:44.439Z
+// 飞书云端同步于 2026-12-18T15:03:09.340Z
 window.VEHICLES = [
   {
     "id": 1,
@@ -4469,5 +4469,41 @@ window.VEHICLES = [
     "keyPhotoRemark": "",
     "videos": 0,
     "videoPaths": []
+  },
+  {
+    "id": 1797605993441707,
+    "brandId": "byd",
+    "brand": "比亚迪",
+    "series": "测试系",
+    "config": "测试版",
+    "display": "测试同步A-1218",
+    "size": "4125*1770*1570",
+    "powerType": "纯电",
+    "position": "前舱",
+    "steps": [
+      "断开低压电瓶"
+    ],
+    "keyFrame": [
+      "机械钥匙"
+    ],
+    "keyContainer": [
+      "前舱保险盒"
+    ],
+    "remarks": "自动测试车型",
+    "photos": 1,
+    "photoPaths": [
+      "vehicle_images/测试同步A-1218/测试同步A-1218_p1_2f77bf14.jpeg"
+    ],
+    "photoSections": [
+      "exterior"
+    ],
+    "photoLabels": [
+      "车头"
+    ],
+    "keyPhotoRemark": "",
+    "videos": 1,
+    "videoPaths": [
+      "vehicle_videos/测试同步A-1218/测试同步A-1218_v1_b20cf165.mp4"
+    ]
   }
 ];
