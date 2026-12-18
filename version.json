@@ -1,9 +1,11 @@
 {
-  "version": "10.33.6",
-  "versionCode": 103306,
+  "version": "10.34.0",
+  "versionCode": 103400,
   "apkSize": "19.7MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.33.6/tcg_poweroff_v10.33.6.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.34.0/tcg_poweroff_v10.34.0.apk",
   "releaseNotes": [
+    "【V10.34.0】SCF 部署链路修复（cos-sts 打包自包含，消除 443 退出）",
+    "【V10.34.0】SCF 部署修复 + 发布说明补齐",
     "【V10.33.6】修复点名的 COS 对象删不掉：资源库里的视频条目 path 是裸资产名(tcgv_xxx.mp4)，旧代码按同名去删桶根对象(原本不存在)，404 被当成功，真正的 media-library/baseline/tcgv_xxx.mp4 一直躺着；现统一换算成 baseline 真实键再删，并删前删后各 HEAD 一次",
     "【V10.33.6】删除前存在性预检：对象本来就不存在且路径不是可信 COS 键时直接判失败并交后台核验，杜绝「界面显示已删除、对象还在」的假成功",
     "【V10.33.6】后台删除队列放宽路径白名单，裸视频资产名与 media-library/baseline/ 完整键都能入队并被真实消费；新增 --head-key/--purge-key/--list-keys 用于按真实键排查与兜底真删",

@@ -32,3 +32,43 @@
 - 公网直连 `curl` 该 URL → 404
 - `--purge-key` 日志：删前存在 → DELETE → 删后 HEAD 404 → 登记墓碑
 - 新增 `tests/test_v10336_cos_real_delete.js`
+
+## 三、SCF 部署链路修复（cos-sts 不再 443 退出）
+
+**现象**：云函数 `cos-sts` 更新代码后长期调用失败，返回 `443 / 0 code exit unexpected`，
+实例 `MemUsage=0`、日志无输出。
+
+**根因（两层）**：
+
+1. **打包缺实现**：`sts-service/cos-list.js`、`sts-service/cos-ops.js` 是转发壳，
+   `require` 指向包外的 `../cloudfunctions/cos-sts/...`，而云端部署包只含 `sts-service/`，
+   init 阶段 require 直接抛错退出，函数从未进入 handler。
+2. **打包缺依赖**：线上函数 `InstallDependency=FALSE`，不会在线装依赖，
+   `node_modules` 必须随包自包含。
+
+**修复**：
+
+- 重写 `scripts/pack_sts_service.py`：打包时用 `cloudfunctions/cos-sts/` 下的真实实现覆盖同名转发壳，
+  并默认把 `node_modules` 打进包。
+- 新增 `--no-node-modules` 开关（仅调试用），`.gitignore` 增加 `build/`。
+- `sts-service/index.js` 保留 `exports.main = exports.main_handler`，函数入口不变。
+- 关联提交：`b5785415` fix(scf): 修复 sts-service 打包缺实现与缺依赖导致的 init 退出
+
+**验证**：
+
+- 上传 `build/sts-service.zip`（约 647.7KB / 663,255 bytes）后函数 `Status=Active`，
+  `MemUsage≈21MB`、`Duration=3ms`，443 退出消失。
+- `action=feishu_ping` 自检返回
+  `{"ok":true,"service":"feishu-proxy","version":"v10.34.0","configured":true}`
+  （只做健康自检，不访问飞书、不产生任何写操作）。
+- 8 个环境变量键全部保留；临时诊断函数 `cos-sts-diag`、`cos-sts-diag-gz` 已删除，
+  `ap-shanghai` 仅保留正式函数 `cos-sts`。
+
+## 四、附件说明
+
+| 附件 | 说明 |
+| --- | --- |
+| `tcg_poweroff_v10.33.6.apk` | Android 安装包（CI 构建） |
+| `tcg_poweroff_v10.33.6.apk.sha256` | APK 校验和 |
+| `tcg_poweroff_v10.33.6_ios.ipa` | iOS 安装包（CI 构建） |
+| `sts-service.zip` | SCF 部署包（自包含实现 + node_modules） |

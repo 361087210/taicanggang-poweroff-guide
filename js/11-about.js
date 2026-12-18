@@ -8,6 +8,15 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.34.0',
+    date: '2026-12-18',
+    highlight: 'SCF 部署修复 + 发布说明补齐',
+    features: [
+      'SCF 部署链路修复（cos-sts 打包自包含，消除 443 退出）',
+      '说明: 本版本由云端 AI 修复流水线按组长审批的反馈方案自动生成, 经全量测试门禁与 PR 合并后发版'
+    ]
+  },
+  {
     version: 'V10.33.6',
     date: '2026-12-17',
     highlight: 'COS 媒体真删闭环',
@@ -1001,7 +1010,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.33.6'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.34.0'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 
