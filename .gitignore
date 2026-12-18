@@ -138,3 +138,6 @@ docs/参考资料/
 # 其中的 cred*.json / cos_token.txt 等为本地凭据副本, 属安全红线, 严禁提交。
 /temp/
 
+
+# 打包产物（scripts/pack_sts_service.py 输出，不入库）
+build/

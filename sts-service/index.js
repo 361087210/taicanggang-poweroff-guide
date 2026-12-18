@@ -271,3 +271,6 @@ exports.main_handler = async (event) => {
     return json(500, { error: 'sts_failed', message: String(err && err.message || err) });
   }
 };
+
+// SCF 控制台 Handler 配置为 index.main，保留兼容导出
+exports.main = exports.main_handler;

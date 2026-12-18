@@ -1,14 +1,20 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-打包 sts-service 为 SCF 控制台可直接上传的 zip。
+打包 sts-service 为 SCF 控制台可直接上传的自包含 zip。
 
-只打源码与 package.json，不打 node_modules（SCF 上传时会按 package.json 在线装依赖）。
-排除规则：__pycache__、.DS_Store、*.log、tests、zip 自身。
+关键约束（2026-12-18 修复）：
+1. sts-service/cos-list.js、sts-service/cos-ops.js 只是转发壳，真实实现位于
+   cloudfunctions/cos-sts/ 下。直接打包会在云上 init 阶段 require 失败，
+   表现为 InvokeFunction 返回 statusCode 443 / "0 code exit unexpected"。
+   因此打包时必须用真实实现覆盖同名文件。
+2. 线上函数 InstallDependency=FALSE，不会按 package.json 自动装依赖，
+   所以默认把 node_modules 一并打进包（可用 --no-node-modules 关闭）。
 
 用法：
-  python3 scripts/pack_sts_service.py                    # 输出 build/sts-service.zip
+  python3 scripts/pack_sts_service.py                      # 输出 build/sts-service.zip
   python3 scripts/pack_sts_service.py --out /path/x.zip
+  python3 scripts/pack_sts_service.py --no-node-modules
 """
 from __future__ import print_function
 import argparse
@@ -16,16 +22,22 @@ import os
 import sys
 import zipfile
 
-SRC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'sts-service')
-SKIP_NAMES = {'node_modules', '__pycache__', '.DS_Store', 'tests', '.git'}
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC_DIR = os.path.join(ROOT, 'sts-service')
+IMPL_DIR = os.path.join(ROOT, 'cloudfunctions', 'cos-sts')
+
+SKIP_NAMES = {'__pycache__', '.DS_Store', 'tests', '.git'}
 SKIP_EXT = ('.log', '.zip', '.pyc')
 REQUIRED = ['index.js', 'feishu-proxy.js', 'package.json']
+# 转发壳 -> 用 cloudfunctions/cos-sts 下的真实实现覆盖
+OVERRIDE_FILES = ['cos-list.js', 'cos-ops.js']
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--out', default=os.path.join(
-        os.path.dirname(SRC_DIR), 'build', 'sts-service.zip'))
+    ap.add_argument('--out', default=os.path.join(ROOT, 'build', 'sts-service.zip'))
+    ap.add_argument('--no-node-modules', action='store_true',
+                    help='不打包 node_modules（仅当函数启用“在线安装依赖”时才可用）')
     ap.add_argument('--quiet', action='store_true')
     args = ap.parse_args()
 
@@ -38,6 +50,25 @@ def main():
         print('[pack] 缺少必需文件: %s' % ', '.join(missing))
         return 1
 
+    overrides = {}
+    for name in OVERRIDE_FILES:
+        real = os.path.join(IMPL_DIR, name)
+        if not os.path.isfile(real):
+            print('[pack] 缺少实现文件: %s' % real)
+            return 1
+        overrides[name] = real
+
+    skip_names = set(SKIP_NAMES)
+    if not args.no_node_modules:
+        if not os.path.isdir(os.path.join(SRC_DIR, 'node_modules')):
+            print('[pack] 警告: 未找到 node_modules，请先在 sts-service 下执行 '
+                  'npm install --omit=dev')
+        else:
+            # 源码内可能存在其他 node_modules，只保留顶层
+            pass
+    else:
+        skip_names.add('node_modules')
+
     out_dir = os.path.dirname(os.path.abspath(args.out))
     if out_dir and not os.path.isdir(out_dir):
         os.makedirs(out_dir)
@@ -45,20 +76,31 @@ def main():
     added = []
     with zipfile.ZipFile(args.out, 'w', zipfile.ZIP_DEFLATED) as zf:
         for root, dirs, files in os.walk(SRC_DIR):
-            dirs[:] = [d for d in dirs if d not in SKIP_NAMES]
+            rel_root = os.path.relpath(root, SRC_DIR)
+            if rel_root == '.':
+                dirs[:] = [d for d in dirs if d not in skip_names]
             for name in sorted(files):
-                if name in SKIP_NAMES or name.endswith(SKIP_EXT):
+                if name in skip_names or name.endswith(SKIP_EXT):
                     continue
                 full = os.path.join(root, name)
                 rel = os.path.relpath(full, SRC_DIR).replace(os.sep, '/')
+                if rel in overrides:
+                    full = overrides[rel]
+                    zf.write(full, rel)
+                    added.append(rel + '  <- 覆盖自 cloudfunctions/cos-sts/' + rel)
+                    continue
                 zf.write(full, rel)
                 added.append(rel)
 
     size = os.path.getsize(args.out)
     if not args.quiet:
         print('[pack] 输出: %s (%.1f KB, %d 个文件)' % (args.out, size / 1024.0, len(added)))
-        for rel in added:
+        shown = [x for x in added if not x.startswith('node_modules/')]
+        for rel in shown:
             print('   + %s' % rel)
+        hidden = len(added) - len(shown)
+        if hidden:
+            print('   + node_modules/ (另有 %d 个文件)' % hidden)
     return 0
 
 
