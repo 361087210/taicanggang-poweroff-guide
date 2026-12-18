@@ -1,4 +1,4 @@
-// 飞书云端同步于 2026-12-18T15:03:09.340Z
+// 飞书云端同步于 2026-12-18T17:32:46.228Z
 window.VEHICLES = [
   {
     "id": 1,
@@ -4471,12 +4471,12 @@ window.VEHICLES = [
     "videoPaths": []
   },
   {
-    "id": 1797605993441707,
+    "id": 1797610345048148,
     "brandId": "byd",
     "brand": "比亚迪",
     "series": "测试系",
     "config": "测试版",
-    "display": "测试同步A-1218",
+    "display": "测试同步T1-1219",
     "size": "4125*1770*1570",
     "powerType": "纯电",
     "position": "前舱",
@@ -4489,10 +4489,10 @@ window.VEHICLES = [
     "keyContainer": [
       "前舱保险盒"
     ],
-    "remarks": "自动测试车型",
+    "remarks": "三向同步测试",
     "photos": 1,
     "photoPaths": [
-      "vehicle_images/测试同步A-1218/测试同步A-1218_p1_2f77bf14.jpeg"
+      "vehicle_images/测试同步T1-1219/测试同步T1-1219_p1_2f77bf14.jpeg"
     ],
     "photoSections": [
       "exterior"
@@ -4503,7 +4503,113 @@ window.VEHICLES = [
     "keyPhotoRemark": "",
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/测试同步A-1218/测试同步A-1218_v1_b20cf165.mp4"
+      "media-library/baseline/tcgv_b20cf165.mp4"
     ]
+  },
+  {
+    "id": 1797611367314774,
+    "brandId": "byd",
+    "brand": "比亚迪",
+    "series": "测试系",
+    "config": "测试版",
+    "display": "测试同步T1B-1220",
+    "size": "4125*1770*1570",
+    "powerType": "纯电",
+    "position": "前舱",
+    "steps": [
+      "断开低压电瓶"
+    ],
+    "keyFrame": [
+      "机械钥匙"
+    ],
+    "keyContainer": [
+      "前舱保险盒"
+    ],
+    "remarks": "三向同步测试",
+    "photos": 1,
+    "photoPaths": [
+      "vehicle_images/测试同步T1B-1220/测试同步T1B-1220_p1_2f77bf14.jpeg"
+    ],
+    "photoSections": [
+      "exterior"
+    ],
+    "photoLabels": [
+      "车头"
+    ],
+    "keyPhotoRemark": "",
+    "videos": 1,
+    "videoPaths": [
+      "vehicle_videos/测试同步T1B-1220/测试同步T1B-1220_v1_75dc043f.mp4"
+    ]
+  },
+  {
+    "id": 1797611522511149,
+    "brandId": "byd",
+    "brand": "比亚迪",
+    "series": "测试系",
+    "config": "测试版",
+    "display": "测试同步T1C-1220",
+    "size": "4125*1770*1570",
+    "powerType": "纯电",
+    "position": "前舱",
+    "steps": [
+      "断开低压电瓶"
+    ],
+    "keyFrame": [
+      "机械钥匙"
+    ],
+    "keyContainer": [
+      "前舱保险盒"
+    ],
+    "remarks": "三向同步测试",
+    "photos": 1,
+    "photoPaths": [
+      "vehicle_images/测试同步T1C-1220/测试同步T1C-1220_p1_2f77bf14.jpeg"
+    ],
+    "photoSections": [
+      "exterior"
+    ],
+    "photoLabels": [
+      "车头"
+    ],
+    "keyPhotoRemark": "",
+    "videos": 1,
+    "videoPaths": [
+      "media-library/baseline/tcgv_75dc043f.mp4"
+    ]
+  },
+  {
+    "id": 1797612086923936,
+    "brandId": "byd",
+    "brand": "比亚迪",
+    "series": "测试系",
+    "config": "测试版",
+    "display": "测试同步T2-1220",
+    "size": "4125*1770*1570",
+    "powerType": "纯电",
+    "position": "前舱",
+    "steps": [
+      "断开低压电瓶"
+    ],
+    "keyFrame": [
+      "机械钥匙"
+    ],
+    "keyContainer": [
+      "前舱保险盒"
+    ],
+    "remarks": "测试二 资源库上传",
+    "photos": 1,
+    "photoPaths": [
+      "vehicle_images/测试同步T2-1220/t3_p1.jpg"
+    ],
+    "photoSections": [
+      "exterior"
+    ],
+    "photoLabels": [
+      ""
+    ],
+    "keyPhotoRemark": "",
+    "videos": 0,
+    "videoPaths": []
   }
 ];
