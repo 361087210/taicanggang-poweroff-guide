@@ -1,1 +1,134 @@
-LyogPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KICog5aSq5LuT5riv5pat55S15oyH5a+8IFBXQSBTZXJ2aWNlIFdvcmtlciAoVjEwLjE0LjMgaU9T5pa55qGIQea3seWMlikKICog5Yqf6IO9OiDlupTnlKjlo7PpooTnvJPlrZggKyDnprvnur/pmY3nuqcgKyDpnZnmgIHotYTmupDnvJPlrZjkvJjlhYggKyBBUEnnvZHnu5zkvJjlhYggKyDmlrDniYjmnKzljbPml7bmjqXnrqEKICog562W55WlOgogKiAgIC0g6aOe5LmmQVBJL0dpdEh1YiBBUEk6IOe9kee7nOS8mOWFiCjlpLHotKXpmY3nuqfnvJPlrZgpCiAqICAgLSDlkIzmupDpnZnmgIHotYTmupA6IOe8k+WtmOS8mOWFiCjmnKrlkb3kuK3lho3nvZHnu5zor7fmsYLlubblm57loaspCiAqICAgLSDlr7zoiKror7fmsYI6IOemu+e6v+aXtui/lOWbnmRlbW8uaHRtbOW6lOeUqOWjswogKiBWMTAuMTQuMzog5paw5aKeU0tJUF9XQUlUSU5H5raI5oGv5aSE55CGKOmFjeWQiOmhtemdoiLnq4vljbPmm7TmlrAi5oyJ6ZKu5Y2z5pe25o6l566hKSArIFBOR+Wbvuagh+mihOe8k+WtmAogKiA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PSAqLwoKY29uc3QgQ0FDSEVfTkFNRT0ndGNnLXBvd2Vyb2ZmLXYxMC4zNS4xNyc7CmNvbnN0IEFQUF9TSEVMTD1bCiAgJy4vZGVtby5odG1sJywKICAnLi9jc3MvYXBwLmNzcycsCiAgJy4vanMvMDAtcHJvZ3Jlc3MuanMnLAogICcuL2pzLzAwLXVwbG9hZC1jZW50ZXIuanMnLAogICcuL2pzLzAwLWJvb3RzdHJhcC5qcycsCiAgJy4vanMvMDEtc3RhdGUuanMnLAogICcuL2pzLzAyLWF1dGguanMnLAogICcuL2pzLzAzLXZlaGljbGVzLmpzJywKICAnLi9qcy8wNC1leHBvcnQuanMnLAogICcuL2pzLzA1LXN5bmMuanMnLAogICcuL2pzLzA2LW1lZGlhLmpzJywKICAnLi9qcy8wNy1jYWNoZS5qcycsCiAgJy4vanMvMDgtbWFpbi5qcycsCiAgJy4vanMvMDktd2ViLXN5bmMuanMnLAogICcuL2pzLzEwLWZlZWRiYWNrLmpzJywKICAnLi9qcy8xMS1hYm91dC5qcycsCiAgJy4vanMvMTItYml0YWJsZS5qcycsCiAgJy4vanMvMTMtbWVkaWEtbGlicmFyeS5qcycsCiAgJy4vanMvMTQtY29zLXRyYW5zcG9ydC5qcycsCiAgJy4vanMvMTUtY29zLXN5bmMuanMnLAogICcuL2pzLzE2LWNvcy1icm93c2VyLmpzJywKICAnLi9qcy8xNy1lcnJvci1yZXBvcnQuanMnLAogICcuL2pzLzE4LXRyYXNoLmpzJywKICAnLi9mZWlzaHUtYXBpLmpzJywKICAnLi92ZWhpY2xlc19kYXRhLmpzJywKICAnLi9jc3MvdGFpbHdpbmQuYnVpbGQuY3NzJywKICAnLi92ZW5kb3IveGxzeC5mdWxsLm1pbi5qcycsCiAgJy4vdmVuZG9yL2pzcGRmLnVtZC5taW4uanMnLAogICcuL3ZlbmRvci9qc3BkZi5wbHVnaW4uYXV0b3RhYmxlLm1pbi5qcycsCiAgJy4vdmVuZG9yL2h0bWwtZG9jeC5qcycsCiAgJy4vdmVuZG9yL2h0bWwyY2FudmFzLm1pbi5qcycsCiAgJy4vbWFuaWZlc3QuanNvbicsCiAgJy4vaWNvbi5zdmcnLAogICcuL2ljb24tMTgwLnBuZycsCiAgJy4vaWNvbi0xOTIucG5nJywKICAnLi9pY29uLTUxMi5wbmcnLAogICcuL2ljb24tMTkyLW1hc2thYmxlLnBuZycsCiAgJy4vaWNvbi01MTItbWFza2FibGUucG5nJwpdOwoKLy8gSW5zdGFsbDog6aKE57yT5a2Y5bqU55So5aOzCnNlbGYuYWRkRXZlbnRMaXN0ZW5lcignaW5zdGFsbCcsZT0+ewogIGUud2FpdFVudGlsKAogICAgY2FjaGVzLm9wZW4oQ0FDSEVfTkFNRSkKICAgICAgLnRoZW4oY2FjaGU9PmNhY2hlLmFkZEFsbChBUFBfU0hFTEwpKQogICAgICAudGhlbigoKT0+c2VsZi5za2lwV2FpdGluZygpKQogICAgICAuY2F0Y2goZXJyPT5jb25zb2xlLndhcm4oJ1tTV13pooTnvJPlrZjpg6jliIblpLHotKUo6Z2e6Zi75aGeKTonLGVyci5tZXNzYWdlKSkKICApOwp9KTsKCi8vIEFjdGl2YXRlOiDmuIXnkIbml6fnvJPlrZjlubbmjqXnrqHlrqLmiLfnq68Kc2VsZi5hZGRFdmVudExpc3RlbmVyKCdhY3RpdmF0ZScsZT0+ewogIGUud2FpdFVudGlsKAogICAgY2FjaGVzLmtleXMoKQogICAgICAudGhlbihrZXlzPT5Qcm9taXNlLmFsbChrZXlzLmZpbHRlcihrPT5rIT09Q0FDSEVfTkFNRSkubWFwKGs9PmNhY2hlcy5kZWxldGUoaykpKSkKICAgICAgLnRoZW4oKCk9PnNlbGYuY2xpZW50cy5jbGFpbSgpKQogICk7Cn0pOwoKLy8gVjEwLjE0LjM6IOmhtemdoiLnq4vljbPmm7TmlrAi5oyJ6ZKuIOKGkiBwb3N0TWVzc2FnZSh7YWN0aW9uOidTS0lQX1dBSVRJTkcnfSkg4oaSIOeri+WNs+aOpeeuoQovLyBWMTAuMTYuMyDlronlhajliqDlm7o6IOagoemqjOa2iOaBr+adpea6kCwg5LuF5YWB6K645ZCM5rqQ6aG16Z2i6Kem5Y+RIHNraXBXYWl0aW5nCnNlbGYuYWRkRXZlbnRMaXN0ZW5lcignbWVzc2FnZScsZT0+ewogIC8vIFNlcnZpY2UgV29ya2VyIOeahCBlLm9yaWdpbiDkuLrnqbosIOaUueeUqCBlLnNvdXJjZSDliKTmlq3mnaXmupDlrqLmiLfnq68KICBpZighZS5zb3VyY2UpIHJldHVybjsKICBjb25zdCBzcmNVcmwgPSAoZS5zb3VyY2UudXJsIHx8ICcnKTsKICBjb25zdCBzd1VybCA9IHNlbGYubG9jYXRpb24uaHJlZjsKICBpZihzcmNVcmwgJiYgbmV3IFVSTChzcmNVcmwpLm9yaWdpbiAhPT0gbmV3IFVSTChzd1VybCkub3JpZ2luKSByZXR1cm47CiAgaWYoZS5kYXRhJiZlLmRhdGEuYWN0aW9uPT09J1NLSVBfV0FJVElORycpewogICAgc2VsZi5za2lwV2FpdGluZygpOwogIH0KfSk7CgovLyBGZXRjaDog5pm66IO957yT5a2Y562W55WlCnNlbGYuYWRkRXZlbnRMaXN0ZW5lcignZmV0Y2gnLGU9PnsKICBjb25zdCByZXE9ZS5yZXF1ZXN0OwogIC8vIOS7heaLpuaIqkdFVOivt+axggogIGlmKHJlcS5tZXRob2QhPT0nR0VUJylyZXR1cm47CgogIGNvbnN0IHVybD1uZXcgVVJMKHJlcS51cmwpOwogIGNvbnN0IGlzRmVpc2h1QVBJPXVybC5ob3N0bmFtZS5pbmNsdWRlcygnZmVpc2h1LmNuJyl8fHVybC5ob3N0bmFtZS5pbmNsdWRlcygnbGFya3N1aXRlJyk7CiAgY29uc3QgaXNHaXRIdWJBUEk9dXJsLmhvc3RuYW1lLmluY2x1ZGVzKCdnaXRodWIuY29tJyl8fHVybC5ob3N0bmFtZS5pbmNsdWRlcygnZ2l0aHVidXNlcmNvbnRlbnQnKXx8dXJsLmhvc3RuYW1lLmluY2x1ZGVzKCdqc2RlbGl2ci5uZXQnKTsKCiAgLy8g6aOe5LmmL0dpdEh1YiBBUEk6IOe9kee7nOS8mOWFiCjlpLHotKXpmY3nuqfnvJPlrZgpCiAgaWYoaXNGZWlzaHVBUEl8fGlzR2l0SHViQVBJKXsKICAgIGUucmVzcG9uZFdpdGgoCiAgICAgIGZldGNoKHJlcSkuY2F0Y2goKCk9PmNhY2hlcy5tYXRjaChyZXEpKQogICAgKTsKICAgIHJldHVybjsKICB9CgogIC8vIOWQjOa6kOmVnOWDj+aVsOaNrih3ZWItZGF0YS8pOiDnvZHnu5znm7Tov57kuJTkuI3lhpnnvJPlrZjigJTigJTmlbDmja7lkIzmraXpgJrpgZPlv4XpobvmsLjov5zmnIDmlrAsCiAgLy8g6Iul6LWw5LiL5pa557yT5a2Y5LyY5YWI562W55WlLDYw56eS6L2u6K+i55qE5pe26Ze05oiz5p+l6K+i5Liy5Lya6K6pQ2FjaGVTdG9yYWdl5p2h55uu5peg6ZmQ5aCG56evCiAgaWYodXJsLm9yaWdpbj09PXNlbGYubG9jYXRpb24ub3JpZ2luJiZ1cmwucGF0aG5hbWUuaW5kZXhPZignL3dlYi1kYXRhLycpPi0xKXsKICAgIGUucmVzcG9uZFdpdGgoZmV0Y2gocmVxKSk7CiAgICByZXR1cm47CiAgfQoKICAvLyDlkIzmupDpnZnmgIHotYTmupA6IOe8k+WtmOS8mOWFiAogIGlmKHVybC5vcmlnaW49PT1zZWxmLmxvY2F0aW9uLm9yaWdpbil7CiAgICBlLnJlc3BvbmRXaXRoKAogICAgICBjYWNoZXMubWF0Y2gocmVxKS50aGVuKGNhY2hlZD0+ewogICAgICAgIGlmKGNhY2hlZClyZXR1cm4gY2FjaGVkOwogICAgICAgIHJldHVybiBmZXRjaChyZXEpLnRoZW4ocmVzcG9uc2U9PnsKICAgICAgICAgIGlmKHJlc3BvbnNlLm9rKXsKICAgICAgICAgICAgY29uc3QgY2xvbmU9cmVzcG9uc2UuY2xvbmUoKTsKICAgICAgICAgICAgY2FjaGVzLm9wZW4oQ0FDSEVfTkFNRSkudGhlbihjYWNoZT0+Y2FjaGUucHV0KHJlcSxjbG9uZSkpOwogICAgICAgICAgfQogICAgICAgICAgcmV0dXJuIHJlc3BvbnNlOwogICAgICAgIH0pLmNhdGNoKCgpPT57CiAgICAgICAgICAvLyDnprvnur/pmY3nuqc6IOWvvOiIquivt+axgui/lOWbnuW6lOeUqOWjswogICAgICAgICAgaWYocmVxLm1vZGU9PT0nbmF2aWdhdGUnKXJldHVybiBjYWNoZXMubWF0Y2goJy4vZGVtby5odG1sJyk7CiAgICAgICAgfSk7CiAgICAgIH0pCiAgICApOwogICAgcmV0dXJuOwogIH0KCiAgLy8g6Leo5Z+f6Z2eQVBJ6K+35rGCOiDnvZHnu5zkvJjlhYgo5aSx6LSl6ZmN57qn57yT5a2YKQogIGUucmVzcG9uZFdpdGgoCiAgICBmZXRjaChyZXEpLmNhdGNoKCgpPT5jYWNoZXMubWF0Y2gocmVxKSkKICApOwp9KTsK
+/* ===========================================================
+ * 太仓港断电指导 PWA Service Worker (V10.14.3 iOS方案A深化)
+ * 功能: 应用壳预缓存 + 离线降级 + 静态资源缓存优先 + API网络优先 + 新版本即时接管
+ * 策略:
+ *   - 飞书API/GitHub API: 网络优先(失败降级缓存)
+ *   - 同源静态资源: 缓存优先(未命中再网络请求并回填)
+ *   - 导航请求: 离线时返回demo.html应用壳
+ * V10.14.3: 新增SKIP_WAITING消息处理(配合页面"立即更新"按钮即时接管) + PNG图标预缓存
+ * =========================================================== */
+
+const CACHE_NAME='tcg-poweroff-v10.35.17';
+const APP_SHELL=[
+  './demo.html',
+  './css/app.css',
+  './js/00-progress.js',
+  './js/00-upload-center.js',
+  './js/00-bootstrap.js',
+  './js/01-state.js',
+  './js/02-auth.js',
+  './js/03-vehicles.js',
+  './js/04-export.js',
+  './js/05-sync.js',
+  './js/06-media.js',
+  './js/07-cache.js',
+  './js/08-main.js',
+  './js/09-web-sync.js',
+  './js/10-feedback.js',
+  './js/11-about.js',
+  './js/12-bitable.js',
+  './js/13-media-library.js',
+  './js/14-cos-transport.js',
+  './js/15-cos-sync.js',
+  './js/16-cos-browser.js',
+  './js/17-error-report.js',
+  './js/18-trash.js',
+  './feishu-api.js',
+  './vehicles_data.js',
+  './css/tailwind.build.css',
+  './vendor/xlsx.full.min.js',
+  './vendor/jspdf.umd.min.js',
+  './vendor/jspdf.plugin.autotable.min.js',
+  './vendor/html-docx.js',
+  './vendor/html2canvas.min.js',
+  './manifest.json',
+  './icon.svg',
+  './icon-180.png',
+  './icon-192.png',
+  './icon-512.png',
+  './icon-192-maskable.png',
+  './icon-512-maskable.png'
+];
+
+// Install: 预缓存应用壳
+self.addEventListener('install',e=>{
+  e.waitUntil(
+    caches.open(CACHE_NAME)
+      .then(cache=>cache.addAll(APP_SHELL))
+      .then(()=>self.skipWaiting())
+      .catch(err=>console.warn('[SW]预缓存部分失败(非阻塞):',err.message))
+  );
+});
+
+// Activate: 清理旧缓存并接管客户端
+self.addEventListener('activate',e=>{
+  e.waitUntil(
+    caches.keys()
+      .then(keys=>Promise.all(keys.filter(k=>k!==CACHE_NAME).map(k=>caches.delete(k))))
+      .then(()=>self.clients.claim())
+  );
+});
+
+// V10.14.3: 页面"立即更新"按钮 → postMessage({action:'SKIP_WAITING'}) → 立即接管
+// V10.16.3 安全加固: 校验消息来源, 仅允许同源页面触发 skipWaiting
+self.addEventListener('message',e=>{
+  // Service Worker 的 e.origin 为空, 改用 e.source 判断来源客户端
+  if(!e.source) return;
+  const srcUrl = (e.source.url || '');
+  const swUrl = self.location.href;
+  if(srcUrl && new URL(srcUrl).origin !== new URL(swUrl).origin) return;
+  if(e.data&&e.data.action==='SKIP_WAITING'){
+    self.skipWaiting();
+  }
+});
+
+// Fetch: 智能缓存策略
+self.addEventListener('fetch',e=>{
+  const req=e.request;
+  // 仅拦截GET请求
+  if(req.method!=='GET')return;
+
+  const url=new URL(req.url);
+  const isFeishuAPI=url.hostname.includes('feishu.cn')||url.hostname.includes('larksuite');
+  const isGitHubAPI=url.hostname.includes('github.com')||url.hostname.includes('githubusercontent')||url.hostname.includes('jsdelivr.net');
+
+  // 飞书/GitHub API: 网络优先(失败降级缓存)
+  if(isFeishuAPI||isGitHubAPI){
+    e.respondWith(
+      fetch(req).catch(()=>caches.match(req))
+    );
+    return;
+  }
+
+  // 同源镜像数据(web-data/): 网络直连且不写缓存——数据同步通道必须永远最新,
+  // 若走下方缓存优先策略,60秒轮询的时间戳查询串会让CacheStorage条目无限堆积
+  if(url.origin===self.location.origin&&url.pathname.indexOf('/web-data/')>-1){
+    e.respondWith(fetch(req));
+    return;
+  }
+
+  // 同源静态资源: 缓存优先
+  if(url.origin===self.location.origin){
+    e.respondWith(
+      caches.match(req).then(cached=>{
+        if(cached)return cached;
+        return fetch(req).then(response=>{
+          if(response.ok){
+            const clone=response.clone();
+            caches.open(CACHE_NAME).then(cache=>cache.put(req,clone));
+          }
+          return response;
+        }).catch(()=>{
+          // 离线降级: 导航请求返回应用壳
+          if(req.mode==='navigate')return caches.match('./demo.html');
+        });
+      })
+    );
+    return;
+  }
+
+  // 跨域非API请求: 网络优先(失败降级缓存)
+  e.respondWith(
+    fetch(req).catch(()=>caches.match(req))
+  );
+});

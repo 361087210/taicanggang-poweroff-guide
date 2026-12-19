@@ -1,1 +1,150 @@
-PD94bWwgdmVyc2lvbj0nMS4wJyBlbmNvZGluZz0ndXRmLTgnPz4KPHdpZGdldCBpZD0iY29tLnRhaWNhbmdnYW5nLnBvd2Vyb2ZmIiB2ZXJzaW9uPSIxMC4zNS4xNyIgYW5kcm9pZC12ZXJzaW9uQ29kZT0iMTAzNTE3IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvbnMvd2lkZ2V0cyIgeG1sbnM6Y2R2PSJodHRwOi8vY29yZG92YS5hcGFjaGUub3JnL25zLzEuMCIgeG1sbnM6YW5kcm9pZD0iaHR0cDovL3NjaGVtYXMuYW5kcm9pZC5jb20vYXBrL3Jlcy9hbmRyb2lkIj4KICAgIDxuYW1lPuWkquS7k+a4r+aWreeUteaMh+WvvDwvbmFtZT4KICAgIDxkZXNjcmlwdGlvbj7lpKrku5PmuK/llYblk4Hovabmlq3nlLXmk43kvZzmoIflh4bljJbmjIflr7zlubPlj7A8L2Rlc2NyaXB0aW9uPgogICAgPGF1dGhvciBlbWFpbD0iZGV2QHRhaWNhbmdnYW5nLmNvbSIgaHJlZj0iaHR0cHM6Ly9naXRodWIuY29tLzM2MTA4NzIxMC90YWljYW5nZ2FuZy1wb3dlcm9mZi1ndWlkZSI+VGFpY2FuZ2dhbmcgRGV2IFRlYW08L2F1dGhvcj4KICAgIDxjb250ZW50IHNyYz0iZGVtby5odG1sIiAvPgogICAgPCEtLSDnvZHnu5zlronlhajliqDlm7o6IOWOnyBvcmlnaW49IioiIOWFgeiuuCBXZWJWaWV3IOivt+axguS7u+aEj+Wfn+OAggogICAgICAgICDmlLbmlZvkuLrkuJrliqHlrp7pmYXkvp3otZbnmoTln5/lkI0o6aOe5Lmm5byA5pS+5bmz5Y+wL+S6keebmOOAgUdpdEh1YiDniYjmnKzkuI7plZzlg4/jgIEKICAgICAgICAganNEZWxpdnIg6Z2Z5oCB6LWE5rqQ44CB5pys5py65Zue546vKSwg6YG/5YWN5pWw5o2u5aSW5Y+R6Z2i5peg6ZmQ5omp5aSn44CCIC0tPgogICAgPGFjY2VzcyBvcmlnaW49Imh0dHBzOi8vb3Blbi5mZWlzaHUuY24iIC8+CiAgICA8YWNjZXNzIG9yaWdpbj0iaHR0cHM6Ly8qLmZlaXNodS5jbiIgLz4KICAgIDxhY2Nlc3Mgb3JpZ2luPSJodHRwczovL2ZlaXNodS5jbiIgLz4KICAgIDxhY2Nlc3Mgb3JpZ2luPSJodHRwczovLzM2MTA4NzIxMC5naXRodWIuaW8iIC8+CiAgICA8YWNjZXNzIG9yaWdpbj0iaHR0cHM6Ly9naXRodWIuY29tIiAvPgogICAgPGFjY2VzcyBvcmlnaW49Imh0dHBzOi8vYXBpLmdpdGh1Yi5jb20iIC8+CiAgICA8YWNjZXNzIG9yaWdpbj0iaHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tIiAvPgogICAgPGFjY2VzcyBvcmlnaW49Imh0dHBzOi8vY2RuLmpzZGVsaXZyLm5ldCIgLz4KICAgIDwhLS0gVjEwLjI4LjE6IOiFvuiur+S6kSBDT1Mg5YWs5pyJ6K+75qG2KOinhumikS/nhafniYflm73lhoXmupAp44CCCiAgICAgICAgIOS4jeWKoOS8muWvvOiHtCBDb3Jkb3ZhIOWOn+eUnyBXZWJWaWV3IOebtOaOpeaLpuaIqiBDT1Mg55u06ZO+LCDnvZHpobXnq6/ml6DmhJ/jgIFBcHAg5YWo5oyC44CCIC0tPgogICAgPGFjY2VzcyBvcmlnaW49Imh0dHBzOi8vKi5teXFjbG91ZC5jb20iIC8+CiAgICA8IS0tIFYxMC4yOS44OiDohb7orq/kupEgU0NGIOWHveaVsCBVUkwoY29zLXN0cyDkuLTml7blr4bpkqXnrb7lj5Hnq6/ngrkp44CCCiAgICAgICAgIOWQjOS4gOexu+aVhemanOeahOesrOS6jOasoeWPkeeUnzog572R6aG156uvKGZldGNoL0NPUlMg55Sx5rWP6KeI5Zmo566hKeato+W4uCwg5L2GIENvcmRvdmEKICAgICAgICAgQW5kcm9pZCDnmoQgV2ViVmlld0NsaWVudCDkvJrnlKggPGFjY2VzcyBvcmlnaW4+IOeZveWQjeWNleaLpuaIquacquWjsOaYjueahOWfn+WQjeivt+axgiwKICAgICAgICAg5oum5LiL5p2l55qE6K+35rGC5ZyoIEpTIOeci+adpeWPquaYryBvbmVycm9yKOe9kee7nOmUmeivryksIOS6juaYr+OAjOe7hOmVv+aJi+acuuerr+S4iuS8oOWksei0peOAgQogICAgICAgICDnvZHpobXnq6/ljbTlj6/kuIrkvKDjgI3jgIJDU1Ag55qEIGNvbm5lY3Qtc3JjIOaXqeWcqCBWMTAuMjkuMyDlt7LlkKsgKi50ZW5jZW50c2NmLmNvbSwKICAgICAgICAg5q2k5aSE6KGl6b2Q5Y6f55Sf5bGC55m95ZCN5Y2VLCDkuKTlsYLlv4XpobvlkIzml7blo7DmmI7jgIIgLS0+CiAgICA8YWNjZXNzIG9yaWdpbj0iaHR0cHM6Ly8qLnRlbmNlbnRzY2YuY29tIiAvPgogICAgPGFjY2VzcyBvcmlnaW49Imh0dHBzOi8vbG9jYWxob3N0IiAvPgogICAgPGFsbG93LWludGVudCBocmVmPSJodHRwOi8vKi8qIiAvPgogICAgPGFsbG93LWludGVudCBocmVmPSJodHRwczovLyovKiIgLz4KICAgIDxhbGxvdy1pbnRlbnQgaHJlZj0idGVsOioiIC8+CiAgICA8YWxsb3ctaW50ZW50IGhyZWY9InNtczoqIiAvPgogICAgPGFsbG93LWludGVudCBocmVmPSJtYWlsdG86KiIgLz4KICAgIDxhbGxvdy1pbnRlbnQgaHJlZj0iZ2VvOioiIC8+CiAgICA8cGxhdGZvcm0gbmFtZT0iYW5kcm9pZCI+CiAgICAgICAgPGFsbG93LWludGVudCBocmVmPSJtYXJrZXQ6KiIgLz4KICAgICAgICA8cHJlZmVyZW5jZSBuYW1lPSJBbmRyb2lkWEVuYWJsZWQiIHZhbHVlPSJ0cnVlIiAvPgogICAgICAgIDxwcmVmZXJlbmNlIG5hbWU9IkdyYWRsZVBsdWdpbktvdGxpbkVuYWJsZWQiIHZhbHVlPSJ0cnVlIiAvPgogICAgICAgIDxwcmVmZXJlbmNlIG5hbWU9ImFuZHJvaWQtbWluU2RrVmVyc2lvbiIgdmFsdWU9IjI0IiAvPgogICAgICAgIDxwcmVmZXJlbmNlIG5hbWU9ImFuZHJvaWQtdGFyZ2V0U2RrVmVyc2lvbiIgdmFsdWU9IjM0IiAvPgogICAgICAgIDxwcmVmZXJlbmNlIG5hbWU9ImFuZHJvaWQtY29tcGlsZVNka1ZlcnNpb24iIHZhbHVlPSIzNCIgLz4KICAgICAgICA8cHJlZmVyZW5jZSBuYW1lPSJBbmRyb2lkUGVyc2lzdGVudEZpbGVMb2NhdGlvbiIgdmFsdWU9IkNvbXBhdGliaWxpdHkiIC8+CiAgICAgICAgPHByZWZlcmVuY2UgbmFtZT0iQW5kcm9pZEluc2VjdXJlRmlsZU1vZGVFbmFibGVkIiB2YWx1ZT0idHJ1ZSIgLz4KICAgICAgICA8cHJlZmVyZW5jZSBuYW1lPSJsb2FkVXJsVGltZW91dFZhbHVlIiB2YWx1ZT0iNjAwMDAiIC8+CiAgICAgICAgPHByZWZlcmVuY2UgbmFtZT0iYW5kcm9pZC13aW5kb3dTb2Z0SW5wdXRNb2RlIiB2YWx1ZT0iYWRqdXN0UmVzaXplIiAvPgogICAgICAgIDxwcmVmZXJlbmNlIG5hbWU9IlNwbGFzaFNjcmVlbkRlbGF5IiB2YWx1ZT0iMCIgLz4KICAgICAgICA8cHJlZmVyZW5jZSBuYW1lPSJGYWRlU3BsYXNoU2NyZWVuIiB2YWx1ZT0iZmFsc2UiIC8+CiAgICAgICAgPHByZWZlcmVuY2UgbmFtZT0iU2hvd1NwbGFzaFNjcmVlbiIgdmFsdWU9ImZhbHNlIiAvPgogICAgICAgIDwhLS0gVjEwLjE0LjQg5a6J5Y2T56uv6aG26YOo55WZ55m95L+u5aSNOiBTdGF0dXNCYXLkuI3opobnm5ZXZWJWaWV3LOWGheWuueS7jueKtuaAgeagj+S4i+aWueW8gOWniywKICAgICAgICAgICAgIOmFjeWQiENTU+S4rXB0LTEy5LuF5L+d55WZ5qCH6aKY5qCP6auY5bqmLOa2iOmZpOWkmuS9meeahOmhtumDqOeVmeeZvSAtLT4KICAgICAgICA8cHJlZmVyZW5jZSBuYW1lPSJTdGF0dXNCYXJPdmVybGF5c1dlYlZpZXciIHZhbHVlPSJmYWxzZSIgLz4KICAgICAgICA8cHJlZmVyZW5jZSBuYW1lPSJTdGF0dXNCYXJCYWNrZ3JvdW5kQ29sb3IiIHZhbHVlPSIjMWUzYTVmIiAvPgogICAgICAgIDxwcmVmZXJlbmNlIG5hbWU9IlN0YXR1c0JhclN0eWxlIiB2YWx1ZT0ibGlnaHRjb250ZW50IiAvPgogICAgICAgIDxlZGl0LWNvbmZpZyBmaWxlPSJhcHAvc3JjL21haW4vQW5kcm9pZE1hbmlmZXN0LnhtbCIgbW9kZT0ibWVyZ2UiIHRhcmdldD0iL21hbmlmZXN0L2FwcGxpY2F0aW9uIj4KICAgICAgICAgICAgPGFwcGxpY2F0aW9uIGFuZHJvaWQ6dXNlc0NsZWFydGV4dFRyYWZmaWM9ImZhbHNlIiBhbmRyb2lkOnJlcXVlc3RMZWdhY3lFeHRlcm5hbFN0b3JhZ2U9InRydWUiIGFuZHJvaWQ6YWxsb3dCYWNrdXA9ImZhbHNlIiAvPgogICAgICAgIDwvZWRpdC1jb25maWc+CiAgICAgICAgPGNvbmZpZy1maWxlIHBhcmVudD0iLyoiIHRhcmdldD0iQW5kcm9pZE1hbmlmZXN0LnhtbCI+CiAgICAgICAgICAgIDx1c2VzLXBlcm1pc3Npb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLnBlcm1pc3Npb24uSU5URVJORVQiIC8+CiAgICAgICAgICAgIDx1c2VzLXBlcm1pc3Npb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLnBlcm1pc3Npb24uQUNDRVNTX05FVFdPUktfU1RBVEUiIC8+CiAgICAgICAgICAgIDx1c2VzLXBlcm1pc3Npb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLnBlcm1pc3Npb24uQ0FNRVJBIiAvPgogICAgICAgICAgICA8dXNlcy1wZXJtaXNzaW9uIGFuZHJvaWQ6bmFtZT0iYW5kcm9pZC5wZXJtaXNzaW9uLlJFQURfRVhURVJOQUxfU1RPUkFHRSIgYW5kcm9pZDptYXhTZGtWZXJzaW9uPSIzMiIgLz4KICAgICAgICAgICAgPCEtLSBWMTAuNS4wOiBXUklUReadg+mZkG1heFNka1ZlcnNpb24gMjjihpIyOeKAlOKAlEFuZHJvaWQgMTAoQVBJMjkp5ZyocmVxdWVzdExlZ2FjeUV4dGVybmFsU3RvcmFnZQogICAgICAgICAgICAg5LiL6LWwbGVnYWN55a2Y5YKo5qih5Z6LLOS/neWtmOWIsOWFrOWFsURvd25sb2Fk5LuN6ZyA5q2k6L+Q6KGM5pe25p2D6ZmQ5aOw5piOKDExKyBTY29wZWQgU3RvcmFnZeWFjeadg+mZkCkgLS0+Cjx1c2VzLXBlcm1pc3Npb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLnBlcm1pc3Npb24uV1JJVEVfRVhURVJOQUxfU1RPUkFHRSIgYW5kcm9pZDptYXhTZGtWZXJzaW9uPSIyOSIgLz4KICAgICAgICAgICAgPHVzZXMtcGVybWlzc2lvbiBhbmRyb2lkOm5hbWU9ImFuZHJvaWQucGVybWlzc2lvbi5BQ0NFU1NfRklORV9MT0NBVElPTiIgLz4KICAgICAgICAgICAgPHVzZXMtcGVybWlzc2lvbiBhbmRyb2lkOm5hbWU9ImFuZHJvaWQucGVybWlzc2lvbi5BQ0NFU1NfQ09BUlNFX0xPQ0FUSU9OIiAvPgogICAgICAgICAgICA8dXNlcy1wZXJtaXNzaW9uIGFuZHJvaWQ6bmFtZT0iYW5kcm9pZC5wZXJtaXNzaW9uLkZPUkVHUk9VTkRfU0VSVklDRSIgLz4KICAgICAgICAgICAgPHVzZXMtcGVybWlzc2lvbiBhbmRyb2lkOm5hbWU9ImFuZHJvaWQucGVybWlzc2lvbi5XQUtFX0xPQ0siIC8+CiAgICAgICAgICAgIDx1c2VzLXBlcm1pc3Npb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLnBlcm1pc3Npb24uUkVRVUVTVF9JTlNUQUxMX1BBQ0tBR0VTIiAvPgogICAgICAgICAgICA8dXNlcy1wZXJtaXNzaW9uIGFuZHJvaWQ6bmFtZT0iYW5kcm9pZC5wZXJtaXNzaW9uLlZJQlJBVEUiIC8+CiAgICAgICAgICAgIDx1c2VzLXBlcm1pc3Npb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLnBlcm1pc3Npb24uUE9TVF9OT1RJRklDQVRJT05TIiAvPgogICAgICAgICAgICA8dXNlcy1mZWF0dXJlIGFuZHJvaWQ6bmFtZT0iYW5kcm9pZC5oYXJkd2FyZS5jYW1lcmEiIGFuZHJvaWQ6cmVxdWlyZWQ9ImZhbHNlIiAvPgogICAgICAgICAgICA8dXNlcy1mZWF0dXJlIGFuZHJvaWQ6bmFtZT0iYW5kcm9pZC5oYXJkd2FyZS5jYW1lcmEuYXV0b2ZvY3VzIiBhbmRyb2lkOnJlcXVpcmVkPSJmYWxzZSIgLz4KICAgICAgICAgICAgPHVzZXMtZmVhdHVyZSBhbmRyb2lkOm5hbWU9ImFuZHJvaWQuaGFyZHdhcmUubG9jYXRpb24iIGFuZHJvaWQ6cmVxdWlyZWQ9ImZhbHNlIiAvPgogICAgICAgICAgICA8IS0tIFY1LjcuMTog56e76Zmk5pys6KGM4oCU4oCUZ2VvbG9jYXRpb27mj5Lku7bkvJrlho3lo7DmmI7kuIDmrKFsb2NhdGlvbi5ncHMsIOWPjOmHjeWjsOaYjgogICAgICAgICAgICAgICAgIOWxnuaAp+S4jeS4gOiHtChyZXF1aXJlZCnlr7zoh7RBR1A4IE1hbmlmZXN0IG1lcmdlcuW0qea6gzsg57uf5LiA55Sx5o+S5Lu255qER1BTX1JFUVVJUkVEPWZhbHNl5o+Q5L6bIC0tPgogICAgICAgIDwvY29uZmlnLWZpbGU+CiAgICAgICAgPGNvbmZpZy1maWxlIHBhcmVudD0iL21hbmlmZXN0L2FwcGxpY2F0aW9uIiB0YXJnZXQ9IkFuZHJvaWRNYW5pZmVzdC54bWwiPgogICAgICAgICAgICA8cHJvdmlkZXIgYW5kcm9pZDpuYW1lPSJhbmRyb2lkeC5jb3JlLmNvbnRlbnQuRmlsZVByb3ZpZGVyIiBhbmRyb2lkOmF1dGhvcml0aWVzPSIke2FwcGxpY2F0aW9uSWR9LmZpbGVwcm92aWRlciIgYW5kcm9pZDpleHBvcnRlZD0iZmFsc2UiIGFuZHJvaWQ6Z3JhbnRVcmlQZXJtaXNzaW9ucz0idHJ1ZSI+CiAgICAgICAgICAgICAgICA8bWV0YS1kYXRhIGFuZHJvaWQ6bmFtZT0iYW5kcm9pZC5zdXBwb3J0LkZJTEVfUFJPVklERVJfUEFUSFMiIGFuZHJvaWQ6cmVzb3VyY2U9IkB4bWwvZmlsZV9wYXRocyIgLz4KICAgICAgICAgICAgPC9wcm92aWRlcj4KICAgICAgICA8L2NvbmZpZy1maWxlPgogICAgPC9wbGF0Zm9ybT4KICAgIDwhLS0gVjEwLjEzIGlPUyDlubPlj7A6IOS4jiBBbmRyb2lkIOWFseeUqCB3ZWIg5rqQ56CBKGRlbW8uaHRtbC9qcy9jc3MvdmVuZG9yL3ZlaGljbGVfaW1hZ2VzKSwKICAgICAgICAg5p6E5bu66LWwIEdpdEh1YiBBY3Rpb25zIG1hY29zLWxhdGVzdCArIGNvcmRvdmEtaW9zQDcsIOetvuWQjeWHreaNruWQjue7reihpSAtLT4KICAgIDxwbGF0Zm9ybSBuYW1lPSJpb3MiPgogICAgICAgIDxwcmVmZXJlbmNlIG5hbWU9ImRlcGxveW1lbnQtdGFyZ2V0IiB2YWx1ZT0iMTQuMCIgLz4KICAgICAgICA8cHJlZmVyZW5jZSBuYW1lPSJ0YXJnZXQtZGV2aWNlIiB2YWx1ZT0idW5pdmVyc2FsIiAvPgogICAgICAgIDxwcmVmZXJlbmNlIG5hbWU9Ik9yaWVudGF0aW9uIiB2YWx1ZT0iZGVmYXVsdCIgLz4KICAgICAgICA8cHJlZmVyZW5jZSBuYW1lPSJTdXBwb3J0c1BvcnRyYWl0T3JpZW50YXRpb24iIHZhbHVlPSJ0cnVlIiAvPgogICAgICAgIDxwcmVmZXJlbmNlIG5hbWU9IlN1cHBvcnRzTGFuZHNjYXBlT3JpZW50YXRpb24iIHZhbHVlPSJmYWxzZSIgLz4KICAgICAgICA8cHJlZmVyZW5jZSBuYW1lPSJTdGF0dXNCYXJTdHlsZSIgdmFsdWU9ImxpZ2h0Y29udGVudCIgLz4KICAgICAgICA8cHJlZmVyZW5jZSBuYW1lPSJTdGF0dXNCYXJPdmVybGF5c1dlYlZpZXciIHZhbHVlPSJmYWxzZSIgLz4KICAgICAgICA8cHJlZmVyZW5jZSBuYW1lPSJHYXBCZXR3ZWVuUGFnZXMiIHZhbHVlPSIwIiAvPgogICAgICAgIDxwcmVmZXJlbmNlIG5hbWU9IklvbmljV2ViVmlldyIgdmFsdWU9InRydWUiIC8+CiAgICAgICAgPHByZWZlcmVuY2UgbmFtZT0iV0tXZWJWaWV3T25seSIgdmFsdWU9InRydWUiIC8+CiAgICAgICAgPHByZWZlcmVuY2UgbmFtZT0iQWxsb3dJbmxpbmVNZWRpYVBsYXliYWNrIiB2YWx1ZT0idHJ1ZSIgLz4KICAgICAgICA8cHJlZmVyZW5jZSBuYW1lPSJNZWRpYVBsYXliYWNrUmVxdWlyZXNVc2VyQWN0aW9uIiB2YWx1ZT0iZmFsc2UiIC8+CiAgICAgICAgPHByZWZlcmVuY2UgbmFtZT0iRGlzYWxsb3dPdmVyc2Nyb2xsIiB2YWx1ZT0idHJ1ZSIgLz4KICAgICAgICA8cHJlZmVyZW5jZSBuYW1lPSJLZXlib2FyZERpc3BsYXlSZXF1aXJlc1VzZXJBY3Rpb24iIHZhbHVlPSJmYWxzZSIgLz4KICAgICAgICA8Y29uZmlnLWZpbGUgcGFyZW50PSJOU0NhbWVyYVVzYWdlRGVzY3JpcHRpb24iIHRhcmdldD0iKi1JbmZvLnBsaXN0Ij4KICAgICAgICAgICAgPHN0cmluZz7nlKjkuo7mi43mkYTmlq3nlLXmk43kvZznhafniYc8L3N0cmluZz4KICAgICAgICA8L2NvbmZpZy1maWxlPgogICAgICAgIDxjb25maWctZmlsZSBwYXJlbnQ9Ik5TUGhvdG9MaWJyYXJ5VXNhZ2VEZXNjcmlwdGlvbiIgdGFyZ2V0PSIqLUluZm8ucGxpc3QiPgogICAgICAgICAgICA8c3RyaW5nPueUqOS6jumAieaLqeaWreeUteaTjeS9nOeFp+eJhzwvc3RyaW5nPgogICAgICAgIDwvY29uZmlnLWZpbGU+CiAgICAgICAgPGNvbmZpZy1maWxlIHBhcmVudD0iTlNMb2NhdGlvbldoZW5JblVzZVVzYWdlRGVzY3JpcHRpb24iIHRhcmdldD0iKi1JbmZvLnBsaXN0Ij4KICAgICAgICAgICAgPHN0cmluZz7nlKjkuo7lrprkvY3ovabovobkvY3nva48L3N0cmluZz4KICAgICAgICA8L2NvbmZpZy1maWxlPgogICAgICAgIDxjb25maWctZmlsZSBwYXJlbnQ9Ik5TTWljcm9waG9uZVVzYWdlRGVzY3JpcHRpb24iIHRhcmdldD0iKi1JbmZvLnBsaXN0Ij4KICAgICAgICAgICAgPHN0cmluZz7nlKjkuo7lvZXliLbmk43kvZzop4bpopHlo7Dpn7M8L3N0cmluZz4KICAgICAgICA8L2NvbmZpZy1maWxlPgogICAgICAgIDwhLS0gaU9TIEFUUzog5YWB6K64IEhUVFAg5piO5paHKOmjnuS5puS6keerr0FQSei1sEhUVFBTLCDmnKzlnLDnjq/lm54vQ0RO5Zu+54mH5Y+v6IO96LWwSFRUUCkgLS0+CiAgICAgICAgPGNvbmZpZy1maWxlIHBhcmVudD0iTlNBcHBUcmFuc3BvcnRTZWN1cml0eSIgdGFyZ2V0PSIqLUluZm8ucGxpc3QiPgogICAgICAgICAgICA8ZGljdD4KICAgICAgICAgICAgICAgIDxrZXk+TlNBbGxvd3NBcmJpdHJhcnlMb2Fkczwva2V5PgogICAgICAgICAgICAgICAgPHRydWUgLz4KICAgICAgICAgICAgPC9kaWN0PgogICAgICAgIDwvY29uZmlnLWZpbGU+CiAgICA8L3BsYXRmb3JtPgogICAgPCEtLSBBbmRyb2lkLW9ubHkg5o+S5Lu2IGNvcmRvdmEtcGx1Z2luLWFuZHJvaWQtcGVybWlzc2lvbnMg5LiN5rOo5YWlIGlPUywgaU9TIOeUqCBJbmZvLnBsaXN0IOWjsOaYjuadg+mZkOWNs+WPryAtLT4KICAgIDxwbHVnaW4gbmFtZT0iY29yZG92YS1wbHVnaW4td2hpdGVsaXN0IiBzcGVjPSIxLjMuNSIgLz4KICAgIDxwbHVnaW4gbmFtZT0iY29yZG92YS1wbHVnaW4tZGV2aWNlIiBzcGVjPSIzLjAuMCIgLz4KICAgIDxwbHVnaW4gbmFtZT0iY29yZG92YS1wbHVnaW4tbmV0d29yay1pbmZvcm1hdGlvbiIgc3BlYz0iMy4wLjAiIC8+CiAgICA8cGx1Z2luIG5hbWU9ImNvcmRvdmEtcGx1Z2luLWRpYWxvZ3MiIHNwZWM9IjIuMC4yIiAvPgogICAgPHBsdWdpbiBuYW1lPSJjb3Jkb3ZhLXBsdWdpbi1pbmFwcGJyb3dzZXIiIHNwZWM9IjYuMC4wIiAvPgogICAgPHBsdWdpbiBuYW1lPSJjb3Jkb3ZhLXBsdWdpbi1maWxlIiBzcGVjPSI4LjEuMCIgLz4KICAgIDxwbHVnaW4gbmFtZT0iY29yZG92YS1wbHVnaW4tZmlsZS10cmFuc2ZlciIgc3BlYz0iMi4wLjAiIC8+CiAgICA8cGx1Z2luIG5hbWU9ImNvcmRvdmEtcGx1Z2luLWNhbWVyYSIgc3BlYz0iNy4wLjAiPgogICAgICAgIDx2YXJpYWJsZSBuYW1lPSJBTkRST0lEWF9DT1JFX1ZFUlNJT04iIHZhbHVlPSIxLjguKyIgLz4KICAgIDwvcGx1Z2luPgogICAgPHBsdWdpbiBuYW1lPSJjb3Jkb3ZhLXBsdWdpbi1tZWRpYS1jYXB0dXJlIiBzcGVjPSI1LjAuMCIgLz4KICAgIDxwbHVnaW4gbmFtZT0iY29yZG92YS1wbHVnaW4tZ2VvbG9jYXRpb24iIHNwZWM9IjUuMC4wIj4KICAgICAgICA8dmFyaWFibGUgbmFtZT0iR1BTX1JFUVVJUkVEIiB2YWx1ZT0iZmFsc2UiIC8+CiAgICA8L3BsdWdpbj4KICAgIDxwbHVnaW4gbmFtZT0iY29yZG92YS1wbHVnaW4tYWR2YW5jZWQtaHR0cCIgc3BlYz0iMy4zLjEiIC8+CiAgICA8cGx1Z2luIG5hbWU9ImNvcmRvdmEtcGx1Z2luLXgtc29jaWFsc2hhcmluZyIgc3BlYz0iNi4wLjQiIC8+CiAgICA8IS0tIFY1LjcuMTog56e76ZmkIGNvcmRvdmEtcGx1Z2luLXFyc2Nhbm5lciDigJTigJQgQVBQ5LuO5pyq5L2/55So5omr56CB5Yqf6IO9LCDkuJTlhbZxcnNjYW5uZXIuZ3JhZGxlCiAgICAgICAgIOS9v+eUqEFHUDjlt7LliKDpmaTnmoRjb21waWxl6YWN572uK2pjZW50ZXIoKeW3suWFs+WBnCwg5pivdjUuNOS7peadpeaehOW7uuW0qea6g+eahOWFg+WHtuS5i+S4gCAtLT4KICAgIDxwbHVnaW4gbmFtZT0iY29yZG92YS1wbHVnaW4tc2NyZWVuLW9yaWVudGF0aW9uIiBzcGVjPSIzLjAuMyIgLz4KICAgIDxwbHVnaW4gbmFtZT0iY29yZG92YS1wbHVnaW4tc3RhdHVzYmFyIiBzcGVjPSI0LjAuMCIgLz4KICAgIDxwbHVnaW4gbmFtZT0iY29yZG92YS1wbHVnaW4tc3BsYXNoc2NyZWVuIiBzcGVjPSI2LjAuMiIgLz4KICAgIDxwbHVnaW4gbmFtZT0iY29yZG92YS1wbHVnaW4tYXBwLXZlcnNpb24iIHNwZWM9IjAuMS4xNCIgLz4KICAgIDxwbHVnaW4gbmFtZT0iY29yZG92YS1wbHVnaW4tYW5kcm9pZC1wZXJtaXNzaW9ucyIgc3BlYz0iMS4xLjUiIC8+CiAgICA8cGx1Z2luIG5hbWU9ImNvcmRvdmEtcGx1Z2luLWxvY2FsLW5vdGlmaWNhdGlvbiIgc3BlYz0iMS4yLjMiIC8+CiAgICA8cGx1Z2luIG5hbWU9ImNvcmRvdmEtcGx1Z2luLWZpbGUtb3BlbmVyMiIgc3BlYz0iNC4wLjAiIC8+CiAgICA8aG9vayB0eXBlPSJhZnRlcl9wcmVwYXJlIiBzcmM9InNjcmlwdHMvcGF0Y2hfcHJvamVjdGJ1aWxkZXIuanMiIC8+CiAgICA8IS0tIFYxMS4zIFI4IOa3t+a3huWKoOWbuihhZnRlcl9wcmVwYXJlOiDpnIDlnKggcHJlcGFyZSDnlJ/miJAgYnVpbGQuZ3JhZGxlIOWQjuaJp+ihjCkgLS0+CiAgICA8aG9vayB0eXBlPSJhZnRlcl9wcmVwYXJlIiBzcmM9InNjcmlwdHMvcHJvZ3VhcmRfaGFyZGVuLmpzIiAvPgo8L3dpZGdldD4=
+<?xml version='1.0' encoding='utf-8'?>
+<widget id="com.taicanggang.poweroff" version="10.35.17" android-versionCode="103517" xmlns="http://www.w3.org/ns/widgets" xmlns:cdv="http://cordova.apache.org/ns/1.0" xmlns:android="http://schemas.android.com/apk/res/android">
+    <name>太仓港断电指导</name>
+    <description>太仓港商品车断电操作标准化指导平台</description>
+    <author email="dev@taicanggang.com" href="https://github.com/361087210/taicanggang-poweroff-guide">Taicanggang Dev Team</author>
+    <content src="demo.html" />
+    <!-- 网络安全加固: 原 origin="*" 允许 WebView 请求任意域。
+         收敛为业务实际依赖的域名(飞书开放平台/云盘、GitHub 版本与镜像、
+         jsDelivr 静态资源、本机回环), 避免数据外发面无限扩大。 -->
+    <access origin="https://open.feishu.cn" />
+    <access origin="https://*.feishu.cn" />
+    <access origin="https://feishu.cn" />
+    <access origin="https://361087210.github.io" />
+    <access origin="https://github.com" />
+    <access origin="https://api.github.com" />
+    <access origin="https://raw.githubusercontent.com" />
+    <access origin="https://cdn.jsdelivr.net" />
+    <!-- V10.28.1: 腾讯云 COS 公有读桶(视频/照片国内源)。
+         不加会导致 Cordova 原生 WebView 直接拦截 COS 直链, 网页端无感、App 全挂。 -->
+    <access origin="https://*.myqcloud.com" />
+    <!-- V10.29.8: 腾讯云 SCF 函数 URL(cos-sts 临时密钥签发端点)。
+         同一类故障的第二次发生: 网页端(fetch/CORS 由浏览器管)正常, 但 Cordova
+         Android 的 WebViewClient 会用 <access origin> 白名单拦截未声明的域名请求,
+         拦下来的请求在 JS 看来只是 onerror(网络错误), 于是「组长手机端上传失败、
+         网页端却可上传」。CSP 的 connect-src 早在 V10.29.3 已含 *.tencentscf.com,
+         此处补齐原生层白名单, 两层必须同时声明。 -->
+    <access origin="https://*.tencentscf.com" />
+    <access origin="https://localhost" />
+    <allow-intent href="http://*/*" />
+    <allow-intent href="https://*/*" />
+    <allow-intent href="tel:*" />
+    <allow-intent href="sms:*" />
+    <allow-intent href="mailto:*" />
+    <allow-intent href="geo:*" />
+    <platform name="android">
+        <allow-intent href="market:*" />
+        <preference name="AndroidXEnabled" value="true" />
+        <preference name="GradlePluginKotlinEnabled" value="true" />
+        <preference name="android-minSdkVersion" value="24" />
+        <preference name="android-targetSdkVersion" value="34" />
+        <preference name="android-compileSdkVersion" value="34" />
+        <preference name="AndroidPersistentFileLocation" value="Compatibility" />
+        <preference name="AndroidInsecureFileModeEnabled" value="true" />
+        <preference name="loadUrlTimeoutValue" value="60000" />
+        <preference name="android-windowSoftInputMode" value="adjustResize" />
+        <preference name="SplashScreenDelay" value="0" />
+        <preference name="FadeSplashScreen" value="false" />
+        <preference name="ShowSplashScreen" value="false" />
+        <!-- V10.14.4 安卓端顶部留白修复: StatusBar不覆盖WebView,内容从状态栏下方开始,
+             配合CSS中pt-12仅保留标题栏高度,消除多余的顶部留白 -->
+        <preference name="StatusBarOverlaysWebView" value="false" />
+        <preference name="StatusBarBackgroundColor" value="#1e3a5f" />
+        <preference name="StatusBarStyle" value="lightcontent" />
+        <edit-config file="app/src/main/AndroidManifest.xml" mode="merge" target="/manifest/application">
+            <application android:usesCleartextTraffic="false" android:requestLegacyExternalStorage="true" android:allowBackup="false" />
+        </edit-config>
+        <config-file parent="/*" target="AndroidManifest.xml">
+            <uses-permission android:name="android.permission.INTERNET" />
+            <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+            <uses-permission android:name="android.permission.CAMERA" />
+            <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+            <!-- V10.5.0: WRITE权限maxSdkVersion 28→29——Android 10(API29)在requestLegacyExternalStorage
+             下走legacy存储模型,保存到公共Download仍需此运行时权限声明(11+ Scoped Storage免权限) -->
+<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+            <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+            <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+            <uses-permission android:name="android.permission.WAKE_LOCK" />
+            <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+            <uses-permission android:name="android.permission.VIBRATE" />
+            <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+            <uses-feature android:name="android.hardware.camera" android:required="false" />
+            <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+            <uses-feature android:name="android.hardware.location" android:required="false" />
+            <!-- V5.7.1: 移除本行——geolocation插件会再声明一次location.gps, 双重声明
+                 属性不一致(required)导致AGP8 Manifest merger崩溃; 统一由插件的GPS_REQUIRED=false提供 -->
+        </config-file>
+        <config-file parent="/manifest/application" target="AndroidManifest.xml">
+            <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.fileprovider" android:exported="false" android:grantUriPermissions="true">
+                <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
+            </provider>
+        </config-file>
+    </platform>
+    <!-- V10.13 iOS 平台: 与 Android 共用 web 源码(demo.html/js/css/vendor/vehicle_images),
+         构建走 GitHub Actions macos-latest + cordova-ios@7, 签名凭据后续补 -->
+    <platform name="ios">
+        <preference name="deployment-target" value="14.0" />
+        <preference name="target-device" value="universal" />
+        <preference name="Orientation" value="default" />
+        <preference name="SupportsPortraitOrientation" value="true" />
+        <preference name="SupportsLandscapeOrientation" value="false" />
+        <preference name="StatusBarStyle" value="lightcontent" />
+        <preference name="StatusBarOverlaysWebView" value="false" />
+        <preference name="GapBetweenPages" value="0" />
+        <preference name="IonicWebView" value="true" />
+        <preference name="WKWebViewOnly" value="true" />
+        <preference name="AllowInlineMediaPlayback" value="true" />
+        <preference name="MediaPlaybackRequiresUserAction" value="false" />
+        <preference name="DisallowOverscroll" value="true" />
+        <preference name="KeyboardDisplayRequiresUserAction" value="false" />
+        <config-file parent="NSCameraUsageDescription" target="*-Info.plist">
+            <string>用于拍摄断电操作照片</string>
+        </config-file>
+        <config-file parent="NSPhotoLibraryUsageDescription" target="*-Info.plist">
+            <string>用于选择断电操作照片</string>
+        </config-file>
+        <config-file parent="NSLocationWhenInUseUsageDescription" target="*-Info.plist">
+            <string>用于定位车辆位置</string>
+        </config-file>
+        <config-file parent="NSMicrophoneUsageDescription" target="*-Info.plist">
+            <string>用于录制操作视频声音</string>
+        </config-file>
+        <!-- iOS ATS: 允许 HTTP 明文(飞书云端API走HTTPS, 本地环回/CDN图片可能走HTTP) -->
+        <config-file parent="NSAppTransportSecurity" target="*-Info.plist">
+            <dict>
+                <key>NSAllowsArbitraryLoads</key>
+                <true />
+            </dict>
+        </config-file>
+    </platform>
+    <!-- Android-only 插件 cordova-plugin-android-permissions 不注入 iOS, iOS 用 Info.plist 声明权限即可 -->
+    <plugin name="cordova-plugin-whitelist" spec="1.3.5" />
+    <plugin name="cordova-plugin-device" spec="3.0.0" />
+    <plugin name="cordova-plugin-network-information" spec="3.0.0" />
+    <plugin name="cordova-plugin-dialogs" spec="2.0.2" />
+    <plugin name="cordova-plugin-inappbrowser" spec="6.0.0" />
+    <plugin name="cordova-plugin-file" spec="8.1.0" />
+    <plugin name="cordova-plugin-file-transfer" spec="2.0.0" />
+    <plugin name="cordova-plugin-camera" spec="7.0.0">
+        <variable name="ANDROIDX_CORE_VERSION" value="1.8.+" />
+    </plugin>
+    <plugin name="cordova-plugin-media-capture" spec="5.0.0" />
+    <plugin name="cordova-plugin-geolocation" spec="5.0.0">
+        <variable name="GPS_REQUIRED" value="false" />
+    </plugin>
+    <plugin name="cordova-plugin-advanced-http" spec="3.3.1" />
+    <plugin name="cordova-plugin-x-socialsharing" spec="6.0.4" />
+    <!-- V5.7.1: 移除 cordova-plugin-qrscanner —— APP从未使用扫码功能, 且其qrscanner.gradle
+         使用AGP8已删除的compile配置+jcenter()已关停, 是v5.4以来构建崩溃的元凶之一 -->
+    <plugin name="cordova-plugin-screen-orientation" spec="3.0.3" />
+    <plugin name="cordova-plugin-statusbar" spec="4.0.0" />
+    <plugin name="cordova-plugin-splashscreen" spec="6.0.2" />
+    <plugin name="cordova-plugin-app-version" spec="0.1.14" />
+    <plugin name="cordova-plugin-android-permissions" spec="1.1.5" />
+    <plugin name="cordova-plugin-local-notification" spec="1.2.3" />
+    <plugin name="cordova-plugin-file-opener2" spec="4.0.0" />
+    <hook type="after_prepare" src="scripts/patch_projectbuilder.js" />
+    <!-- V11.3 R8 混淆加固(after_prepare: 需在 prepare 生成 build.gradle 后执行) -->
+    <hook type="after_prepare" src="scripts/proguard_harden.js" />
+</widget>

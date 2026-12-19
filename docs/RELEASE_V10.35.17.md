@@ -1,1 +1,47 @@
-IyBWMTAuMzUuMTcg5LiJ5ZCR6Zet546v5Yig6ZmkL+aUueWQjeS4gOiHtOaAp+S/ruWkjQoKLSDniYjmnKw6IGAxMC4zNS4xN2AgLyB2ZXJzaW9uQ29kZSBgMTAzNTE3YAotIOWfuue6vzogVjEwLjM1LjE277yI5pys5qyh5Li657y66Zm35L+u5aSN77yJCgojIyDkuLrku4DkuYjopoHlj5EgVjEwLjM1LjE3CgrmjInjgIzovablnovkv6Hmga8g4oaSIOi1hOa6kOW6kyDihpIgQ09T44CN5LiJ5Liq5YWl5Y+j5LqS5Li65YaZ5YWl5rqQ5YGa5LiJ5ZCRIENSVUQg5a6e5rWL77yINDMg6aG577yJ77yMCuWPkeeOsCA0IOS4quWIoOmZpC/mlLnlkI3mlq3ngrnjgILlhbHlkIzlkI7mnpzvvJpDT1Mg5a+56LGh5bey57uP5Y+Y5LqG77yM5L2G56Gs5Yig6Zif5YiX5rKh5pyJ5pS25Yiw6YCa55+l77yMCuS7k+W6k+mHjOeahCBgdmVoaWNsZV9pbWFnZXMvYOOAgWBtZWRpYS1saWJyYXJ5L2Jhc2VsaW5lL2Ag5paH5Lu244CBCmBtZWRpYV9saWJyYXJ5Lmpzb25gIOe0ouW8lSAvIOaYoOWwhCAvIFJlbGVhc2Ug6LWE5Lqn57un57ut5L+d55WZ5q275byV55So77yMCuWFtuS7luiuvuWkh+aIlumHjeijheWQjuS8muaKiuW3suWIoOWqkuS9k+mHjeaWsOaYvuekuuWHuuadpeOAggoKMS4gKipDT1Mg6aG15pS55ZCN5ZCO5penIGtleSDkuI3lhaXnoazliKDpmJ/liJcqKgogICBgb25Db3NPYmplY3RSZW5hbWVkKClgIOWPquaQrOi9puWei+W8leeUqOWSjOeZu+iusOihqO+8jOaXpyBrZXkg5Zyo5LuT5bqTL+e0ouW8lemHjOeahOWJr+acrOayoeS6uua4heOAggoyLiAqKuWbnuaUtuermeOAjOW9u+W6leWIoOmZpOOAjeS4jeWFpeehrOWIoOmYn+WIlyoqCiAgIOS4jui1hOa6kOW6kyBgcnVuSGFyZERlbGV0ZSgpYCDkuI3lkIzvvIxgcHVyZ2VGcm9tVHJhc2goKWAg5Y+q5YigIENPUyDlr7nosaEgKyDlhpnlopPnopHvvIwKICAg5ZCO5Y+w5riF55CG5L2c5Lia5pS25LiN5Yiw6K+35rGC77yM5LuT5bqT5paH5Lu25rC45LmF5q6L55WZ44CCCjMuICoqQ09TIOaUueWQjeWIsOW3suWtmOWcqOeahCBrZXkg5Lqn55Sf6YeN5aSN5byV55SoKioKICAg5pen5a6e546wIGBhcnIubWFwKHAgPT4gcCA9PT0gZnJvbSA/IHRvIDogcClgIOS4jeaKmOWPoOebruaghyBrZXnvvIwKICAg6L2m5Z6LIHBheWxvYWQg6YeM5Ye6546w5Lik5p2h5a6M5YWo55u45ZCM55qEIHBhdGjvvIzor6bmg4XpobXph43lpI3ljaHniYfkuJQgYHBob3RvU2VjdGlvbnMvcGhvdG9MYWJlbHNgIOS4i+agh+mUmeS9jeOAggo0LiAqKkNPUyDpobXliKDpmaQgYmFzZWxpbmUg6KeG6aKR5LiN5YWl56Gs5Yig6Zif5YiXKioKICAg5YWl6Zif5p2h5Lu25Y+q6K6kIGB2ZWhpY2xlX2ltYWdlcy9g44CBYHZlaGljbGVfdmlkZW9zL2DvvIwKICAgYG1lZGlhLWxpYnJhcnkvYmFzZWxpbmUvdGNndl94eHgubXA0YCDooqvmvI/mjonvvIxtYXBwaW5nIOS4jiBSZWxlYXNlIOi1hOS6p+aui+eVmeOAggoKIyMg5L+u5aSN5YaF5a65CgotIGBqcy8xMy1tZWRpYS1saWJyYXJ5LmpzYAogIC0g5paw5aKeIGBfcmVuYW1lUmVmSW5WZWhpY2xlKClg77ya5pS55ZCN5pe25oqY5Y+gIGBmcm9tYC9gdG9gIOS4uuWUr+S4gOS4gOadoSBgdG9g77yM54Wn54mH5p2/5Z2XL+agh+etvuWQjOatpemHjeaOkuOAggogIC0gYG9uQ29zT2JqZWN0UmVuYW1lZCgpYO+8muaUueWQjeaIkOWKn+WQjuaXpyBrZXkg6KGl5oqV56Gs5Yig6Zif5YiX5bm26LCD5bqm5LiK5LqR44CCCiAgLSBgcHVyZ2VGcm9tVHJhc2goKWDvvJrkuI4gYHJ1bkhhcmREZWxldGUoKWAg5ZCM5p6E77yM55yf5a6e5Yig6Zmk5oiQ5Yqf5ZCO6KGl5oqV56Gs5Yig6Zif5YiX5bm26LCD5bqm5LiK5LqR44CCCiAgLSBgb25Db3NPYmplY3REZWxldGVkKClg77ya5YWl6Zif5YmN57yA5LiO5ZCO5Y+w55m95ZCN5Y2V5a+56b2Q77yM6KGl5LiKIGBtZWRpYS1saWJyYXJ5L2Jhc2VsaW5lL2DjgIIKLSBgdGVzdHMvdGVzdF92MTAzNTE3X3RocmVlX3dheV9maXguanNg77yaMTIg6aG55Zue5b2S5pat6KiA77yI5Y676YeN44CB5p2/5Z2X5a+56b2Q44CB5LiJ5p2h5YWl6Zif6Lev5b6E77yJ44CCCi0gYHRlc3RzL3Rlc3RfdjEwMzMzX3RocmVlX3dheV9zeW5jLmpzYO+8mlQzZCDmlq3oqIDlkIzmraXkuLrmlrDnmoTlj4zliY3nvIDlj6PlvoTjgIIKCiMjIOmqjOivgQoKLSDkuInlkJHlrp7mtYvvvIjovablnovkv6Hmga8v6LWE5rqQ5bqTL0NPUyDkupLkuLrlhpnlhaXmupDvvInvvJo0MyDpgJrov4cgLyAwIOWksei0pQotIGBub2RlIHRlc3RzL3Rlc3RfdjEwMzUxN190aHJlZV93YXlfZml4LmpzYO+8mjEyIOmAmui/hyAvIDAg5aSx6LSlCi0gYG5vZGUgdGVzdHMvdGVzdF92MTAzMzNfdGhyZWVfd2F5X3N5bmMuanNg77yaMzEg6YCa6L+HIC8gMCDlpLHotKUKLSBgbm9kZSB0ZXN0cy90ZXN0X3YxMDM1MTBfdHJpX3dheV9jb25zaXN0ZW5jeS5qc2DvvJoyNiDpgJrov4cgLyAwIOWksei0pQotIGBub2RlIHRlc3RzL3Rlc3RfdjEwMjg0X21lZGlhX2hhcmRfZGVsZXRlLmpzYO+8mjUyIOmAmui/hyAvIDAg5aSx6LSlCi0gYG5vZGUgdGVzdHMvdGVzdF92MTAzM19tZWRpYV9leGVjLmpzYO+8mjE2OSDpgJrov4cgLyAwIOWksei0pQotIGBub2RlIHRlc3RzL3Rlc3RfdjEwMzNfY29zX3dyaXRlX2V4ZWMuanNg77yaODUg6YCa6L+HIC8gMCDlpLHotKUKLSBgbm9kZSB0ZXN0cy90ZXN0X3YxMDMyMF9jb3NfYnJvd3Nlci5qc2DvvJo0MiDpgJrov4cgLyAwIOWksei0pQotIGBub2RlIHRlc3RzL3Rlc3RfdjEwMzUxNl9kZWxldGVfcXVldWVfZGlyZWN0LmpzYO+8mjE0IOmAmui/hyAvIDAg5aSx6LSlCi0g54mI5pys5LiA6Ie05oCn6Zeo56aB77ya5LiD5rqQ5a+56b2QIGAxMC4zNS4xN2AgLyBgMTAzNTE3YAo=
+# V10.35.17 三向闭环删除/改名一致性修复
+
+- 版本: `10.35.17` / versionCode `103517`
+- 基线: V10.35.16（本次为缺陷修复）
+
+## 为什么要发 V10.35.17
+
+按「车型信息 → 资源库 → COS」三个入口互为写入源做三向 CRUD 实测（43 项），
+发现 4 个删除/改名断点。共同后果：COS 对象已经变了，但硬删队列没有收到通知，
+仓库里的 `vehicle_images/`、`media-library/baseline/` 文件、
+`media_library.json` 索引 / 映射 / Release 资产继续保留死引用，
+其他设备或重装后会把已删媒体重新显示出来。
+
+1. **COS 页改名后旧 key 不入硬删队列**
+   `onCosObjectRenamed()` 只搬车型引用和登记表，旧 key 在仓库/索引里的副本没人清。
+2. **回收站「彻底删除」不入硬删队列**
+   与资源库 `runHardDelete()` 不同，`purgeFromTrash()` 只删 COS 对象 + 写墓碑，
+   后台清理作业收不到请求，仓库文件永久残留。
+3. **COS 改名到已存在的 key 产生重复引用**
+   旧实现 `arr.map(p => p === from ? to : p)` 不折叠目标 key，
+   车型 payload 里出现两条完全相同的 path，详情页重复卡片且 `photoSections/photoLabels` 下标错位。
+4. **COS 页删除 baseline 视频不入硬删队列**
+   入队条件只认 `vehicle_images/`、`vehicle_videos/`，
+   `media-library/baseline/tcgv_xxx.mp4` 被漏掉，mapping 与 Release 资产残留。
+
+## 修复内容
+
+- `js/13-media-library.js`
+  - 新增 `_renameRefInVehicle()`：改名时折叠 `from`/`to` 为唯一一条 `to`，照片板块/标签同步重排。
+  - `onCosObjectRenamed()`：改名成功后旧 key 补投硬删队列并调度上云。
+  - `purgeFromTrash()`：与 `runHardDelete()` 同构，真实删除成功后补投硬删队列并调度上云。
+  - `onCosObjectDeleted()`：入队前缀与后台白名单对齐，补上 `media-library/baseline/`。
+- `tests/test_v103517_three_way_fix.js`：12 项回归断言（去重、板块对齐、三条入队路径）。
+- `tests/test_v10333_three_way_sync.js`：T3d 断言同步为新的双前缀口径。
+
+## 验证
+
+- 三向实测（车型信息/资源库/COS 互为写入源）：43 通过 / 0 失败
+- `node tests/test_v103517_three_way_fix.js`：12 通过 / 0 失败
+- `node tests/test_v10333_three_way_sync.js`：31 通过 / 0 失败
+- `node tests/test_v103510_tri_way_consistency.js`：26 通过 / 0 失败
+- `node tests/test_v10284_media_hard_delete.js`：52 通过 / 0 失败
+- `node tests/test_v1033_media_exec.js`：169 通过 / 0 失败
+- `node tests/test_v1033_cos_write_exec.js`：85 通过 / 0 失败
+- `node tests/test_v10320_cos_browser.js`：42 通过 / 0 失败
+- `node tests/test_v103516_delete_queue_direct.js`：14 通过 / 0 失败
+- 版本一致性门禁：七源对齐 `10.35.17` / `103517`

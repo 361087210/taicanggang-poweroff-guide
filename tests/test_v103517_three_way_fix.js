@@ -1,1 +1,121 @@
-IyEvdXNyL2Jpbi9lbnYgbm9kZQondXNlIHN0cmljdCc7Ci8qKgogKiA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KICogdGVzdF92MTAzNTE3X3RocmVlX3dheV9maXguanMg4oCUIOS4ieWQkemXreeOr+Wbm+S4quWIoOmZpC/mlLnlkI3mlq3ngrnnmoTlm57lvZIKICogPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09CiAqIOWunua1i+adpea6kO+8mui9puWei+S/oeaBryAvIOi1hOa6kOW6kyAvIENPUyDkuInmlrnkupLkuLrlhpnlhaXmupDnmoQgNDMg6aG556uv5Yiw56uv5qOA5p+l44CCCiAqIOS/ruWkjeWJjeaatOmcsiA0IOe6ou+8mgogKiAgIEYxIENPUyDpobXmlLnlkI3lkI7ml6cga2V5IOS4jeWFpeehrOWIoOmYn+WIlyDihpIg5LuT5bqTL+e0ouW8leaui+eVmeW5veeBtemhuQogKiAgIEYyIOWbnuaUtuermeW9u+W6leWIoOmZpOWPquWIoCBDT1MgKyDlhpnlopPnopHvvIzkuI3lhaXnoazliKDpmJ/liJcg4oaSIOWFtuWug+iuvuWkh+Wkjea0uwogKiAgIEYzIENPUyDmlLnlkI3liLDlt7LlrZjlnKjnmoQga2V5IOS8muWcqOi9puWeiyBwYXlsb2FkIOmHjOeVmeS4i+mHjeWkjSBwYXRoCiAqICAgRjQgQ09TIOmhteWIoOmZpCBiYXNlbGluZSDop4bpopHkuI3lhaXnoazliKDpmJ/liJcg4oaSIG1hcHBpbmcvUmVsZWFzZSDotYTkuqfmrovnlZkKICog6L+Q6KGM77yabm9kZSB0ZXN0cy90ZXN0X3YxMDM1MTdfdGhyZWVfd2F5X2ZpeC5qcwogKi8KY29uc3QgZnMgPSByZXF1aXJlKCdmcycpOwpjb25zdCBwYXRoID0gcmVxdWlyZSgncGF0aCcpOwpjb25zdCB2bSA9IHJlcXVpcmUoJ3ZtJyk7Cgpjb25zdCBST09UID0gcGF0aC5yZXNvbHZlKF9fZGlybmFtZSwgJy4uJyk7CmNvbnN0IE1PRCA9IHBhdGguam9pbihST09ULCAnanMnLCAnMTMtbWVkaWEtbGlicmFyeS5qcycpOwpsZXQgcGFzcyA9IDAsIGZhaWwgPSAwOwpjb25zdCBmYWlsdXJlcyA9IFtdOwpmdW5jdGlvbiBjaGVjayhuYW1lLCBjb25kLCBleHRyYSkgewogIGlmIChjb25kKSB7IHBhc3MrKzsgY29uc29sZS5sb2coJyAgW1BBU1NdICcgKyBuYW1lKTsgfQogIGVsc2UgeyBmYWlsKys7IGZhaWx1cmVzLnB1c2gobmFtZSk7IGNvbnNvbGUubG9nKCcgIFtGQUlMXSAnICsgbmFtZSArIChleHRyYSAhPT0gdW5kZWZpbmVkID8gJyAgLT4gJyArIGV4dHJhIDogJycpKTsgfQp9CmZ1bmN0aW9uIHNlY3Rpb24odCkgeyBjb25zb2xlLmxvZygnXG49PT09PT09PT09ICcgKyB0ICsgJyA9PT09PT09PT09Jyk7IH0KCmNvbnN0IHN0b3JlID0ge307CmNvbnN0IGxvY2FsU3RvcmFnZSA9IHsKICBnZXRJdGVtOiBrID0+IE9iamVjdC5wcm90b3R5cGUuaGFzT3duUHJvcGVydHkuY2FsbChzdG9yZSwgaykgPyBzdG9yZVtrXSA6IG51bGwsCiAgc2V0SXRlbTogKGssIHYpID0+IHsgc3RvcmVba10gPSBTdHJpbmcodik7IH0sCiAgcmVtb3ZlSXRlbTogayA9PiB7IGRlbGV0ZSBzdG9yZVtrXTsgfQp9Owpjb25zdCBQSE9UTyA9ICd2ZWhpY2xlX2ltYWdlcy/kuInlkJHpqozor4FUNC0xMjIwL2EuanBnJzsKY29uc3QgUEhPVE8yID0gJ3ZlaGljbGVfaW1hZ2VzL+S4ieWQkemqjOivgVQ0LTEyMjAvYi5qcGcnOwpjb25zdCBWSURFTyA9ICdtZWRpYS1saWJyYXJ5L2Jhc2VsaW5lL3RjZ3ZfdDRhMWIyYzMubXA0JzsKY29uc3QgVkVISUNMRVMgPSBbeyBpZDogOTAwMSwgZGlzcGxheTogJ+S4ieWQkemqjOivgVQ0LTEyMjAnLCBwaG90b1BhdGhzOiBbUEhPVE9dLCBwaG90b1NlY3Rpb25zOiBbJ2V4dGVyaW9yJ10sIHBob3RvTGFiZWxzOiBbJ+i9puWktCddLCB2aWRlb1BhdGhzOiBbXSB9XTsKY29uc3Qgc2FuZGJveCA9IHsKICB3aW5kb3c6IHt9LCBjb25zb2xlLCBsb2NhbFN0b3JhZ2UsIHNldFRpbWVvdXQsIGNsZWFyVGltZW91dCwgRGF0ZSwKICBmZXRjaDogKCkgPT4gUHJvbWlzZS5yZWplY3QobmV3IEVycm9yKCdubyBuZXQnKSksCiAgVkVISUNMRVMsCiAgVENHX0NPTkZJRzogeyBDT1NfUFJJTUFSWV9FTkFCTEVEOiB0cnVlLCBDT1NfU1RTX0VORFBPSU5UOiAnaHR0cHM6Ly9zdHMuZXhhbXBsZS5jb20nIH0sCiAgY2FuRWRpdDogKCkgPT4gdHJ1ZSwKICBtYXJrTG9jYWxEaXJ0eTogKCkgPT4ge30sCiAgcGVyc2lzdFZlaGljbGVzOiAoKSA9PiBQcm9taXNlLnJlc29sdmUoKSwKICBzaG93VG9hc3Q6ICgpID0+IHt9LAogIHNob3dDb25maXJtOiAodCwgbSwgZikgPT4gZigpLAogIFRDR19DT1M6IHsKICAgIHVwbG9hZDogYXN5bmMgKCkgPT4gKHt9KSwKICAgIGdldENyZWRlbnRpYWxzOiBhc3luYyAoKSA9PiAoe30pLAogICAgaGFzTGlua0tleTogKCkgPT4gdHJ1ZSwKICAgIGhlYWQ6IGFzeW5jIGsgPT4gKHsgZXhpc3RzOiBzdG9yZVsnX19leGlzdHNfXyddID09PSBrIH0pLAogICAgc2VydmVySGVhZDogYXN5bmMgayA9PiAoeyBleGlzdHM6IHN0b3JlWydfX2V4aXN0c19fJ10gPT09IGsgfSksCiAgICByZW1vdmU6IGFzeW5jICgpID0+IHsgZGVsZXRlIHN0b3JlWydfX2V4aXN0c19fJ107IHJldHVybiB7IG9rOiB0cnVlIH07IH0sCiAgICByZW1vdmVPYmplY3RzOiBhc3luYyAoKSA9PiB7IGRlbGV0ZSBzdG9yZVsnX19leGlzdHNfXyddOyByZXR1cm4geyBvazogdHJ1ZSB9OyB9LAogICAgYnVpbGRLZXk6IG8gPT4gby5yZWxQYXRoIHx8IG8ubmFtZSwKICAgIHNoYTI1NkhleDogYXN5bmMgKCkgPT4gJ2FiYycKICB9LAogIGRvd25sb2FkSnNvbkZyb21EYXRhRmVpc2h1OiBhc3luYyAoKSA9PiBudWxsLAogIHVwbG9hZEpzb25Ub0RhdGFGZWlzaHU6IGFzeW5jICgpID0+IHt9Cn07CnNhbmRib3gud2luZG93LmxvY2FsU3RvcmFnZSA9IGxvY2FsU3RvcmFnZTsKc2FuZGJveC53aW5kb3cuVENHX0NPTkZJRyA9IHNhbmRib3guVENHX0NPTkZJRzsKc2FuZGJveC53aW5kb3cuVENHX0NPUyA9IHNhbmRib3guVENHX0NPUzsKdm0uY3JlYXRlQ29udGV4dChzYW5kYm94KTsKdm0ucnVuSW5Db250ZXh0KGZzLnJlYWRGaWxlU3luYyhNT0QsICd1dGY4JyksIHNhbmRib3gsIHsgZmlsZW5hbWU6ICcxMy1tZWRpYS1saWJyYXJ5LmpzJyB9KTsKY29uc3QgTUwgPSBzYW5kYm94LndpbmRvdy5NZWRpYUxpYnJhcnk7CmZ1bmN0aW9uIHF1ZXVlKCkgewogIGNvbnN0IGQgPSBKU09OLnBhcnNlKHN0b3JlWyd0Y2dfbWVkaWFfZGVsZXRlX3F1ZXVlJ10gfHwgJ1tdJyk7CiAgcmV0dXJuIEFycmF5LmlzQXJyYXkoZCkgPyBkIDogKGQuaXRlbXMgfHwgW10pOwp9CmZ1bmN0aW9uIHJlc2V0KCkgewogIHN0b3JlWyd0Y2dfbWVkaWFfZGVsZXRlX3F1ZXVlJ10gPSAnW10nOwogIHN0b3JlWyd0Y2dfbWVkaWFfcmVnaXN0cnknXSA9IEpTT04uc3RyaW5naWZ5KHsgdmVyc2lvbjogMSwgdXBkYXRlZEF0OiAxLCByb3dzOiB7fSB9KTsKICBzdG9yZVsndGNnX21lZGlhX3RyYXNoJ10gPSBKU09OLnN0cmluZ2lmeShbXSk7CiAgVkVISUNMRVNbMF0ucGhvdG9QYXRocyA9IFtQSE9UT107IFZFSElDTEVTWzBdLnBob3RvU2VjdGlvbnMgPSBbJ2V4dGVyaW9yJ107IFZFSElDTEVTWzBdLnBob3RvTGFiZWxzID0gWyfovablpLQnXTsgVkVISUNMRVNbMF0udmlkZW9QYXRocyA9IFtdOwp9CgpzZWN0aW9uKCdUMCDmqKHlnZflj6/nlKgnKTsKY2hlY2soJ1QwYSBNZWRpYUxpYnJhcnkg5Yqg6L29JywgISFNTCk7CmNoZWNrKCdUMGIgQ09TIOWwsee7qicsIE1MLl9jb3NSZWFkeSgpKTsKCnNlY3Rpb24oJ1QxIENPUyDmlLnlkI3vvJrljrvph40gKyDml6cga2V5IOWFpemYnyArIOadv+Wdl+Wvuem9kCcpOwpyZXNldCgpOwpNTC5yZWdpc3RyeUFkZCh7IHBhdGg6IFBIT1RPLCBraW5kOiAncGhvdG8nLCB2ZWhpY2xlSWQ6IDkwMDEsIGRpc3BsYXk6ICfkuInlkJHpqozor4FUNC0xMjIwJywgc291cmNlOiAndXBsb2FkLWNvcycgfSk7Ci8vIOebruaghyBrZXkg5bey5ZCM6L2m5byV55So77yI5qih5ouf6YeN5aSN5pS55ZCN77yJ77yM5YaN5Yqg5LiA5p2h5LiN5ZCM5p2/5Z2X55qE54Wn54mHClZFSElDTEVTWzBdLnBob3RvUGF0aHMucHVzaChQSE9UTzIpOyBWRUhJQ0xFU1swXS5waG90b1NlY3Rpb25zLnB1c2goJ2ludGVyaW9yJyk7IFZFSElDTEVTWzBdLnBob3RvTGFiZWxzLnB1c2goJ+S4reaOpycpOwpNTC5yZWdpc3RyeUFkZCh7IHBhdGg6IFBIT1RPMiwga2luZDogJ3Bob3RvJywgdmVoaWNsZUlkOiA5MDAxLCBkaXNwbGF5OiAn5LiJ5ZCR6aqM6K+BVDQtMTIyMCcsIHNvdXJjZTogJ3VwbG9hZC1jb3MnIH0pOwpjb25zdCByMSA9IE1MLm9uQ29zT2JqZWN0UmVuYW1lZChQSE9UTywgUEhPVE8yKTsKY2hlY2soJ1QxYSDmlLnlkI3ov5Tlm57miJDlip8nLCByMS5vaywgSlNPTi5zdHJpbmdpZnkocjEpKTsKY2hlY2soJ1QxYiDovablnosgcGF0aCDkuI3ph43lpI0nLCBWRUhJQ0xFU1swXS5waG90b1BhdGhzLmxlbmd0aCA9PT0gMSAmJiBWRUhJQ0xFU1swXS5waG90b1BhdGhzWzBdID09PSBQSE9UTzIsIEpTT04uc3RyaW5naWZ5KFZFSElDTEVTWzBdLnBob3RvUGF0aHMpKTsKY2hlY2soJ1QxYyDmnb/lnZcv5qCH562+5LiOIHBhdGgg6ZW/5bqm5LiA6Ie0JywgVkVISUNMRVNbMF0ucGhvdG9TZWN0aW9ucy5sZW5ndGggPT09IDEgJiYgVkVISUNMRVNbMF0ucGhvdG9MYWJlbHMubGVuZ3RoID09PSAxLCBKU09OLnN0cmluZ2lmeShWRUhJQ0xFU1swXSkpOwpjaGVjaygnVDFkIOaXpyBrZXkg5YWl56Gs5Yig6Zif5YiXJywgcXVldWUoKS5zb21lKGkgPT4gaS5wYXRoID09PSBQSE9UTyksIEpTT04uc3RyaW5naWZ5KHF1ZXVlKCkpKTsKCnNlY3Rpb24oJ1QyIENPUyDliKDpmaQgYmFzZWxpbmUg6KeG6aKR77ya5b+F6aG75YWl6ZifJyk7CnJlc2V0KCk7CnN0b3JlWydfX2V4aXN0c19fJ10gPSBWSURFTzsKTUwucmVnaXN0cnlBZGQoeyBwYXRoOiBWSURFTywga2luZDogJ3ZpZGVvJywgdmVoaWNsZUlkOiA5MDAxLCBkaXNwbGF5OiAn5LiJ5ZCR6aqM6K+BVDQtMTIyMCcsIHNvdXJjZTogJ3VwbG9hZC1jb3MnIH0pOwpWRUhJQ0xFU1swXS52aWRlb1BhdGhzLnB1c2goVklERU8pOwpjb25zdCByMiA9IE1MLm9uQ29zT2JqZWN0RGVsZXRlZChWSURFTyk7CmNoZWNrKCdUMmEg5Yig6Zmk6L+U5Zue5oiQ5YqfJywgcjIub2ssIEpTT04uc3RyaW5naWZ5KHIyKSk7CmNoZWNrKCdUMmIg6KeG6aKR5byV55So5bey5pGY6ZmkJywgVkVISUNMRVNbMF0udmlkZW9QYXRocy5sZW5ndGggPT09IDApOwpjaGVjaygnVDJjIGJhc2VsaW5lIGtleSDlhaXnoazliKDpmJ/liJcnLCBxdWV1ZSgpLnNvbWUoaSA9PiBpLnBhdGggPT09IFZJREVPICYmIGkua2luZCA9PT0gJ3ZpZGVvJyksIEpTT04uc3RyaW5naWZ5KHF1ZXVlKCkpKTsKCnNlY3Rpb24oJ1QzIOWbnuaUtuermeW9u+W6leWIoOmZpO+8muW/hemhu+WFpemYnycpOwpyZXNldCgpOwpzdG9yZVsnX19leGlzdHNfXyddID0gUEhPVE87Ck1MLnJlZ2lzdHJ5QWRkKHsgcGF0aDogUEhPVE8sIGtpbmQ6ICdwaG90bycsIHZlaGljbGVJZDogOTAwMSwgZGlzcGxheTogJ+S4ieWQkemqjOivgVQ0LTEyMjAnLCBzb3VyY2U6ICd1cGxvYWQtY29zJyB9KTsKTUwubW92ZVRvVHJhc2goUEhPVE8sICd1c2VyJywgJ3Bob3RvJywgW3sgaWQ6IDkwMDEsIGRpc3BsYXk6ICfkuInlkJHpqozor4FUNC0xMjIwJyB9XSk7Ck1MLnB1cmdlRnJvbVRyYXNoKFBIT1RPKTsKc2V0VGltZW91dChmdW5jdGlvbiAoKSB7CiAgY2hlY2soJ1QzYSDlm57mlLbnq5nlvbvlupXliKDpmaTlt7LlhaXnoazliKDpmJ/liJcnLCBxdWV1ZSgpLnNvbWUoaSA9PiBpLnBhdGggPT09IFBIT1RPKSwgSlNPTi5zdHJpbmdpZnkocXVldWUoKSkpOwogIGNoZWNrKCdUM2Ig6L2m5Z6L5byV55So5bey5pGY6ZmkJywgVkVISUNMRVNbMF0ucGhvdG9QYXRocy5sZW5ndGggPT09IDAsIEpTT04uc3RyaW5naWZ5KFZFSElDTEVTWzBdLnBob3RvUGF0aHMpKTsKICBjaGVjaygnVDNjIOeZu+iusOihqOWik+eikeW3suWGmScsICEhKE1MLnJlZ2lzdHJ5Um93KFBIT1RPKSAmJiBNTC5yZWdpc3RyeVJvdyhQSE9UTykucHVyZ2VkQXQpKTsKCiAgY29uc29sZS5sb2coJ1xuPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PScpOwogIGNvbnNvbGUubG9nKCfkuInlkJHpl63njq/liKDpmaQv5pS55ZCN5L+u5aSN5Zue5b2SOiAnICsgcGFzcyArICcgcGFzc2VkLCAnICsgZmFpbCArICcgZmFpbGVkJyk7CiAgaWYgKGZhaWwpIHsgY29uc29sZS5sb2coJ+Wksei0pemhuTogJyArIGZhaWx1cmVzLmpvaW4oJyAvICcpKTsgcHJvY2Vzcy5leGl0KDEpOyB9CiAgY29uc29sZS5sb2coJ+WFqOmDqOmAmui/hyBPSycpOwp9LCAzMDApOwo=
+#!/usr/bin/env node
+'use strict';
+/**
+ * ============================================================
+ * test_v103517_three_way_fix.js — 三向闭环四个删除/改名断点的回归
+ * ============================================================
+ * 实测来源：车型信息 / 资源库 / COS 三方互为写入源的 43 项端到端检查。
+ * 修复前暴露 4 红：
+ *   F1 COS 页改名后旧 key 不入硬删队列 → 仓库/索引残留幽灵项
+ *   F2 回收站彻底删除只删 COS + 写墓碑，不入硬删队列 → 其它设备复活
+ *   F3 COS 改名到已存在的 key 会在车型 payload 里留下重复 path
+ *   F4 COS 页删除 baseline 视频不入硬删队列 → mapping/Release 资产残留
+ * 运行：node tests/test_v103517_three_way_fix.js
+ */
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.resolve(__dirname, '..');
+const MOD = path.join(ROOT, 'js', '13-media-library.js');
+let pass = 0, fail = 0;
+const failures = [];
+function check(name, cond, extra) {
+  if (cond) { pass++; console.log('  [PASS] ' + name); }
+  else { fail++; failures.push(name); console.log('  [FAIL] ' + name + (extra !== undefined ? '  -> ' + extra : '')); }
+}
+function section(t) { console.log('\n========== ' + t + ' =========='); }
+
+const store = {};
+const localStorage = {
+  getItem: k => Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null,
+  setItem: (k, v) => { store[k] = String(v); },
+  removeItem: k => { delete store[k]; }
+};
+const PHOTO = 'vehicle_images/三向验证T4-1220/a.jpg';
+const PHOTO2 = 'vehicle_images/三向验证T4-1220/b.jpg';
+const VIDEO = 'media-library/baseline/tcgv_t4a1b2c3.mp4';
+const VEHICLES = [{ id: 9001, display: '三向验证T4-1220', photoPaths: [PHOTO], photoSections: ['exterior'], photoLabels: ['车头'], videoPaths: [] }];
+const sandbox = {
+  window: {}, console, localStorage, setTimeout, clearTimeout, Date,
+  fetch: () => Promise.reject(new Error('no net')),
+  VEHICLES,
+  TCG_CONFIG: { COS_PRIMARY_ENABLED: true, COS_STS_ENDPOINT: 'https://sts.example.com' },
+  canEdit: () => true,
+  markLocalDirty: () => {},
+  persistVehicles: () => Promise.resolve(),
+  showToast: () => {},
+  showConfirm: (t, m, f) => f(),
+  TCG_COS: {
+    upload: async () => ({}),
+    getCredentials: async () => ({}),
+    hasLinkKey: () => true,
+    head: async k => ({ exists: store['__exists__'] === k }),
+    serverHead: async k => ({ exists: store['__exists__'] === k }),
+    remove: async () => { delete store['__exists__']; return { ok: true }; },
+    removeObjects: async () => { delete store['__exists__']; return { ok: true }; },
+    buildKey: o => o.relPath || o.name,
+    sha256Hex: async () => 'abc'
+  },
+  downloadJsonFromDataFeishu: async () => null,
+  uploadJsonToDataFeishu: async () => {}
+};
+sandbox.window.localStorage = localStorage;
+sandbox.window.TCG_CONFIG = sandbox.TCG_CONFIG;
+sandbox.window.TCG_COS = sandbox.TCG_COS;
+vm.createContext(sandbox);
+vm.runInContext(fs.readFileSync(MOD, 'utf8'), sandbox, { filename: '13-media-library.js' });
+const ML = sandbox.window.MediaLibrary;
+function queue() {
+  const d = JSON.parse(store['tcg_media_delete_queue'] || '[]');
+  return Array.isArray(d) ? d : (d.items || []);
+}
+function reset() {
+  store['tcg_media_delete_queue'] = '[]';
+  store['tcg_media_registry'] = JSON.stringify({ version: 1, updatedAt: 1, rows: {} });
+  store['tcg_media_trash'] = JSON.stringify([]);
+  VEHICLES[0].photoPaths = [PHOTO]; VEHICLES[0].photoSections = ['exterior']; VEHICLES[0].photoLabels = ['车头']; VEHICLES[0].videoPaths = [];
+}
+
+section('T0 模块可用');
+check('T0a MediaLibrary 加载', !!ML);
+check('T0b COS 就绪', ML._cosReady());
+
+section('T1 COS 改名：去重 + 旧 key 入队 + 板块对齐');
+reset();
+ML.registryAdd({ path: PHOTO, kind: 'photo', vehicleId: 9001, display: '三向验证T4-1220', source: 'upload-cos' });
+// 目标 key 已同车引用（模拟重复改名），再加一条不同板块的照片
+VEHICLES[0].photoPaths.push(PHOTO2); VEHICLES[0].photoSections.push('interior'); VEHICLES[0].photoLabels.push('中控');
+ML.registryAdd({ path: PHOTO2, kind: 'photo', vehicleId: 9001, display: '三向验证T4-1220', source: 'upload-cos' });
+const r1 = ML.onCosObjectRenamed(PHOTO, PHOTO2);
+check('T1a 改名返回成功', r1.ok, JSON.stringify(r1));
+check('T1b 车型 path 不重复', VEHICLES[0].photoPaths.length === 1 && VEHICLES[0].photoPaths[0] === PHOTO2, JSON.stringify(VEHICLES[0].photoPaths));
+check('T1c 板块/标签与 path 长度一致', VEHICLES[0].photoSections.length === 1 && VEHICLES[0].photoLabels.length === 1, JSON.stringify(VEHICLES[0]));
+check('T1d 旧 key 入硬删队列', queue().some(i => i.path === PHOTO), JSON.stringify(queue()));
+
+section('T2 COS 删除 baseline 视频：必须入队');
+reset();
+store['__exists__'] = VIDEO;
+ML.registryAdd({ path: VIDEO, kind: 'video', vehicleId: 9001, display: '三向验证T4-1220', source: 'upload-cos' });
+VEHICLES[0].videoPaths.push(VIDEO);
+const r2 = ML.onCosObjectDeleted(VIDEO);
+check('T2a 删除返回成功', r2.ok, JSON.stringify(r2));
+check('T2b 视频引用已摘除', VEHICLES[0].videoPaths.length === 0);
+check('T2c baseline key 入硬删队列', queue().some(i => i.path === VIDEO && i.kind === 'video'), JSON.stringify(queue()));
+
+section('T3 回收站彻底删除：必须入队');
+reset();
+store['__exists__'] = PHOTO;
+ML.registryAdd({ path: PHOTO, kind: 'photo', vehicleId: 9001, display: '三向验证T4-1220', source: 'upload-cos' });
+ML.moveToTrash(PHOTO, 'user', 'photo', [{ id: 9001, display: '三向验证T4-1220' }]);
+ML.purgeFromTrash(PHOTO);
+setTimeout(function () {
+  check('T3a 回收站彻底删除已入硬删队列', queue().some(i => i.path === PHOTO), JSON.stringify(queue()));
+  check('T3b 车型引用已摘除', VEHICLES[0].photoPaths.length === 0, JSON.stringify(VEHICLES[0].photoPaths));
+  check('T3c 登记表墓碑已写', !!(ML.registryRow(PHOTO) && ML.registryRow(PHOTO).purgedAt));
+
+  console.log('\n==============================================');
+  console.log('三向闭环删除/改名修复回归: ' + pass + ' passed, ' + fail + ' failed');
+  if (fail) { console.log('失败项: ' + failures.join(' / ')); process.exit(1); }
+  console.log('全部通过 OK');
+}, 300);
