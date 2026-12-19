@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-19T07:37:05.639Z",
+  "generatedAt": "2026-12-19T08:13:11.039Z",
   "qiniu": {
     "bucket": "tcg-media",
     "cdnBase": "",
@@ -3098,8 +3098,8 @@
       "photos": [
         {
           "fileName": "测试同步T1B-1220_p1_2f77bf14.jpeg",
-          "sha256": "",
-          "size": 0,
+          "sha256": "ba00f06b1ff21ddb89c2b33b49782d5ad24467c88f79b3e6e259791e0f75af2a",
+          "size": 1795,
           "mime": "image/jpeg",
           "qiniuKey": ""
         }
@@ -4528,12 +4528,19 @@
       "vehicleIds": [
         96
       ]
+    },
+    "ba00f06b1ff21ddb89c2b33b49782d5ad24467c88f79b3e6e259791e0f75af2a": {
+      "qiniuKey": "",
+      "releaseAsset": "",
+      "vehicleIds": [
+        1797611367314774
+      ]
     }
   },
   "stats": {
     "vehicleCount": 104,
     "photoCount": 278,
     "videoCount": 53,
-    "totalBytes": 21911803
+    "totalBytes": 21913598
   }
 }

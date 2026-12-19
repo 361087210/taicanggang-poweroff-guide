@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-17T08:40:07.983Z",
+  "generatedAt": "2026-12-19T08:13:10.883Z",
   "source": "feishu:APP数据备份/vehicle_images",
-  "count": 26,
+  "count": 27,
   "photos": [
     {
       "name": "奇瑞捷途JETOUR(G700-GAIA)_p1_5484a3d1.jpeg",
@@ -237,6 +237,15 @@
       "relPath": "vehicle_images/比亚迪鲨鱼皮卡（SHARK）/比亚迪鲨鱼皮卡（SHARK）_p1_4d3599e1.jpg",
       "syncedAt": "2026-11-24T12:42:56.153Z",
       "releaseAsset": "比亚迪鲨鱼皮卡（SHARK）_p1_4d3599e1.jpg"
+    },
+    {
+      "name": "测试同步T1B-1220_p1_2f77bf14.jpeg",
+      "bytes": 1795,
+      "sha256": "ba00f06b1ff21ddb89c2b33b49782d5ad24467c88f79b3e6e259791e0f75af2a",
+      "feishuToken": "WFzib0qmMoIV2Mxr6GxcQgf7n2f",
+      "relPath": "vehicle_images/测试同步T1B-1220/测试同步T1B-1220_p1_2f77bf14.jpeg",
+      "syncedAt": "2026-12-19T08:13:09.594Z",
+      "releaseAsset": "测试同步T1B-1220_p1_2f77bf14.jpeg"
     }
   ]
 }
