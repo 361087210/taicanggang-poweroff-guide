@@ -8,6 +8,15 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.35.14',
+    date: '2026-12-19',
+    highlight: '回收站 + 版本回滚一致性',
+    features: [
+      '回收站(车型+媒体) 与 版本回滚一致性；与 v10.35.13 功能一致，重打发布以对齐主干数据与两端错配门禁',
+      '说明: 本版本由云端 AI 修复流水线按组长审批的反馈方案自动生成, 经全量测试门禁与 PR 合并后发版'
+    ]
+  },
+  {
     version: 'V10.35.13',
     date: '2026-12-19',
     highlight: '回收站 + 版本回滚一致性',
@@ -1047,7 +1056,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.35.13'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.35.14'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 
