@@ -49,6 +49,26 @@ def pack(zip_path=ZIP):
     return zip_path
 
 
+def _obj_get(obj, name, default=None):
+    """腾讯云 SDK 响应对象: 优先属性访问(对象无 to_json), 兼容 dict"""
+    if isinstance(obj, dict):
+        return obj.get(name, default)
+    return getattr(obj, name, default)
+
+
+def _resp_dict(resp):
+    """把 GetFunction 响应收敛成脚本需要的字段, 避免依赖 to_json"""
+    env = _obj_get(resp, 'Environment')
+    variables = _obj_get(env, 'Variables') or {}
+    return {
+        'Handler': _obj_get(resp, 'Handler'),
+        'Runtime': _obj_get(resp, 'Runtime'),
+        'ModTime': _obj_get(resp, 'ModTime'),
+        'Status': _obj_get(resp, 'Status'),
+        'Environment': {'Variables': dict(variables)},
+    }
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--function', default='cos-sts')
@@ -101,7 +121,7 @@ def main():
         q = models.GetFunctionRequest()
         q.FunctionName = args.function
         q.Namespace = args.namespace
-        cfg = json.loads(client.GetFunction(q).to_json())
+        cfg = _resp_dict(client.GetFunction(q))
     except Exception as e:
         log('[deploy] GetFunction 失败(检查密钥是否有 SCF 读权限, 或函数名/地域是否匹配): %s' % e)
         return 1
@@ -125,7 +145,7 @@ def main():
         req.ZipFile = base64.b64encode(open(zip_path, 'rb').read()).decode('utf-8')
         req.Publish = False
         r = client.UpdateFunctionCode(req)
-        log('[deploy] UpdateFunctionCode 已提交: ' + r.to_json()[:300])
+        log('[deploy] UpdateFunctionCode 已提交: RequestId=%s' % _obj_get(r, 'RequestId', 'n/a'))
     except Exception as e:
         log('[deploy] UpdateFunctionCode 失败: %s' % e)
         return 1
@@ -138,7 +158,7 @@ def main():
             q2 = models.GetFunctionRequest()
             q2.FunctionName = args.function
             q2.Namespace = args.namespace
-            cfg2 = json.loads(client.GetFunction(q2).to_json())
+            cfg2 = _resp_dict(client.GetFunction(q2))
         except Exception as e:
             log('[deploy] 回读失败: %s' % e)
             continue
