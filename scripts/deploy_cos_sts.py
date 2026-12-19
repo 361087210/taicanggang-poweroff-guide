@@ -59,13 +59,22 @@ def _obj_get(obj, name, default=None):
 def _resp_dict(resp):
     """把 GetFunction 响应收敛成脚本需要的字段, 避免依赖 to_json"""
     env = _obj_get(resp, 'Environment')
-    variables = _obj_get(env, 'Variables') or {}
+    raw = _obj_get(env, 'Variables') or {}
+    variables = {}
+    if isinstance(raw, dict):
+        variables = dict(raw)
+    else:
+        # SDK 返回 [{'Key':..,'Value':..}] 列表
+        for item in raw:
+            k = _obj_get(item, 'Key')
+            if k is not None:
+                variables[k] = _obj_get(item, 'Value')
     return {
         'Handler': _obj_get(resp, 'Handler'),
         'Runtime': _obj_get(resp, 'Runtime'),
         'ModTime': _obj_get(resp, 'ModTime'),
         'Status': _obj_get(resp, 'Status'),
-        'Environment': {'Variables': dict(variables)},
+        'Environment': {'Variables': variables},
     }
 
 
