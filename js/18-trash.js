@@ -115,14 +115,27 @@ function restoreVehicleFromTrash(id) {
   }
   State.pushVehicle(v);
 
-  // 媒体: 删除时被级联移入回收站的, 恢复车型时一并摘墓碑(只摘引用墓碑, 不动文件)
+  // 媒体: 删除时被级联移入回收站的, 恢复车型时一并从「媒体回收站」退回资源库。
+  // V10.35.15 修复: 旧实现只调 registryRestore(只清登记表墓碑), 媒体回收站记录
+  // (tcg_media_trash) 仍在, isTrashed() 依旧为真 -> 车型恢复了但照片/视频在资源库
+  // 里仍显示为已删除, 车型详情也看不到, 与原版本表现不一致。
+  // 现在: 在媒体回收站里的走 restoreFromTrash(摘墓碑 + 移出回收站 + 调度同步),
+  // 只在登记表里有墓碑的(共享媒体等)退回 registryRestore。
   try {
     const paths = []
       .concat(Array.isArray(rec.media && rec.media.photos) ? rec.media.photos : [])
       .concat(Array.isArray(rec.media && rec.media.videos) ? rec.media.videos : []);
-    if (window.MediaLibrary && typeof MediaLibrary.registryRestore === 'function') {
-      paths.forEach(function (p) { try { MediaLibrary.registryRestore(p); } catch (e) {} });
-    }
+    paths.forEach(function (p) {
+      try {
+        if (typeof MediaLibrary === 'undefined' || !MediaLibrary) return;
+        if (typeof MediaLibrary.isTrashed === 'function' && MediaLibrary.isTrashed(p) &&
+          typeof MediaLibrary.restoreFromTrash === 'function') {
+          MediaLibrary.restoreFromTrash(p);
+        } else if (typeof MediaLibrary.registryRestore === 'function') {
+          MediaLibrary.registryRestore(p);
+        }
+      } catch (e) { console.warn('[回收站] 恢复媒体失败:', p, e && e.message); }
+    });
   } catch (e) { console.warn('[回收站] 恢复媒体墓碑失败:', e && e.message); }
 
   // 清 del 意图 → 标 add: 云端同步会把车当作待新增上传, 而不是继续按删除处理

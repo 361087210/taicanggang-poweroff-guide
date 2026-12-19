@@ -537,9 +537,9 @@ function _photoLabel(v,i){
   return `照片 ${i+1}`;
 }
 function _renderVehicleDetail(id){
-  const v=VEHICLES.find(x=>x.id===id);
+  const v=VEHICLES.find(x=>String(x.id)===String(id));
   if(!v)return;
-  state.currentVehicleId=id;
+  state.currentVehicleId=v.id;
   state.currentVehicleIndex=VEHICLES.indexOf(v);
   if(!state.recentVehicles.includes(id)){state.recentVehicles.unshift(id);state.recentVehicles=state.recentVehicles.slice(0,5);}
   try{localStorage.setItem('tcg_recent_vehicles',JSON.stringify(state.recentVehicles));}catch(e){/* 持久化异常忽略 */} // V10.16: 最近查看重启保留
@@ -843,7 +843,7 @@ function _delOption(idx){
 function openEditVehicle(id){
   if(!canEdit()){showToast('组员账号无编辑权限');return;}
   state.isEditing=!!id;
-  const v=id?VEHICLES.find(x=>x.id===id):null;
+  const v=id?VEHICLES.find(x=>String(x.id)===String(id)):null;
   document.getElementById('edit-title').textContent=id?'编辑车辆':'添加车辆';
   document.getElementById('edit-content').innerHTML=`
     <div class="space-y-4">

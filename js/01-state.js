@@ -353,7 +353,7 @@ const State={
    * @returns {object|null} 更新后的车辆对象
    */
   updateVehicle(id,patch){
-    const v=VEHICLES.find(x=>x.id===id);
+    const v=VEHICLES.find(x=>String(x.id)===String(id));
     if(!v)return null;
     Object.assign(v,patch);
     this._enqueuePersist(); // V10.6.0 问题4: 同上; V10.32.0 改走串行队列
@@ -370,7 +370,7 @@ const State={
    * @returns {{shared:Array<string>, exclusive:Array<string>}} 共享/独享的 fileName 列表
    */
   mediaShare(id){
-    const v=VEHICLES.find(x=>x.id===id);
+    const v=VEHICLES.find(x=>String(x.id)===String(id));
     if(!v)return {shared:[],exclusive:[],sharedVehicles:[]};
     const manifest=(typeof window!=='undefined'&&window.__MEDIA_MANIFEST__)||null;
     if(!manifest||!Array.isArray(manifest.vehicles))return {shared:[],exclusive:[],sharedVehicles:[]};
@@ -407,7 +407,7 @@ const State={
    * @returns {boolean} 是否删除成功
    */
   removeVehicle(id){
-    const idx=VEHICLES.findIndex(v=>v.id===id);
+    const idx=VEHICLES.findIndex(v=>String(v.id)===String(id));
     if(idx>-1){const removed=VEHICLES[idx];VEHICLES.splice(idx,1);this._enqueuePersist();
       if(typeof markLocalDirty==='function')markLocalDirty(id,'del');   // V10.31.2: 未上云前禁止被云端记录"复活"
       if(window.Audit&&window.Audit.track)window.Audit.track('vehicle.delete','vehicle',id,{brand:removed.brand,display:removed.display});return true;} // V10.6.0 问题4: 删除同步持久化

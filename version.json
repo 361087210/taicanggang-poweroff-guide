@@ -1,9 +1,11 @@
 {
-  "version": "10.35.14",
-  "versionCode": 103514,
+  "version": "10.35.15",
+  "versionCode": 103515,
   "apkSize": "19.7MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.14/tcg_poweroff_v10.35.14.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.15/tcg_poweroff_v10.35.15.apk",
   "releaseNotes": [
+    "【V10.35.15】修复回收站恢复后媒体仍在媒体回收站、车型恢复后媒体不可见；State 车型查找统一字符串比较，避免字符串 id 静默删除/编辑失败",
+    "【V10.35.15】回收站恢复一致性 + id 健壮性",
     "【V10.35.14】回收站(车型+媒体) 与 版本回滚一致性；与 v10.35.13 功能一致，重打发布以对齐主干数据与两端错配门禁",
     "【V10.35.14】回收站 + 版本回滚一致性",
     "【V10.35.13】新增车型回收站：被删除车型信息与关联媒体可恢复；版本管理器回滚一致性守卫",
