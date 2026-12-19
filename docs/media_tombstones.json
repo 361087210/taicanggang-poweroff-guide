@@ -1,14 +1,32 @@
 {
  "schemaVersion": 1,
  "paths": [
-  "media-library/baseline/tcgv_f68be9db.mp4"
+  "media-library/baseline/tcgv_f68be9db.mp4",
+  "vehicle_images/三向闭环1219B/b3_p.jpg",
+  "vehicle_images/三向闭环1219B/三向闭环1219B_p1_a2f0102e.jpeg",
+  "vehicle_images/三向闭环1219B/三向闭环1219B_p2_55212cb0.jpg"
  ],
  "items": [
   {
    "path": "media-library/baseline/tcgv_f68be9db.mp4",
    "at": "2026-12-17T07:37:36.622Z",
    "reason": "purge-key"
+  },
+  {
+   "path": "vehicle_images/三向闭环1219B/三向闭环1219B_p1_a2f0102e.jpeg",
+   "at": "2026-12-19T10:02:05.260Z",
+   "reason": "purge-key"
+  },
+  {
+   "path": "vehicle_images/三向闭环1219B/三向闭环1219B_p2_55212cb0.jpg",
+   "at": "2026-12-19T10:02:05.260Z",
+   "reason": "purge-key"
+  },
+  {
+   "path": "vehicle_images/三向闭环1219B/b3_p.jpg",
+   "at": "2026-12-19T10:02:05.260Z",
+   "reason": "purge-key"
   }
  ],
- "updatedAt": "2026-12-17T07:37:36.622Z"
+ "updatedAt": "2026-12-19T10:02:05.260Z"
 }
