@@ -6,6 +6,28 @@
  * 不变量: 函数名/签名100%保留,顶层function声明挂window供onclick裸调用
  * =========================================================== */
 /* ===========================================================
+ * V10.35.11 导出媒体视图统一 (三向一致性)
+ * -----------------------------------------------------------
+ * 问题: 资源库上传 / COS 挂归属只写「媒体登记表」, 车型 photoPaths/videoPaths
+ *   仅是发版基线。详情页渲染走 mediaViewPaths 合并两者, 但导出链(Excel/Word/
+ *   PDF/HTML/批量)全部只读基线 → 同一台车"详情能看到 3 张图, 导出的表格里只有 1 张",
+ *   分享给现场人员就丢媒体。
+ * 修法: 导出侧一律走同一合并视图, 与详情页保持单一真源。
+ * =========================================================== */
+function exportPhotoPaths(v){
+  try{
+    if(typeof mediaViewPaths==='function')return mediaViewPaths(v,'photo')||[];
+  }catch(e){/* 退化基线 */}
+  return (v&&Array.isArray(v.photoPaths))?v.photoPaths.slice():[];
+}
+function exportVideoPaths(v){
+  try{
+    if(typeof mediaViewPaths==='function')return mediaViewPaths(v,'video')||[];
+  }catch(e){/* 退化基线 */}
+  return (v&&Array.isArray(v.videoPaths))?v.videoPaths.slice():[];
+}
+
+/* ===========================================================
  * 导出组件按需加载 (V10.26.0)
  * -----------------------------------------------------------
  * 为什么: xlsx 861KB + jsPDF 356KB + autotable + html-docx 406KB + html2canvas 194KB
@@ -376,16 +398,16 @@ function generateExcelSingle(v,photoMap){
   // Sheet3 媒体资源: 类型/路径说明,路径截断120字符(过长的blob路径会撑爆单元格)
   // 对齐APK: 车辆图片每张一行,视频每条一行,无则单行"无"兜底
   const mediaRows=[['类型','路径/说明']];
-  if((v.photoPaths||[]).length)v.photoPaths.forEach(p=>mediaRows.push(['车辆图片',String(p).slice(0,120)]));
+  if(exportPhotoPaths(v).length)exportPhotoPaths(v).forEach(p=>mediaRows.push(['车辆图片',String(p).slice(0,120)]));
   else mediaRows.push(['车辆图片','无']);
-  if((v.videoPaths||[]).length)v.videoPaths.forEach(p=>mediaRows.push(['视频',String(p).slice(0,120)]));
+  if(exportVideoPaths(v).length)exportVideoPaths(v).forEach(p=>mediaRows.push(['视频',String(p).slice(0,120)]));
   else mediaRows.push(['视频','无']);
   const wsMedia=XLSX.utils.aoa_to_sheet(mediaRows);
   wsMedia['!cols']=[{wch:12},{wch:80}];
   XLSX.utils.book_append_sheet(wb,wsMedia,'媒体资源');
   // Sheet4 车辆照片(V5.9.0): 标题+统计行,照片以DrawingML锚点真实内嵌
   // 布局: 4列×2行网格,每张180×135px;列间隔4个默认列宽,行间隔9个默认行高(已原型验证)
-  const photoList=v.photoPaths||[];
+  const photoList=exportPhotoPaths(v);
   const embedded=photoList.filter(p=>photoMap&&photoMap[p]);
   const photoRows=[['车辆照片'],[`【${v.display}】照片 ${photoList.length}张`]];
   if(photoList.length===0)photoRows.push(['无']);
@@ -407,7 +429,7 @@ function generateExcelSingle(v,photoMap){
     return withPhotos;
   }catch(e){
     console.warn('[导出]Excel照片内嵌失败,回退无图版本:',e.message||e);
-    showToast('Excel照片内嵌失败,已导出不含照片版本');
+    showToast('Excel照片内嵌失败,已导出不含照片版本', { type:'error' });
     return u8;
   }
 }
@@ -453,8 +475,8 @@ function generateExcelBatch(vehicles,photoMap){
     (v.steps||[]).forEach((s,i)=>rows.push([`步骤${i+1}`,s]));
     if(v.remarks)rows.push(['备注',v.remarks]);
     // V5.9.0: 照片统计行(接收方在汇总层即可知照片是否已内嵌)
-    const embeddedList=(v.photoPaths||[]).filter(p=>photoMap&&photoMap[p]);
-    rows.push(['照片',`${(v.photoPaths||[]).length}张${embeddedList.length?`(已内嵌${Math.min(embeddedList.length,4)}张)`:''}`]);
+    const embeddedList=exportPhotoPaths(v).filter(p=>photoMap&&photoMap[p]);
+    rows.push(['照片',`${exportPhotoPaths(v).length}张${embeddedList.length?`(已内嵌${Math.min(embeddedList.length,4)}张)`:''}`]);
     const photoStartRow=rows.length+1; // 统计行下空1行起放照片
     for(let i=0;i<20;i++)rows.push([]); // 预留照片绘制区(2行×9行高)
     embeddedList.slice(0,4).forEach((p,i)=>{
@@ -475,7 +497,7 @@ function generateExcelBatch(vehicles,photoMap){
     return withPhotos;
   }catch(e){
     console.warn('[导出]批量Excel照片内嵌失败,回退无图版本:',e.message||e);
-    showToast('Excel照片内嵌失败,已导出不含照片版本');
+    showToast('Excel照片内嵌失败,已导出不含照片版本', { type:'error' });
     return u8;
   }
 }
@@ -643,6 +665,19 @@ async function fetchPhotoDataURL(path){
       }
     }catch(e){/* 本地未命中,继续云端回退 */}
   }
+  // 源①.5: COS 直链(资源库上传/详情上传的照片只存在于对象存储, 打包目录里没有)
+  if(!result&&typeof window.mediaCosPhotoUrl==='function'&&!/^data:/i.test(path)){
+    try{
+      const cosUrl=window.mediaCosPhotoUrl(path);
+      if(/^https:\/\//i.test(cosUrl)){
+        const cr=await fetch(cosUrl);
+        if(cr.ok){
+          const cb=await cr.blob();
+          if(cb&&cb.size>100)result=await blobToDataURL(cb);
+        }
+      }
+    }catch(e){/* CORS/离线: 继续飞书兜底 */}
+  }
   // 源②: 飞书云端(组长上传的真实照片, 本地未命中时兜底)
   if(!result)result=await fetchFeishuPhotoDataURL(fileName);
   _exportPhotoCache[path]=result;
@@ -661,7 +696,7 @@ async function fetchPhotoDataURL(path){
 async function preparePhotoMap(vehicles,perVehicleLimit){
   const limit=perVehicleLimit||8;
   const paths=[];
-  vehicles.forEach(v=>{(v.photoPaths||[]).slice(0,limit).forEach(p=>{
+  vehicles.forEach(v=>{exportPhotoPaths(v).slice(0,limit).forEach(p=>{
     if(paths.indexOf(p)<0)paths.push(p);
   });});
   const map={};
@@ -809,9 +844,9 @@ async function generateDocxOOXML(vehicles,photoMap){
     body.push(_docxPara('集装箱: '+(v.keyContainer||[]).join('; '),{sizePt:11}));
     if(v.keyPhotoRemark)body.push(_docxPara('车钥匙备注: '+v.keyPhotoRemark,{sizePt:11,color:'6B7280'}));
     if(v.remarks)body.push(_docxPara('备注: '+v.remarks,{sizePt:11,color:'D97706',spaceBefore:'120'}));
-    if((v.photoPaths||[]).length){
+    if(exportPhotoPaths(v).length){
       body.push(_docxPara('车辆照片',{bold:true,sizePt:14,color:'1E40AF',spaceBefore:'240'}));
-      for(const p of v.photoPaths){
+      for(const p of exportPhotoPaths(v)){
         const dataUrl=photoMap&&photoMap[p];
         if(dataUrl){
           const img=await embedPhoto(dataUrl);
@@ -820,16 +855,16 @@ async function generateDocxOOXML(vehicles,photoMap){
         body.push(_docxPara('[照片未能内嵌: '+String(p).split('/').pop()+']',{sizePt:9,color:'999999'}));
       }
     }
-    if((v.videoPaths||[]).length){
+    if(exportVideoPaths(v).length){
       body.push(_docxPara('视频资源',{bold:true,sizePt:14,color:'1E40AF',spaceBefore:'240'}));
-      v.videoPaths.forEach(vp=>body.push(_docxPara('视频: '+vp,{sizePt:10})));
+      exportVideoPaths(v).forEach(vp=>body.push(_docxPara('视频: '+vp,{sizePt:10})));
     }
     body.push(_docxPara('太仓港车辆断电指导APP · 生成于 '+new Date().toLocaleString('zh-CN'),{sizePt:9,color:'999999',spaceBefore:'360'}));
   }else{
     body.push(_docxPara('太仓港车辆断电指导 - 批量导出 ('+vehicles.length+'条)',{bold:true,sizePt:16,color:'1E40AF'}));
     body.push(_docxTable([
       ['ID','品牌','车系','配置','显示名称','动力','断电位置','步骤','照片','视频'],
-      ...vehicles.map(v=>[String(v.id),v.brand,v.series,v.config,v.display,v.powerType,v.position,String((v.steps||[]).length),String(v.photos||0),String(v.videos||0)])
+      ...vehicles.map(v=>[String(v.id),v.brand,v.series,v.config,v.display,v.powerType,v.position,String((v.steps||[]).length),String(exportPhotoPaths(v).length),String(exportVideoPaths(v).length)])
     ]));
     // V10.15.4 反馈7: 批量导出在总表后追加每车含图分表,与详情页导出一致
     for(const v of vehicles){
@@ -844,8 +879,8 @@ async function generateDocxOOXML(vehicles,photoMap){
       (v.steps||[]).forEach((s,i)=>body.push(_docxPara((i+1)+'. '+s,{sizePt:11})));
       if(v.remarks)body.push(_docxPara('备注: '+v.remarks,{sizePt:11,color:'D97706',spaceBefore:'120'}));
       // V10.15.7: 批量导出Word不含图片,仅显示照片数量(避免文档体积过大+分享超限)
-      if((v.photoPaths||[]).length){
-        body.push(_docxPara('车辆照片: '+(v.photoPaths||[]).length+'张',{sizePt:11,color:'6B7280',spaceBefore:'120'}));
+      if(exportPhotoPaths(v).length){
+        body.push(_docxPara('车辆照片: '+exportPhotoPaths(v).length+'张',{sizePt:11,color:'6B7280',spaceBefore:'120'}));
       }
     }
     body.push(_docxPara('太仓港车辆断电指导APP · 生成于 '+new Date().toLocaleString('zh-CN'),{sizePt:9,color:'999999',spaceBefore:'360'}));
@@ -889,12 +924,12 @@ function _buildExportHtml(vehicles,photoMap,opts){
   if(isSingle){
     const v=vehicles[0];
     // V5.3.2: 内嵌base64照片;未命中的照片降级为文字占位而非破图
-    const photoHtml=(v.photoPaths||[]).map(p=>{
+    const photoHtml=exportPhotoPaths(v).map(p=>{
       const dataUrl=photoMap&&photoMap[p];
       if(dataUrl)return `<img src="${dataUrl}" style="max-width:440px;max-height:330px;margin:5px 0;display:block;"/>`;
       return `<p style="color:#999;font-size:9pt;">[照片未能内嵌: ${String(p).split('/').pop()}]</p>`;
     }).join('');
-    const videoHtml=(v.videoPaths||[]).map(vp=>`<p>视频: ${vp}</p>`).join('');
+    const videoHtml=exportVideoPaths(v).map(vp=>`<p>视频: ${vp}</p>`).join('');
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
     body{font-family:'微软雅黑','Noto Sans CJK SC',sans-serif;font-size:12pt;margin:24px;color:#111;}
     h1{color:#1e40af;font-size:18pt;}h2{color:#1e40af;font-size:14pt;margin-top:15px;}
@@ -918,16 +953,16 @@ function _buildExportHtml(vehicles,photoMap,opts){
     <p style="margin-top:20px;color:#999;font-size:9pt;">太仓港车辆断电指导APP · 生成于 ${new Date().toLocaleString('zh-CN')}</p>
     </body></html>`;
   }
-  const rows=vehicles.map(v=>`<tr><td>${v.id}</td><td>${v.brand}</td><td>${v.series}</td><td>${v.config}</td><td>${v.display}</td><td>${v.powerType}</td><td>${v.position}</td><td>${(v.steps||[]).length}</td><td>${(v.photoPaths||[]).length}</td><td>${(v.videoPaths||[]).length}</td></tr>`).join('');
+  const rows=vehicles.map(v=>`<tr><td>${v.id}</td><td>${v.brand}</td><td>${v.series}</td><td>${v.config}</td><td>${v.display}</td><td>${v.powerType}</td><td>${v.position}</td><td>${(v.steps||[]).length}</td><td>${exportPhotoPaths(v).length}</td><td>${exportVideoPaths(v).length}</td></tr>`).join('');
   // V10.15.7 反馈: 批量导出Word不含图片(includeImages=false时仅显示照片数量),PDF保持含图
   const detailHtml=vehicles.map(v=>{
-    const photoCount=(v.photoPaths||[]).length;
-    const photoHtml=includeImages?(v.photoPaths||[]).map(p=>{
+    const photoCount=exportPhotoPaths(v).length;
+    const photoHtml=includeImages?exportPhotoPaths(v).map(p=>{
       const dataUrl=photoMap&&photoMap[p];
       if(dataUrl)return `<img src="${dataUrl}" style="max-width:440px;max-height:330px;margin:5px 0;display:block;"/>`;
       return `<p style="color:#999;font-size:9pt;">[照片未能内嵌: ${String(p).split('/').pop()}]</p>`;
     }).join(''):'';
-    const videoHtml=(v.videoPaths||[]).map(vp=>`<p>视频: ${vp}</p>`).join('');
+    const videoHtml=exportVideoPaths(v).map(vp=>`<p>视频: ${vp}</p>`).join('');
     const photoBlock=includeImages
       ?(photoHtml?`<h2 style="color:#1e40af;font-size:12pt;">车辆照片</h2>${photoHtml}`:'')
       :(photoCount?`<h2 style="color:#1e40af;font-size:12pt;">车辆照片</h2><p style="color:#6B7280;font-size:11pt;">共 ${photoCount} 张</p>`:'');
@@ -1084,15 +1119,15 @@ function generatePDFLegacy(vehicles,photoMap){
       y=doc.lastAutoTable.finalY+3;
     }
     if(v.remarks){doc.setFontSize(9);doc.setTextColor(217,119,6);doc.text('备注: '+v.remarks,14,y+5);y+=10;}
-    if(v.photoPaths&&v.photoPaths.length){
+    if(exportPhotoPaths(v).length){
       doc.setFontSize(10);doc.setTextColor(100,100,100);
-      doc.text('照片: '+v.photoPaths.length+'张',14,y+5);
+      doc.text('照片: '+exportPhotoPaths(v).length+'张',14,y+5);
       y+=10;
       // V5.3.2: 真实图片内嵌(3列×60×45mm网格,逐行推进坐标+自动分页);
       // 未命中的照片打印文件名占位,保持信息完整可追溯
       const labels=['前脸','车尾','钥匙','断电位'];
       let ty=y;
-      v.photoPaths.forEach((p,i)=>{
+      exportPhotoPaths(v).forEach((p,i)=>{
         const dataUrl=photoMap&&photoMap[p];
         const col=i%3;
         if(col===0&&ty+50>282){doc.addPage();ty=20;}
@@ -1111,19 +1146,19 @@ function generatePDFLegacy(vehicles,photoMap){
           doc.setFontSize(8);doc.setTextColor(150,150,150);
           doc.text(`[${i+1}] ${String(p).split('/').pop()}(未能内嵌)`,x,ty+5);
         }
-        if(col===2||i===v.photoPaths.length-1)ty+=50;
+        if(col===2||i===exportPhotoPaths(v).length-1)ty+=50;
       });
       y=ty+5;
     }
-    if(v.videoPaths&&v.videoPaths.length){
-      doc.text('视频: '+v.videoPaths.join(', '),14,y+5);
+    if(exportVideoPaths(v).length){
+      doc.text('视频: '+exportVideoPaths(v).join(', '),14,y+5);
     }
     doc.setFontSize(8);doc.setTextColor(150,150,150);
     doc.text('太仓港车辆断电指导APP · '+new Date().toLocaleString('zh-CN'),14,287);
   }else{
     doc.setFontSize(16);doc.setTextColor(30,64,175);
     doc.text(`车辆断电指导 - 批量导出 (${vehicles.length}条)`,14,20);
-    const body=vehicles.map(v=>[String(v.id),v.brand,v.series,v.config,v.display,v.powerType,v.position,String(v.steps.length),String(v.photos||0),String(v.videos||0)]);
+    const body=vehicles.map(v=>[String(v.id),v.brand,v.series,v.config,v.display,v.powerType,v.position,String(v.steps.length),String(exportPhotoPaths(v).length),String(exportVideoPaths(v).length)]);
     doc.autoTable({startY:28,theme:'striped',headStyles:{fillColor:[30,64,175],fontSize:8},
       bodyStyles:{fontSize:7},head:[['ID','品牌','车系','配置','显示名称','动力','断电位置','步骤','照片','视频']],body:body});
     doc.setFontSize(8);doc.setTextColor(150,150,150);
@@ -1222,7 +1257,7 @@ async function exportData(format){
   /* V10.26.0: 导出组件按需加载(首次导出约 1.8MB, 之后走浏览器缓存/SW 预缓存) */
   if(format==='excel'||format==='pdf'||format==='word'){ await ensureExportLibs(); }
   if((format==='excel'&&!window.XLSX)||(format==='pdf'&&!window.jspdf)||(format==='word'&&!window._htmlDocxReady&&typeof htmlDocx==='undefined')){
-    showToast(names[format]+'库加载失败，正在使用降级方案...');
+    showToast(names[format]+'库加载失败，正在使用降级方案...', { type:'error' });
   }
   const selectedVehicles=VEHICLES.filter(v=>state.selectedVehicles.has(v.id));
   /* V10.31.1 需求13.3: 导出属数据变动, 统一走 ProgressHub 进度+结果弹窗 */
@@ -1273,7 +1308,7 @@ async function exportData(format){
     if(P)P.success('导出完成','已生成 '+(names[format]||format)+' 文件');
   }catch(err){
     console.error('批量导出失败:',err);
-    showToast(`导出 ${names[format]} 失败: `+(err&&err.message?err.message:'未知错误'));
+    showToast(`导出 ${names[format]} 失败: `+(err&&err.message?err.message:'未知错误'), { type:'error' });
     if(P)P.fail('导出失败: '+(err&&err.message?err.message:'未知错误'),err);
   }finally{
     setExportLoading('batch',null);
@@ -1294,7 +1329,7 @@ async function exportSingle(format){
   /* V10.26.0: 同上, 按需加载导出组件 */
   if(format==='excel'||format==='pdf'||format==='word'){ await ensureExportLibs(); }
   if((format==='excel'&&!window.XLSX)||(format==='pdf'&&!window.jspdf)||(format==='word'&&!window._htmlDocxReady&&typeof htmlDocx==='undefined')){
-    showToast(names[format]+'库加载失败，正在使用降级方案...');
+    showToast(names[format]+'库加载失败，正在使用降级方案...', { type:'error' });
   }
   setExportLoading('detail',format);
   let shared=false; // shareFile返回值: true=系统分享面板已调起
@@ -1331,7 +1366,7 @@ async function exportSingle(format){
     if(P)P.success('导出完成','已生成 '+v.display+' 的 '+(names[format]||format)+' 文件');
   }catch(err){
     console.error('单车导出失败:',err);
-    showToast(`导出 ${names[format]} 失败: `+(err&&err.message?err.message:'未知错误'));
+    showToast(`导出 ${names[format]} 失败: `+(err&&err.message?err.message:'未知错误'), { type:'error' });
     if(P)P.fail('导出失败: '+(err&&err.message?err.message:'未知错误'),err);
   }finally{
     setExportLoading('detail',null);
@@ -1358,7 +1393,7 @@ async function shareBackup(){
     addSyncLog(`分享备份完成 · ${VEHICLES.length}条车辆数据`,'blue');
   }catch(err){
     console.error('分享备份失败:',err);
-    showToast('备份文件生成失败: '+(err&&err.message?err.message:'未知错误'));
+    showToast('备份文件生成失败: '+(err&&err.message?err.message:'未知错误'), { type:'error' });
   }finally{
     state.backupExporting=false;
     if(btn){btn.disabled=false;btn.lastChild.textContent='分享备份';}
