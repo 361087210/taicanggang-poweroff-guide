@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-19T17:50:47.475Z",
+ "generatedAt": "2026-12-19T18:46:43.829Z",
  "dir": "../../../../../tmp/videos",
  "videos": {
   "tcgv_0267256ec1.mp4": {
@@ -406,6 +406,33 @@
    "sha256": "b348d820f618e720877ea5e5c853e3a383732d70547d3cd286425d3709bb99d7",
    "size": 6333627,
    "asset": "tcgv_f543b57fde.mp4"
+  },
+  "tcgv_ac4b41ffc4.mp4": {
+   "sha256": "ac4b41ffc40960cf67cd36ba5669e03e251ad5981b1fb1ce3f4131d7ddc7d997",
+   "size": 3100111
+  },
+  "长安深蓝(G318)_v2.mp4": {
+   "sha256": "ac4b41ffc40960cf67cd36ba5669e03e251ad5981b1fb1ce3f4131d7ddc7d997",
+   "size": 3100111,
+   "asset": "tcgv_ac4b41ffc4.mp4"
+  },
+  "tcgv_ad959cdfbe.mp4": {
+   "sha256": "ad959cdfbef2d7214af6783e64e30cd29cbb9e71a0f228848ad38d1b57157a58",
+   "size": 2391946
+  },
+  "长安启源(EADO_PLUS)_v2_4ffd5489.mp4": {
+   "sha256": "ad959cdfbef2d7214af6783e64e30cd29cbb9e71a0f228848ad38d1b57157a58",
+   "size": 2391946,
+   "asset": "tcgv_ad959cdfbe.mp4"
+  },
+  "tcgv_b64fa3bde4.mp4": {
+   "sha256": "b64fa3bde4aa07034e8ae34a585dc280770e90824db5726cc27dfa3cd7550920",
+   "size": 14970
+  },
+  "测试同步T1B-1220_v1_75dc043f.mp4": {
+   "sha256": "b64fa3bde4aa07034e8ae34a585dc280770e90824db5726cc27dfa3cd7550920",
+   "size": 14970,
+   "asset": "tcgv_b64fa3bde4.mp4"
   }
  }
 }
