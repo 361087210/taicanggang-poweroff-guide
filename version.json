@@ -5,6 +5,7 @@
   "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.17/tcg_poweroff_v10.35.17.apk",
   "releaseNotes": [
     "【V10.35.17】三向闭环删除/改名一致性：COS 改名去重并对齐照片板块/标签，旧 key 补投硬删队列；回收站彻底删除与 baseline 视频删除同样入队，杜绝仓库/索引残留与跨设备复活",
+    "【V10.35.17】修复关于页版本历史条目数组语法错误（V10.35.16 分号误用导致 11-about.js 解析失败），关于页恢复渲染",
     "【V10.35.17】三向闭环删除/改名一致性修复",
     "【V10.35.16】修复无飞书环境下媒体硬删队列不收敛：删除队列增加客户端直连 COS 删除，并以服务端 HEAD 确认对象不存在才标记完成，避免中文 key 客户端 head 误报导致 pending 长期残留",
     "【V10.35.16】删除队列直删 + 中文 key 服务端 HEAD 校验",

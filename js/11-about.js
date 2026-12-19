@@ -13,7 +13,8 @@ const VERSION_HISTORY = [
     highlight: '三向闭环删除/改名一致性修复',
     features: [
       'COS 页改名到已引用 key 不再产生重复车型引用，照片板块/标签同步对齐；旧 key 补投硬删队列收敛仓库与索引',
-      '回收站彻底删除、COS 删除 baseline 视频均补投硬删队列，避免仓库/映射/Release 资产残留与其它设备复活'
+      '回收站彻底删除、COS 删除 baseline 视频均补投硬删队列，避免仓库/映射/Release 资产残留与其它设备复活',
+      '修复 V10.35.16 关于页版本历史条目数组分隔符误用分号导致的 11-about.js 解析失败，关于页恢复渲染'
     ]
   },
   {
@@ -21,7 +22,7 @@ const VERSION_HISTORY = [
     date: '2026-12-20',
     highlight: '删除队列直删 + 中文 key HEAD 以服务端为准',
     features: [
-      '修复无飞书环境下媒体硬删队列不收敛：flushDeleteQueue 增加客户端直连 COS 删除，删除后以服务端 HEAD 确认对象已不存在才标记 done';
+      '修复无飞书环境下媒体硬删队列不收敛：flushDeleteQueue 增加客户端直连 COS 删除，删除后以服务端 HEAD 确认对象已不存在才标记 done',
       '中文 key 场景避免客户端 head 误报 exists=true 导致 pending 长期残留；cos-sts 云端部署脚本与 cos-ops 中文/空格 key 签名修复同步上线'
     ]
   },
