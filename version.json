@@ -1,9 +1,13 @@
 {
-  "version": "10.35.11",
-  "versionCode": 103511,
+  "version": "10.35.12",
+  "versionCode": 103512,
   "apkSize": "19.7MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.11/tcg_poweroff_v10.35.11.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.12/tcg_poweroff_v10.35.12.apk",
   "releaseNotes": [
+    "【V10.35.12】提示条时长按字数自适应(1.8s~5s, 错误 2.2s~6.5s)，连续提示串行排队不再互相覆盖",
+    "【V10.35.12】提示条宽度封顶 min(88vw,420px) 支持换行，12px 圆角 + 失败/成功语义色",
+    "【V10.35.12】居中弹窗抬离底部手势条；底部弹层 82vh + 安全区内边距",
+    "【V10.35.12】版本 10.35.12 / 103512",
     "【V10.35.11】三端媒体流转复测收口：导出改用合并媒体视图 + COS 上传空文件拦截 + 车型数据源优先级修正",
     "【V10.35.11】导出/资源库/车型详情/COX 三向一致",
     "【V10.34.2】AI 修复流水线自动发版",

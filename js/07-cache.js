@@ -461,12 +461,49 @@ async function safeAsync(fn,context){
   }
 }
 // ===================== TOAST =====================
-function showToast(msg){
-  const t=document.getElementById('toast');
-  t.textContent=msg;
-  t.classList.add('show');
+/* V10.35.12 提示条优化（现场反馈: 长句子还没读完就没了 / 连续操作时后一条把前一条盖掉）
+ *  a) 时长按字数自适应: 短句 1.8s 起，长句最多 5s（错误 6.5s）；旧版一律 1500ms，
+ *     "已跳过 3 个空文件(0 字节), 请重新导出/另存后再传" 这类关键提示根本读不完。
+ *  b) 串行队列: 批量上传/同步会在同一轮里连续 showToast，旧版后一条直接覆盖前一条，
+ *     前一条信息永久丢；现在最多排队 3 条依次播放，超出时丢最早的。
+ *  c) type: 'error' / 'success' 语义色并延长停留，避免失败提示一闪而过。 */
+function toastDuration(msg, type){
+  const len = String(msg == null ? '' : msg).length;
+  const isErr = type === 'error';
+  return Math.min(isErr ? 6500 : 5000, Math.max(isErr ? 2200 : 1800, 900 + len * (isErr ? 90 : 70)));
+}
+function _toastPlay(t, item){
+  t._busy = true;
+  t.textContent = item.msg;
+  t.className = 'toast show' + (item.type ? ' toast-' + item.type : '');
   clearTimeout(t._timer);
-  t._timer=setTimeout(()=>t.classList.remove('show'),1500);
+  t._timer = setTimeout(() => {
+    t.classList.remove('show');
+    t._timer = setTimeout(() => {
+      t._busy = false;
+      t.className = 'toast';
+      const q = t._queue || [];
+      if (q.length) _toastPlay(t, q.shift());
+    }, 200); // 等淡出动画结束再上一条，避免两段文字粘连
+  }, item.duration);
+}
+function showToast(msg, opts){
+  const t = document.getElementById('toast');
+  if (!t) return; // 沙箱/早期加载阶段可能没有节点，别让提示组件把主流程带崩
+  opts = opts || {};
+  const type = opts.type === 'error' ? 'error' : (opts.type === 'success' ? 'success' : '');
+  const item = {
+    msg: String(msg == null ? '' : msg),
+    type: type,
+    duration: Math.max(600, Number(opts.duration) || toastDuration(msg, type))
+  };
+  t._queue = t._queue || [];
+  if (t._busy) {
+    if (t._queue.length >= 3) t._queue.shift();
+    t._queue.push(item);
+    return;
+  }
+  _toastPlay(t, item);
 }
 
 /* ===== V5.3.6 通知与安装工具 ===== */

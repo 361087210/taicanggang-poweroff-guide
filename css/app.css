@@ -78,12 +78,22 @@ body{margin:0;background:#f5f6fa;display:block;min-height:100vh;}
 .flex-1.scroll-y{min-height:0;}
 .modal-overlay.show{display:flex;animation:fadeIn .2s;}
 @keyframes fadeIn{from{opacity:0;}to{opacity:1;}}
-.modal-sheet{background:#fff;width:100%;border-radius:20px 20px 0 0;max-height:80vh;overflow-y:auto;animation:slideUp .3s ease-out;}
-.modal-center{background:#fff;width:90%;max-width:360px;border-radius:16px;overflow:hidden;animation:scaleIn .25s ease-out;}
+/* V10.35.12: 底部弹层留出手势条安全区并放宽可视高度(80vh→82vh)，长列表少一次内滚 */
+.modal-sheet{background:#fff;width:100%;border-radius:20px 20px 0 0;max-height:82vh;overflow-y:auto;padding-bottom:var(--safe-bottom);animation:slideUp .3s ease-out;}
+/* V10.35.12: 居中弹窗原来是贴死在屏幕最底边(overlay 为 align-items:flex-end)，全面屏上按钮紧贴手势条易误触；
+   这里加 20px + 安全区下边距，弹窗上移成"悬浮卡片"，同时保留原有的底部弹出习惯。 */
+.modal-center{background:#fff;width:90%;max-width:360px;border-radius:16px;overflow:hidden;margin-bottom:calc(20px + var(--safe-bottom));animation:scaleIn .25s ease-out;}
 
 /* Toast */
-.toast{position:absolute;bottom:90px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.82);color:#fff;padding:8px 20px;border-radius:20px;font-size:13px;z-index:400;opacity:0;pointer-events:none;transition:opacity .15s;white-space:nowrap;max-width:90%;}
-.toast.show{opacity:1;}
+/* V10.35.12 提示条尺寸/位置优化:
+   ① 宽度按内容自适应并封顶 min(88vw,420px)——长句换行成 2~3 行整块，不再被 max-width:90% 拉成细长条或裁掉尾巴;
+   ② 圆角由胶囊 20px 收到 12px + 上下 padding 10px，多行时不再像"药丸被压扁";
+   ③ 底部仍抬离导航/手势条(bottom 由安全区覆盖)，外加轻阴影与 6px 上浮微动效，视觉上明确"贴在内容之上";
+   ④ error / success 语义色，配合 JS 的延长停留，失败提示不会被当成普通提示一眼扫过。 */
+.toast{position:absolute;bottom:90px;left:50%;transform:translateX(-50%) translateY(8px);background:rgba(17,24,39,.88);color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;line-height:1.5;z-index:400;opacity:0;pointer-events:none;transition:opacity .18s ease,transform .18s ease;white-space:normal;max-width:min(88vw,420px);width:max-content;text-align:center;word-break:break-word;box-shadow:0 8px 24px rgba(0,0,0,.22);}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+.toast.toast-error{background:rgba(185,28,28,.94);}
+.toast.toast-success{background:rgba(21,128,61,.94);}
 
 /* Bottom sheet item */
 .bs-item{padding:14px 20px;border-bottom:1px solid #f3f4f6;display:flex;align-items:center;justify-content:space-between;cursor:pointer;transition:background .15s;}
