@@ -142,6 +142,48 @@
     });
   }
 
+  /* V10.35.0 「无预检 JSON」通道: POST + text/plain，body 为 JSON 字符串。
+   * 为什么还要这一条: 上面的表单通道依赖服务端真的能解析 urlencoded ——
+   * 线上旧版 sts-service 只做 JSON.parse，表单 body 解析为空，把"没带 linkKey"
+   * 当身份无效回 401（三向实测的真实 401 来源）。而带自定义头 X-Link-Key 的 GET
+   * 属 CORS 非简单请求，函数 URL 的 OPTIONS 预检被网关短路、不回 CORS 头，
+   * 在 WebView 里根本发不出去。
+   * text/plain + JSON 字符串二者兼得：Content-Type 在简单请求白名单内（不预检），
+   * body 又是服务端旧版 safeParse 就能解析的标准 JSON —— 不需要先重新部署云函数，
+   * 客户端升级后即可恢复取密钥能力；新部署的服务端 parseBody 同样兼容。
+   * 字段同时给 linkKey（服务端旧字段）与 lk（表单同义字段），两版服务端都能命中。 */
+  function postStsPlain(endpoint, linkKey, intent, scopeHint) {
+    var payload = { linkKey: linkKey, lk: linkKey, intent: intent || 'rw' };
+    if (scopeHint) payload.scope = scopeHint;
+    var body = JSON.stringify(payload);
+    var CT = 'text/plain;charset=UTF-8';
+
+    function viaFetch() {
+      if (typeof fetch !== 'function') return Promise.reject(new Error('[TCG_COS] 无可用传输层'));
+      return fetch(endpoint, { method: 'POST', headers: { 'Content-Type': CT }, body: body })
+        .then(function (r) {
+          if (r.status && (r.status < 200 || r.status >= 300)) throw new Error('[TCG_COS] STS HTTP ' + r.status);
+          if (typeof r.text === 'function') return r.text().then(function (t) { return parseStsText(t, r.status || 200); });
+          return r.json().then(normalizeSts);
+        });
+    }
+
+    if (typeof XMLHttpRequest === 'undefined') return viaFetch();
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', endpoint, true);
+      xhr.setRequestHeader('Content-Type', CT);
+      xhr.timeout = 12000;
+      xhr.onreadystatechange = function () {
+        if (xhr.readyState !== 4) return;
+        try { resolve(parseStsText(xhr.responseText, xhr.status)); } catch (e) { reject(e); }
+      };
+      xhr.onerror = function () { reject(new Error('[TCG_COS] STS(plain) 网络错误')); };
+      xhr.ontimeout = function () { reject(new Error('[TCG_COS] STS(plain) 超时')); };
+      try { xhr.send(body); } catch (e) { reject(e); }
+    });
+  }
+
   /** STS 端点/令牌覆盖值(内存驻留)。由 15-cos-sync 从本机持久层读出后经
    *  setStsOverride 注入 —— 本模块自身绝不触碰持久化存储(凭证与身份凭据
    *  的安全红线: 内存驻留、不落盘、不进日志)。
@@ -244,8 +286,10 @@
       xhr.ontimeout = function () { reject(new Error('[TCG_COS] STS(linkKey) 超时')); };
       try { xhr.send(); } catch (e) { reject(e); }
     }).catch(function (err) {
-      /* 404/405: 端点只暴露了 POST 形态 → 用 POST 再试一次 */
-      if (!/HTTP (404|405)/.test(err && err.message || '')) throw err;
+      /* V10.35.0: 401/403 也重试一次 POST JSON —— 部分网关把 GET 的自定义头丢掉,
+       * 服务端因此取不到 linkKey 而回 401, 换成带 body 的 POST 才能通过。
+       * 身份真无效时 POST 同样 401, 最终错误照旧上报, 不会掩盖问题。 */
+      if (!/HTTP (404|405|401|403)/.test(err && err.message || '')) throw err;
       return postByFetch('fallback-post');
     });
   }
@@ -294,12 +338,25 @@
     var linkKey = _linkKey || (window.TCG && window.TCG.getLinkKey && window.TCG.getLinkKey()) || '';
     if (!linkKey) return Promise.reject(new Error('[TCG_COS] 缺 linkKey：请在登录成功后调用 TCG_COS.setLinkKey(lk)'));
 
-    /* 同上: 表单 POST 优先(无预检), header 形态兜底。401/403 属凭据问题, 不再换通道
-     * 重试, 避免把“身份无效”伪装成“网络异常”。 */
+    /* V10.35.0 修复（真机 COS 上传 401 的客户端根因）：
+     * 旧逻辑「表单通道报 401/403 就直接抛出不换通道」，其前提是“401 只可能来自身份无效”。
+     * 实测不成立于旧部署：sts-service 只做 JSON.parse，表单 body `lk=...` 解析为空 →
+     * 服务端把“没带 linkKey”当身份无效回 401。此时换 header 通道本可成功，却被这条
+     * 判断掐断，表现为 UploadCenter.cosReady()=true 而 TCG_COS.upload 恒失败
+     * （[TCG_COS] STS HTTP 401），资源库/车型详情上传全部静默回退飞书，COS 里没有对象。
+     * 现改为：表单通道失败一律尝试 header 通道；身份真的无效时 header 通道同样 401，
+     * 错误照样如实抛给上层，只是多一次无副作用的请求（STS 签发幂等、不落任何状态）。 */
+    /* 通道降级链: 表单(旧服务端可能解析不了) → text/plain JSON(无预检、旧服务端也能解析)
+     *            → GET + X-Link-Key(需预检，仅在同源/已开放 CORS 的部署可用) */
     return postStsForm(endpoint, { lk: linkKey })
       .catch(function (err) {
         var msg = (err && err.message) || '';
-        if (/HTTP 40[13]/.test(msg)) throw err;
+        if (typeof console !== 'undefined') console.warn('[TCG_COS] 表单通道换密钥失败, 改走无预检 JSON:', msg);
+        return postStsPlain(endpoint, linkKey, intent, scopeHint);
+      })
+      .catch(function (err2) {
+        var msg2 = (err2 && err2.message) || '';
+        if (typeof console !== 'undefined') console.warn('[TCG_COS] 无预检 JSON 通道失败, 改走 header 通道:', msg2);
         return fetchStsByLinkKey(endpoint, linkKey, intent, scopeHint);
       })
       .then(function (data) { return storeCred(intent, data); });

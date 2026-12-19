@@ -45,6 +45,30 @@ function _mediaViewPaths(v,kind){
 }
 /* V10.29.2: COS 托管资产(登记表 source=upload-cos/cos-upload)主源走公有读直链;
  * 非托管资产(基线/飞书)返回原路径, 行为不变。失败仍由 imgLoadError 回退链兜底。 */
+/**
+ * V10.35.0 兼容文件构造（Android WebView 的 File 是旧式 5 参 polyfill）。
+ * 事故背景：Cordova 4.x WebView 里 `window.File` 为旧实现，`new File([blob],name,{type})`
+ * 会把第一个参数当文件名 → 得到 name=[object Blob]、size=0 的"空文件"。
+ * 分享链路（navigator.share({files:[file]})）因此在真机上要么被 canShare 拒绝，
+ * 要么把 0 字节文件递给第三方 App（用户得到"空图/坏视频"）。
+ * 这里先按标准构造并校验 name/size，不达标则退回 Blob + 定义 name/lastModified。
+ * @param {Blob} blob 源数据
+ * @param {string} name 文件名
+ * @param {string} type 目标 MIME
+ * @returns {File|Blob} 可被 canShare/share 接受的文件对象
+ */
+function makeCompatFile(blob,name,type){
+  try{
+    const f=new File([blob],name,{type:type});
+    if(f&&f.size===blob.size&&String(f.name)===String(name))return f;
+  }catch(e){/* 旧 polyfill 抛错 → 走 Blob 兜底 */}
+  let b;
+  try{ b=blob.slice(0,blob.size,type); }catch(e){ b=blob; }
+  try{ Object.defineProperty(b,'name',{value:String(name),configurable:true}); }catch(e){}
+  try{ Object.defineProperty(b,'lastModified',{value:Date.now(),configurable:true}); }catch(e){}
+  return b;
+}
+
 function mediaPhotoSrc(p){
   try{
     if(p && typeof MediaLibrary!=='undefined' && MediaLibrary._cosManaged && MediaLibrary._cosManaged(p) &&
@@ -1347,6 +1371,13 @@ function confirmDeleteVehicle(id){
     // A3状态守卫: 删除走State API(splice+持久化), 返回bool保持原idx>-1卫语句语义
     const _P=window.TCGProgress||null;
     const _delV=VEHICLES.find(x=>String(x.id)===String(id));
+    /* V10.35.13: 删除前先把车型完整快照写入车型回收站(不改变原删除语义),
+     * 恢复时按原 id 回插, 避免重新发号导致媒体归属错挂。 */
+    try{
+      if(_delV&&window.VehicleTrash&&typeof VehicleTrash.push==='function'){
+        VehicleTrash.push(_delV,{reason:'vehicle_delete'});
+      }
+    }catch(e){ console.warn('[车型] 写入车型回收站失败:',e&&e.message); }
     if(_P)_P.open({title:'删除车型',subtitle:(_delV&&_delV.display)||'',stages:['移除车型信息','刷新列表']});
     if(State.removeVehicle(id)){
       showToast('删除成功');
@@ -1627,7 +1658,8 @@ async function shareFile(blob,filename,mimeType,title){
   // 旧版"无canShare直接盲调"分支正是文本-only分享的来源,已删除
   if(typeof navigator.share==='function'&&typeof navigator.canShare==='function'){
     try{
-      const file=new File([blob],filename,{type:fixedMime});
+      /* V10.35.0: 旧 File 构造在 Android WebView 产出 size=0 的空文件 → 改走兼容构造 */
+      const file=makeCompatFile(blob,filename,fixedMime);
       if(navigator.canShare({files:[file]})){
         await navigator.share({files:[file],title:title||filename,text:filename});
         console.log('[分享] Web Share API成功(文件已校验可分享)');

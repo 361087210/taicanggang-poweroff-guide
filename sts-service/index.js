@@ -100,6 +100,44 @@ function logAudit(event) {
 function safeParse(s) { try { return JSON.parse(s || '{}'); } catch (_) { return {}; } }
 
 /**
+ * V10.35.0 请求体解析（JSON / 表单 / base64 三形态）。
+ *
+ * 事故背景：客户端为避免 Android WebView 的 CORS 预检（函数 URL 对 OPTIONS 直接短路、
+ * 不回 Access-Control-Allow-*），linkKey 换密钥优先走「表单 POST」简单请求
+ * （js/14-cos-transport.js postStsForm）。而本函数此前只做 JSON.parse，
+ * 表单 body `lk=<64位>` 解析失败 → body 为空 → 取不到 linkKey → 一律 401。
+ * 结果：所有走 linkKey 的端（未配 tcg token 的手机/组长端）STS 全部失败，
+ * COS 上传静默回退飞书，而 COS 页仍显示"可用"。
+ *
+ * 这里统一解析，让表单通道与 JSON 通道等价；isBase64Encoded 也一并支持（SCF 常见形态）。
+ * 只做形态归一，不做业务校验；未知字段原样保留，由各 action 自行忽略。
+ */
+function parseBody(event) {
+  const raw0 = (event && event.body != null) ? event.body : '';
+  let raw = raw0;
+  if (event && event.isBase64Encoded && typeof raw0 === 'string') {
+    try { raw = Buffer.from(raw0, 'base64').toString('utf8'); } catch (_) { raw = raw0; }
+  }
+  if (raw && typeof raw === 'object') return raw;           // 已被网关解析成对象
+  if (typeof raw !== 'string' || !raw) return {};
+  const headers = (event && event.headers) || {};
+  const ct = headers['content-type'] || headers['Content-Type'] || '';
+  const first = raw.trim().charAt(0);
+  const looksJson = (first === '{' || first === '[');
+  const looksForm = /application\/x-www-form-urlencoded/i.test(ct) || (!looksJson && raw.indexOf('=') >= 0);
+  if (!looksForm) return safeParse(raw);
+  const out = {};
+  raw.split('&').forEach(function (pair) {
+    if (!pair) return;
+    const eq = pair.indexOf('=');
+    const k = decodeURIComponent((eq < 0 ? pair : pair.slice(0, eq)).replace(/\+/g, ' '));
+    const v = eq < 0 ? '' : decodeURIComponent(pair.slice(eq + 1).replace(/\+/g, ' '));
+    if (k && out[k] === undefined) out[k] = v;             // 重复键只取首个，避免被后值覆盖
+  });
+  return out;
+}
+
+/**
  * 校验调用者身份（薄封装，实际逻辑在 identity.js，无外部依赖可独立测试）。
  * 背景：本项目无飞书 OAuth 登录态；以 linkKey（PBKDF2 派生自明文密码）作 bearer，
  * 服务端查脱敏镜像反查 role/status。详见 sts-service/identity.js。
@@ -112,15 +150,19 @@ async function verifyFeishuIdentity(linkKey) {
 
 // 导出身份校验供测试/复用（SCF 入口仍为 main_handler）
 exports.verifyFeishuIdentity = verifyFeishuIdentity;
+exports.parseBody = parseBody;
 
 // ---------- 主入口 ----------
 exports.main_handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return json(200, { ok: true });
 
   try {
-    const body = safeParse(event.body);
+    /* V10.35.0: 用 parseBody 兼容 JSON / 表单 / base64 —— 客户端 linkKey 换密钥优先走
+     * 表单简单请求(无 CORS 预检)，旧版只认 JSON 会把 body 解析成空对象并 401。 */
+    const body = parseBody(event);
     const headers = event.headers || {};
-    const linkKey = headers['X-Link-Key'] || headers['x-link-key'] || body.linkKey;
+    /* 表单通道把 linkKey 放在 body.lk（GET/JSON 通道仍是 body.linkKey / X-Link-Key）。 */
+    const linkKey = headers['X-Link-Key'] || headers['x-link-key'] || body.linkKey || body.lk;
     const intent = body.intent === 'ro' ? 'ro' : 'rw'; // rw | ro
     const identity = await verifyFeishuIdentity(linkKey);
     if (!identity.ok) return json(401, { error: 'unauthorized' });

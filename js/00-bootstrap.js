@@ -1807,7 +1807,169 @@ function invalidateDataFolderCache(){
 }
 
 // ===================== APP VERSION & UPDATE =====================
-const APP_VERSION='10.35.12';
+const APP_VERSION='10.35.13';
+/* V10.35.13 版本回滚一致性守卫
+ * 问题: 历史版本管理器只能下载旧 APK / 按 tag 部署旧网页, 但旧版网页/Service Worker
+ *   缓存仍可能命中新版本资源, 造成"版本号回去了、界面/功能还是新的"或新旧模块混用;
+ *   回滚也缺少一个可追溯的本机数据备份点。
+ * 做法(不改任何业务数据语义):
+ *   1) 启动时比较上次运行版本, 识别升级/回滚;
+ *   2) 版本变化(尤其回滚)后注销旧 Service Worker + 清 tcg-poweroff-* 缓存,
+ *      避免旧 SW 把新资源塞回旧版本缓存;
+ *   3) 版本变化前把车型关键字段做轻量快照(不含 base64 媒体), 存 3 个滚动备份点;
+ *   4) 回滚时明确提示并引导用「云端备份」恢复与目标版本匹配的数据。
+ */
+const VERSION_MARK_KEY='tcg_app_version_mark';
+const VERSION_SNAPSHOT_PREFIX='tcg_version_snapshot_';
+const VERSION_SNAPSHOT_KEEP=3;
+function compareAppVersion(a,b){
+  const pa=String(a||'0').split('.').map(n=>parseInt(n,10)||0);
+  const pb=String(b||'0').split('.').map(n=>parseInt(n,10)||0);
+  const len=Math.max(pa.length,pb.length);
+  for(let i=0;i<len;i++){
+    const x=pa[i]||0,y=pb[i]||0;
+    if(x>y)return 1;
+    if(x<y)return -1;
+  }
+  return 0;
+}
+function _versionSnapshot(version){
+  try{
+    if(typeof VEHICLES==='undefined'||!Array.isArray(VEHICLES))return null;
+    const rows=VEHICLES.map(v=>{
+      const o={};
+      Object.keys(v||{}).forEach(k=>{
+        const val=v[k];
+        // 只留可比较的关键字段, 避免把 base64 大字段塞进 localStorage
+        if(typeof val==='string'&&val.length>512)return;
+        if(Array.isArray(val)&&val.length>200)return;
+        o[k]=val;
+      });
+      return o;
+    });
+    const rec={version:String(version),at:Date.now(),count:rows.length,vehicles:rows};
+    localStorage.setItem(VERSION_SNAPSHOT_PREFIX+version,JSON.stringify(rec));
+    // 只保留最近 3 个版本快照
+    const keys=[];
+    for(let i=0;i<localStorage.length;i++){
+      const k=localStorage.key(i);
+      if(k&&k.indexOf(VERSION_SNAPSHOT_PREFIX)===0)keys.push(k);
+    }
+    keys.map(k=>({k,at:(()=>{try{return JSON.parse(localStorage.getItem(k)).at||0}catch(e){return 0}})()}))
+      .sort((x,y)=>y.at-x.at)
+      .slice(VERSION_SNAPSHOT_KEEP)
+      .forEach(x=>localStorage.removeItem(x.k));
+    return rec;
+  }catch(e){
+    console.warn('[版本] 本机快照失败(不影响运行):',e&&e.message);
+    return null;
+  }
+}
+function _clearVersionCaches(){
+  try{
+    if(typeof caches!=='undefined'&&caches.keys){
+      caches.keys().then(keys=>{
+        (keys||[]).forEach(k=>{ if(k.indexOf('tcg-poweroff-')===0)caches.delete(k); });
+      }).catch(()=>{});
+    }
+  }catch(e){}
+  try{
+    if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations){
+      navigator.serviceWorker.getRegistrations().then(rs=>{
+        (rs||[]).forEach(r=>{ try{r.unregister()}catch(e){} });
+      }).catch(()=>{});
+    }
+  }catch(e){}
+}
+function checkVersionTransition(){
+  let prev=null;
+  try{
+    const raw=localStorage.getItem(VERSION_MARK_KEY);
+    if(raw)prev=JSON.parse(raw);
+  }catch(e){}
+  const now={version:APP_VERSION,at:Date.now()};
+  try{localStorage.setItem(VERSION_MARK_KEY,JSON.stringify(now));}catch(e){}
+  if(!prev||!prev.version||prev.version===APP_VERSION)return null;
+  const rollback=compareAppVersion(APP_VERSION,prev.version)<0;
+  // 版本切换点先给"离开的版本"留一份数据快照, 便于回滚后核对/恢复
+  _versionSnapshot(prev.version);
+  try{
+    const hist=JSON.parse(localStorage.getItem('tcg_version_transitions')||'[]');
+    hist.push({from:prev.version,to:APP_VERSION,rollback,at:now.at});
+    localStorage.setItem('tcg_version_transitions',JSON.stringify(hist.slice(-10)));
+  }catch(e){}
+  return {from:prev.version,to:APP_VERSION,rollback};
+}
+function _notifyVersionTransition(t){
+  if(!t)return;
+  setTimeout(()=>{
+    if(t.rollback){
+      _clearVersionCaches();
+      const msg='已回滚到 v'+t.to+'（原 v'+t.from+'）。已清理旧版网页缓存；如界面或功能与 v'+t.to+' 不一致，请到「我的-云端备份」恢复该版本备份后重启。';
+      if(typeof showToast==='function')showToast(msg,{type:'error',duration:8000});
+      console.warn('[版本] 检测到回滚:',t.from,'→',t.to);
+    }else if(compareAppVersion(t.to,t.from)>0){
+      _clearVersionCaches();
+      if(typeof showToast==='function')showToast('已升级到 v'+t.to);
+    }
+  },1200);
+}
+const PENDING_ROLLBACK_KEY='tcg_pending_rollback';
+/* V10.35.13: 版本管理器发起回滚时会写 tcg_pending_rollback(见 07-cache.downloadVersionAsset)。
+ * 回滚装包后首次启动必须"认领"这条标记: 版本对上 = 回滚完成, 清旧缓存并提示;
+ * 版本对不上(用户取消安装/装错包) = 回滚未完成, 清掉标记但不打断使用。 */
+function _handlePendingRollback(){
+  let raw=null;
+  try{raw=localStorage.getItem(PENDING_ROLLBACK_KEY);}catch(e){return null;}
+  if(!raw)return null;
+  let rec=null;
+  try{rec=JSON.parse(raw);}catch(e){rec=null;}
+  try{localStorage.removeItem(PENDING_ROLLBACK_KEY);}catch(e){}
+  if(!rec||!rec.to)return null;
+  if(compareAppVersion(APP_VERSION,rec.to)!==0){
+    console.warn('[版本] 回滚未完成: 期望 v'+rec.to+', 实际 v'+APP_VERSION);
+    return {ok:false,expected:String(rec.to),actual:APP_VERSION};
+  }
+  return {ok:true,from:String(rec.from||''),to:String(rec.to),kind:rec.kind||'apk'};
+}
+function _notifyRollbackDone(p){
+  setTimeout(()=>{
+    _clearVersionCaches();
+    let msg='已按计划回滚到 v'+p.to+'，旧版网页缓存已清理。';
+    msg+='如界面或功能与 v'+p.to+' 不一致，请到「我的-云端备份」恢复'+(p.from?(' v'+p.from+' '):'该版本')+'的备份后重启。';
+    if(typeof showToast==='function')showToast(msg,{type:'error',duration:9000});
+    console.warn('[版本] 回滚完成:',p.from,'→',p.to);
+  },1200);
+}
+let _versionTransition=null;
+let _versionGuardReady=false;
+function initVersionGuard(){
+  if(_versionGuardReady)return _versionTransition;
+  _versionGuardReady=true;
+  /* 必须等所有 defer 模块(尤其 01-state 的 VEHICLES)执行完再比对,
+   * 否则快照拿到的是空数组, 回滚后就少了一个数据备份点。 */
+  let pending=null;
+  try{pending=_handlePendingRollback();}catch(e){console.warn('[版本] 回滚标记处理失败:',e&&e.message);}
+  try{_versionTransition=checkVersionTransition();}catch(e){console.warn('[版本] 版本守卫初始化失败:',e&&e.message);}
+  if(window.TCGVersionGuard)window.TCGVersionGuard.transition=_versionTransition;
+  /* 计划内回滚优先用"回滚完成"文案, 避免同一件事弹两条提示 */
+  if(pending&&pending.ok)_notifyRollbackDone(pending);
+  else _notifyVersionTransition(_versionTransition);
+  return _versionTransition;
+}
+window.TCGVersionGuard={
+  version:APP_VERSION,
+  transition:null,
+  compare:compareAppVersion,
+  snapshot:_versionSnapshot,
+  clearCaches:_clearVersionCaches,
+  pendingRollback:_handlePendingRollback,
+  init:initVersionGuard
+};
+if(typeof window!=='undefined'&&window.addEventListener){
+  if(document.readyState==='complete')setTimeout(initVersionGuard,0);
+  else window.addEventListener('load',initVersionGuard,{once:true});
+}
 // V10.16.4 安全加固: 空闲超时(30分钟无操作自动登出)
 const IDLE_TIMEOUT=30*60*1000;
 let _lastActivity=Date.now();
