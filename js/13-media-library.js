@@ -1876,15 +1876,26 @@ async function _directCosDeletePending(){
       const r = await COS.removeObjects([it.path]);
       const failed = (r && r.failed) || [];
       if(failed.length) continue;
-      let gone = true;
-      try{
-        const h = await COS.head(it.path);
-        gone = !(h && h.exists);
-      }catch(e){
-        const msg = String((e && e.message) || e);
-        gone = /404|NoSuchKey|Not Found/i.test(msg);
+      /* 判定「确实已不存在」优先用 serverHead（服务端永久密钥 HEAD）。
+       * V10.35.16 实测：客户端临时密钥 head 对中文目录 key 会误报 exists:true
+       * （对象其实已删，服务端 list/HEAD 均查无此对象），拿它当判据 pending 永不收敛。 */
+      let gone = null;
+      if(typeof COS.serverHead === 'function'){
+        try{
+          const sh = await COS.serverHead(it.path);
+          gone = !(sh && sh.exists);
+        }catch(e){ gone = null; }
       }
-      if(!gone) continue;
+      if(gone === null){
+        try{
+          const h = await COS.head(it.path);
+          gone = !(h && h.exists);
+        }catch(e){
+          const msg = String((e && e.message) || e);
+          gone = /404|NoSuchKey|Not Found/i.test(msg);
+        }
+      }
+      if(gone !== true) continue;
       it.status = 'done';
       it.doneAt = Date.now();
       it.doneBy = 'client-cos';

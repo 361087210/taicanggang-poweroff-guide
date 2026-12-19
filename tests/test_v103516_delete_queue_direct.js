@@ -77,8 +77,15 @@ function cosStub(state) {
       });
     },
     head: function(key){
+      /* state.headLies:true 复现线上真问题 —— 中文目录 key 已删掉, 客户端临时
+       * 密钥 head 仍返回 exists:true */
+      if(state.headLies) return Promise.resolve({ exists: true, status: 200, size: 13413 });
       if((state.deleted || []).indexOf(key) >= 0) return Promise.resolve({ exists: false, status: 404 });
       return Promise.resolve({ exists: true, status: 200 });
+    },
+    serverHead: state.noServerHead ? undefined : function(key){
+      const deleted = (state.deleted || []).indexOf(key) >= 0;
+      return Promise.resolve({ ok: true, exists: !deleted, key: key });
     },
   };
 }
@@ -123,6 +130,39 @@ function cosStub(state) {
   section('D5 源码接线');
   check('D5a 存在 _directCosDeletePending', /function _directCosDeletePending/.test(MEDIA_SRC));
   check('D5b flushDeleteQueue 先直删再同步', /return _directCosDeletePending\(\)\.then/.test(MEDIA_SRC));
+
+  section('D6 客户端 head 误报存在时, 以 serverHead 为准 → done');
+  const st4 = { headLies: true };
+  const env4 = makeEnv(cosStub(st4));
+  const ML4 = env4.window.MediaLibrary;
+  ML4.enqueueHardDelete('vehicle_images/三向闭环1219C/三向闭环1219C_p1_767412bb.jpeg', 'photo', []);
+  await ML4.flushDeleteQueue();
+  const q4 = JSON.parse(env4.localStorage.getItem('tcg_media_delete_queue') || '[]');
+  const r4 = q4.find(function(it){ return /1219C_p1_767412bb/.test(it.path); });
+  check('D6a 中文 key 直删后置 done(不被客户端 head 卡住)', !!r4 && r4.status === 'done', r4 && r4.status);
+  check('D6b doneBy=client-cos', !!r4 && r4.doneBy === 'client-cos', r4 && r4.doneBy);
+
+  section('D7 无 serverHead 时退回客户端 head');
+  const st5 = { noServerHead: true };
+  const env5 = makeEnv(cosStub(st5));
+  const ML5 = env5.window.MediaLibrary;
+  ML5.enqueueHardDelete('vehicle_images/车型丙/c.jpg', 'photo', []);
+  await ML5.flushDeleteQueue();
+  const q5 = JSON.parse(env5.localStorage.getItem('tcg_media_delete_queue') || '[]');
+  check('D7a 客户端 head 报 404 → done', q5.every(function(it){ return it.status === 'done'; }),
+    JSON.stringify(q5.map(function(i){ return i.status; })));
+
+  section('D8 服务端 head 仍存在 → 保持 pending');
+  const st6 = {};
+  const env6 = makeEnv(cosStub(st6));
+  const ML6 = env6.window.MediaLibrary;
+  /* 让 removeObjects 假成功但对象仍在: serverHead 恒报 exists:true */
+  env6.window.TCG_COS.serverHead = function(key){ return Promise.resolve({ ok: true, exists: true, key: key }); };
+  ML6.enqueueHardDelete('vehicle_images/车型丁/d.jpg', 'photo', []);
+  await ML6.flushDeleteQueue();
+  const q6 = JSON.parse(env6.localStorage.getItem('tcg_media_delete_queue') || '[]');
+  check('D8a 服务端确认存在则保持 pending', q6.every(function(it){ return it.status !== 'done'; }),
+    JSON.stringify(q6.map(function(i){ return i.status; })));
 
   console.log('\n============================================');
   console.log('  通过 ' + pass + ' / 失败 ' + fail);
