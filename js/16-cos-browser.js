@@ -103,6 +103,13 @@
     try {
       if (typeof State !== 'undefined' && State && Array.isArray(State.vehicles)) return State.vehicles;
     } catch (e) { /* ignore */ }
+    /* V10.35.11: window.state 必须排在 VEHICLES 之前。
+     * VEHICLES 是构建期镜像(全量内置车型), 谁把它当"数据源"就会让上传面板
+     * 永远列出全量车型; 而显式注入 state.vehicles 的嵌入方/测试台代表了"当前数据集",
+     * 语义上更权威。之前顺序反了, 导致"数据源为空时面板仍出现车型/兜底目录丢失"。 */
+    try {
+      if (window.state && Array.isArray(window.state.vehicles)) return window.state.vehicles;
+    } catch (e) { /* ignore */ }
     try {
       if (Array.isArray(window.VEHICLES)) return window.VEHICLES;
     } catch (e) { /* ignore */ }
@@ -409,7 +416,7 @@
         var ta = document.createElement('textarea');
         ta.value = url; document.body.appendChild(ta); ta.select();
         document.execCommand('copy'); document.body.removeChild(ta); done();
-      } catch (e) { if (window.showToast) showToast('复制失败，请长按选择链接'); }
+      } catch (e) { if (window.showToast) showToast('复制失败，请长按选择链接', { type:'error' }); }
     }
   }
 
@@ -602,7 +609,10 @@
       { dir: 'media-library/', label: 'media-library/（资源库）' },
       { dir: 'inbox/', label: 'inbox/（待分拣）' },
     ];
-    var vs = (window.state && window.state.vehicles) || [];
+    /* V10.35.2 修复: 车型来源误用 window.state(本项目无此对象), 导致 COS 上传面板
+     * 只剩 media-library/ 与 inbox/, 无法按车型目录上传, 直接堵死"COS → 资源库/详情"链路。
+     * 统一改走本地 vehicles() 取源(State 词法绑定 / window.VEHICLES 兜底)。 */
+    var vs = vehicles();
     vs.forEach(function (v) {
       var slug = '';
       try {
@@ -614,7 +624,9 @@
       if (!slug) return;
       out.unshift({
         dir: 'vehicle_images/' + slug + '/',
-        label: '车型：' + (v.model || v.plate || slug),
+        slug: slug,
+        /* V10.35.2: 车型字段是 display, 旧代码读 model/plate 恒空, 面板只能显示目录名 */
+        label: '车型：' + (v.display || v.model || v.plate || slug),
         vehicleId: v.id,
       });
     });
@@ -640,7 +652,7 @@
             return '<option value="' + i + '">' + esc(d.label) + '</option>';
           }).join('') + '</select>' +
         '</div>' +
-        '<div class="cos-upload-hint">选车型目录上传的文件会自动挂到该车型；同名对象已存在会拒绝覆盖，请先改名。</div>' +
+        '<div class="cos-upload-hint">选车型目录上传的文件会自动挂到该车型，照片进 vehicle_images/车型目录/，视频进 media-library/baseline/ 并按内容指纹去重；同名对象已存在会拒绝覆盖，请先改名。</div>' +
         '<div class="cos-upload-acts">' +
           '<button class="is-primary" id="cos-up-go">开始上传</button>' +
           '<button id="cos-up-cancel">取消</button>' +
@@ -665,6 +677,18 @@
       toast('上传能力未加载（需要登录并连接云端）');
       return;
     }
+    /* V10.35.11: 空文件(0 字节)前置拦截。
+     * 为什么: 空文件 sha256 恒为 e3b0c442…, 视频会算出一个"看起来合法"的 key,
+     * 上传后是个 0 字节对象 —— 资源库显示云端✓、打开却什么都没有。
+     * 之前只在最后一步抛错, 进度条停在 50% 且只有 toast 一闪而过, 用户不知道哪张坏了。 */
+    var emptyN = 0;
+    files = files.filter(function (f) {
+      if (f && typeof f.size === 'number' && f.size > 0) return true;
+      emptyN++;
+      return false;
+    });
+    if (emptyN) toast('已跳过 ' + emptyN + ' 个空文件（0 字节），请重新导出/另存后再传');
+    if (!files.length) return;
     var P = window.TCGProgress || null;
     if (P && P.open) {
       P.open({ title: '上传到 COS', subtitle: target.label, timeoutMs: 600000 });
@@ -673,28 +697,48 @@
     var seq = Promise.resolve();
     files.forEach(function (f, idx) {
       seq = seq.then(function () {
-        var key = target.dir + safeName(f.name);
         if (P && P.set) P.set(Math.round((idx / total) * 100), '上传 ' + (idx + 1) + '/' + total);
-        if (P && P.stage) P.stage('检查是否重名：' + f.name);
-        var headP = (typeof TCG_COS.serverHead === 'function')
-          ? TCG_COS.serverHead(key).catch(function () { return { exists: false }; })
-          : Promise.resolve({ exists: false });
-        return headP.then(function (h) {
-          if (h && h.exists) throw new Error('同名对象已存在，请先改名：' + f.name);
-          if (P && P.stage) P.stage('计算校验值：' + f.name);
-          return TCG_COS.sha256Hex(f).then(function (sha) {
+        if (P && P.stage) P.stage('计算校验值：' + f.name);
+        /* V10.35.4: 校验值计算失败必须中断该文件上传（视频 key 依赖 sha 指纹，
+         * 照片 sha 用于云端去重/一致性回查），不得吞异常产出 sha 为空的对象。 */
+        return TCG_COS.sha256Hex(f).then(function (sha) {
+          /* V10.35.3 修复: 上传目标必须落在 STS 授权前缀内（policy.js 只给
+           * vehicle_images/* 与 media-library/baseline/*）。
+           * - 照片 → vehicle_images/<车型>/
+           * - 视频 → media-library/baseline/tcgv_<sha前10>.<ext>（与详情同步/资源库同构，按内容去重）
+           * 旧实现把视频写到 vehicle_videos/<车型>/，会直接 Access Denied，
+           * 导致"COS 上传视频"长期 100% 失败。 */
+          var isVid = /^video\//i.test(f.type || '') || /\.(mp4|mov|m4v|webm|avi|3gp|mkv)$/i.test(f.name || '');
+          var key;
+          if (target.slug) {
+            if (isVid) {
+              var ext = (/\.([a-z0-9]+)$/i.exec(f.name || '') || [])[1] || 'mp4';
+              key = 'media-library/baseline/tcgv_' + String(sha || '').slice(0, 10) + '.' + String(ext).toLowerCase();
+            } else {
+              key = 'vehicle_images/' + target.slug + '/' + safeName(f.name);
+            }
+          } else {
+            key = target.dir + safeName(f.name);
+          }
+          var isBaseline = key.indexOf('media-library/baseline/') === 0;
+          if (P && P.stage) P.stage('检查是否重名：' + f.name);
+          var headP = (!isBaseline && typeof TCG_COS.serverHead === 'function')
+            ? TCG_COS.serverHead(key).catch(function () { return { exists: false }; })
+            : Promise.resolve({ exists: false });
+          return headP.then(function (h) {
+            if (h && h.exists) throw new Error('同名对象已存在，请先改名：' + f.name);
             if (P && P.stage) P.stage('上传中：' + f.name);
             return TCG_COS.upload({
               key: key,
               blob: f,
-              sha256: sha,
+              sha256: sha || undefined,
               mime: f.type || 'application/octet-stream',
               onProgress: function (p) {
                 if (P && typeof p === 'number') P.set(Math.round(((idx + p / 100) / total) * 100));
               },
             });
           }).then(function () {
-            /* 落到车型目录 → 自动挂归属（修好「该车缺图/图挂错车」） */
+            /* 落到车型目录/基线后 → 自动挂归属（修好「该车缺图/图挂错车」） */
             if (target.vehicleId && window.MediaLibrary && MediaLibrary.onCosObjectReassigned) {
               try { MediaLibrary.onCosObjectReassigned(key, target.vehicleId); } catch (e) {}
             }
@@ -706,6 +750,7 @@
         });
       });
     });
+
     seq.then(function () {
       if (P && P.success && okN > 0) P.success('上传完成：成功 ' + okN + ' 个' + (failN ? '，失败 ' + failN + ' 个' : ''));
       else if (P && P.fail && okN === 0) P.fail('全部上传失败（' + failN + ' 个）');

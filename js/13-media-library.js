@@ -132,12 +132,15 @@ function liveAssetsOf(vehicles){
     ['photoPaths', 'videoPaths'].forEach(function(k){
       const isVideo = k === 'videoPaths';
       (v[k] || []).forEach(function(p){
-        if(typeof p !== 'string' || !/^vehicle_(images|videos)\//.test(p)) return;
+        if(typeof p !== 'string' || !_isLibraryPath(p)) return;
+        /* 基线托管视频的引用一定在 videoPaths 里; 这里按路径再判一次,
+         * 防上游把视频误塞进 photoPaths 时资源库把它算成照片。 */
+        const _isVid = isVideo || /^media-library\/baseline\//.test(p);
         if(!byPath[p]){
           byPath[p] = {
             path: p,
-            kind: isVideo ? 'video' : 'photo',
-            kindLabel: isVideo ? '视频' : '照片',
+            kind: _isVid ? 'video' : 'photo',
+            kindLabel: _isVid ? '视频' : '照片',
             status: 'new',
             vehicles: [],
             vehicleText: ''
@@ -377,7 +380,23 @@ function registryAdd(row){
   };
   const prev = rows[rec.path];
   rows[rec.path] = rec;
-  if(_regSave()) return rec;
+  if(_regSave()){
+    /* V10.35.10: 登记成功即代表对象已在 COS/云端, 三个入口都要写同一份云端标记。
+     * 旧实现只有资源库上传写 _cloud.byPath, 详情上传(COS)不写, 于是同一份媒体
+     * 在台账里一半显示「云端✓」一半显示「云端✗ · 待入库」。 */
+    if(/^(upload-cos|cos-upload|manual_fix)$/.test(String(rec.source))){
+      if(!_cloud) _cloud = { at: Date.now(), checked: false, photos: 0, videos: 0, byPath: {}, orphans: [] };
+      if(!_cloud.byPath) _cloud.byPath = {};
+      if(!_cloud.byPath[rec.path]){
+        _cloud.byPath[rec.path] = {
+          name: String(rec.path).split('/').pop(), token: '', size: 0,
+          folder: String(rec.path).indexOf('/') >= 0 ? String(rec.path).split('/').slice(0, -1).join('/') : ''
+        };
+      }
+      _cloud.at = Date.now();
+    }
+    return rec;
+  }
   /* 写盘失败必须回滚内存, 否则调用方"回滚"后视图仍能看到一条没落盘的登记 */
   if(prev) rows[rec.path] = prev; else delete rows[rec.path];
   return null;
@@ -478,7 +497,7 @@ function registryAssets(rows, vehicles){
     (v.photoPaths || []).concat(v.videoPaths || []).forEach(function(p){ if(p) owned[p] = true; });
   });
   return Object.keys(all).map(function(p){ return all[p]; }).filter(function(r){
-    return r && r.path && !r.deletedAt && !r.purgedAt && !owned[r.path] && _isMediaPath(r.path);
+    return r && r.path && !r.deletedAt && !r.purgedAt && !owned[r.path] && _isLibraryPath(r.path);
   }).map(function(r){
     const v = vs.find(function(x){ return String(x.id) === String(r.vehicleId); });
     const isVideo = r.kind === 'video';
@@ -579,7 +598,10 @@ async function flushRegistrySync(){
 /* 台账(索引)是离线快照, 会滞后; 本段负责与飞书云端实际文件对账, 并提供组长上传/删除。
  * 对账结果只落在内存(_cloud), 不修改 docs/media_library.json —— 索引仍由生成脚本维护。 */
 
-let _cloud = null;          // {at, photos, videos, byPath:{path:{name,token,size,folder}}, orphans:[asset]}
+/* V10.35.10: checked 用来区分 _cloud 的两种来源 ——
+ *   checked=false: 只由"本次上传成功"增量写入的 byPath, 只能证明"有", 不能证明"没有";
+ *   checked=true : 云端核对(feishu 全量列举)后的快照, 此时 byPath 缺失才允许判"云端✗"。 */
+let _cloud = null;          // {at, checked, photos, videos, byPath:{path:{name,token,size,folder}}, orphans:[asset]}
 let _cloudBusy = false;
 let _cloudErr = '';
 let _uploadTarget = null;
@@ -604,9 +626,26 @@ function _vehicles(){
 
 function _isMediaPath(p){ return /^vehicle_(images|videos)\//.test(String(p || '')); }
 
+/* V10.35.1 资源库展示口径: 除车型目录外, 还包含 COS 视频基线托管形态
+ * media-library/baseline/tcgv_<hash>.mp4(与 Release 资产同名同字节)。
+ * 车型详情视频上传成功后写回的就是该形态; 旧版 liveAssetsOf/registryAssets 只认
+ * ^vehicle_(images|videos)/, 于是"车型详情传了视频 → 资源库搜不到"。
+ * 注意: 只放宽"展示/统计/预览", 删除与迁移仍走 _isMediaPath 严格口径,
+ * 避免把多车型共享的基线对象当成独享媒体误删。 */
+function _isLibraryPath(p){
+  const s = String(p || '');
+  return /^vehicle_(images|videos)\//.test(s) || /^media-library\/baseline\/[^/]+\.(mp4|mov|webm|m4v|avi|3gp|mkv)$/i.test(s);
+}
+
 function _splitPath(p){
-  const m = /^(vehicle_(?:images|videos))\/([^/]+)\/(.+)$/.exec(String(p || ''));
-  return m ? { top: m[1], folder: m[2], name: m[3] } : null;
+  const s = String(p || '');
+  const m = /^(vehicle_(?:images|videos))\/([^/]+)\/(.+)$/.exec(s);
+  if(m) return { top: m[1], folder: m[2], name: m[3] };
+  /* V10.35.1: COS 视频基线托管（media-library/baseline/tcgv_*.mp4）也要能被
+   * 目录/文件名解析, 否则资源库行、云端核对、回收站会把它的目录名判成空。 */
+  const b = /^(media-library\/baseline)\/(.+)$/.exec(s);
+  if(b) return { top: b[1], folder: '_baseline', name: b[2] };
+  return null;
 }
 
 function _bustList(tk){
@@ -660,9 +699,19 @@ function _cosReady(){
   } catch(e){ return false; }
 }
 
+/* V10.35.5【三向测试回归修复】COS 直传视频在车型详情页播不出来。
+ * 现场: 资源库入口上传 → source='upload-cos' → 可播;
+ *       COS 页上传 → onCosObjectReassigned 登记 source='manual_fix' → _cosManaged 判 false
+ *       → 播放器把它当仓库相对路径拼到 jsDelivr CDN, readyState=0 永远黑屏。
+ * 根因: "托管在 COS" 这件事只能由 source 白名单表达, 而 COS 页挂归属用的是另一个来源值。
+ * 现在把 manual_fix 一并纳入 COS 托管来源(该值仅在 COS 页挂归属时产生),
+ * 并保留 hasCosKey 兜底: 登记行显式记录了 cosKey 也视作托管。 */
+const _COS_SOURCES = ['upload-cos', 'cos-upload', 'manual_fix'];
 function _cosManaged(path){
   const r = registryRow(path);
-  return !!(r && (r.source === 'upload-cos' || r.source === 'cos-upload'));
+  if(!r) return false;
+  if(_COS_SOURCES.indexOf(r.source) >= 0) return true;
+  return !!(r.cosKey && String(r.cosKey) === String(path));
 }
 
 /**
@@ -858,7 +907,7 @@ async function checkCloud(){
     all.forEach(function(a){ if(a && a.path) known[a.path] = 1; });
     const orphans = Object.keys(byPath).filter(function(p){ return !known[p]; })
       .map(function(p){ return _cloudAsset(p, byPath[p]); });
-    _cloud = { at: Date.now(), photos: photos, videos: videos, byPath: byPath, orphans: orphans };
+    _cloud = { at: Date.now(), checked: true, photos: photos, videos: videos, byPath: byPath, orphans: orphans };
     _toast('核对完成: 云端照片 ' + photos + ' / 视频 ' + videos +
       (orphans.length ? ('，' + orphans.length + ' 个无台账文件') : '，全部有台账'));
   }catch(e){
@@ -1162,7 +1211,7 @@ async function onUploadFiles(fileList){
         }
         hi[hash] = rowPath;
         _hashSave(hi);
-        if(!_cloud) _cloud = { at: Date.now(), photos: 0, videos: 0, byPath: {}, orphans: [] };
+        if(!_cloud) _cloud = { at: Date.now(), checked: false, photos: 0, videos: 0, byPath: {}, orphans: [] };
         if(!_cloud.byPath) _cloud.byPath = {};
         _cloud.byPath[rowPath] = { name: fileName, token: '', size: file.size || 0, folder: folderName };
         if(isVideo) _cloud.videos = (_cloud.videos || 0) + 1;
@@ -2074,14 +2123,47 @@ function rowHtml(a){
 
 /* 静态索引(assets + orphans) + 车型实时引用 + 媒体登记表新增, 三者合并。
  * 资源库上传只进登记表, 所以台账必须并入登记表, 否则刚上传的图"消失到下次发版"。 */
+/* V10.35.10【三向闭环一致性】同一份媒体, 不论从车型详情 / 资源库 / COS 页进来,
+ * 台账上的"是否入库 / 是否在云端"必须给同一个答案。
+ * 旧实现有两处口径分裂(端到端测出来的):
+ *   ① liveAssetsOf() 对车型 photoPaths/videoPaths 里的每条引用固定 status:'new'
+ *      → 详情上传写回 payload 的媒体永远显示「待入库」;
+ *   ② cloudState 只用 _cloud.byPath 判定, 而这个表只在上传成功时增量写入,
+ *      早先上传的对象一律被判「云端✗」, 哪怕它就在 COS 里。
+ * 现在: 登记表(上传成功才登记, 未删除未清理)与 _cloud.byPath 都算"已知存在";
+ * 只有真正跑过一次完整云端核对(_cloud.checked)且核对结果里没有, 才允许判 absent。 */
+function _applyKnownCloudState(list){
+  const rows = _regStore();
+  const checked = !!(_cloud && _cloud.checked && _cloud.byPath);
+  return (list || []).map(function(a){
+    if(!a || !a.path || !_isLibraryPath(a.path)) return a;
+    const rec = rows[a.path];
+    const regOk = !!(rec && !rec.deletedAt && !rec.purgedAt);
+    const inCloud = !!(_cloud && _cloud.byPath && _cloud.byPath[a.path]);
+    let next = a;
+    if(regOk || inCloud){
+      /* 浅拷贝再改: baseAssets 的元素多数是 _data.assets 的引用, 就地改会污染静态索引 */
+      if(a.cloudState !== 'present' || (a.status === 'new' && regOk)){
+        next = Object.assign({}, a, { cloudState: 'present' });
+        if(regOk) next.registered = true;
+        /* 已在云端且有登记的运行时引用不是"新增待入库", 归一成正常 */
+        if(next.status === 'new') next.status = 'ok';
+      }
+    } else if(checked && a.cloudState !== 'absent'){
+      next = Object.assign({}, a, { cloudState: 'absent' });
+    }
+    return next;
+  });
+}
+
 function baseAssets(){
   const base = _data || {};
   const statics = (base.assets || []).concat(base.orphans || []);
   const vehicles = _vehicles();
   /* 车型未加载(或本页无车型数据)时只读静态索引, 不能按引用关系过滤掉全部行 */
-  if(!vehicles.length) return statics;
+  if(!vehicles.length) return _applyKnownCloudState(statics.slice());
   const live = liveAssetsOf(vehicles).concat(registryAssets(registryRows(), vehicles));
-  return mergeAssets(statics, live);
+  return _applyKnownCloudState(mergeAssets(statics, live));
 }
 
 function allAssets(){
@@ -2089,12 +2171,7 @@ function allAssets(){
   const list = baseAssets().concat((_cloud && _cloud.orphans) || []).filter(function(a){
     return a && a.path && !isTrashed(a.path) && !isPurged(a.path) && !_regDead(a.path);
   });
-  if(_cloud && _cloud.byPath){
-    list.forEach(function(a){
-      if(a && _isMediaPath(a.path)) a.cloudState = _cloud.byPath[a.path] ? 'present' : 'absent';
-    });
-  }
-  return list;
+  return _applyKnownCloudState(list);
 }
 
 /* ============================================================
@@ -3081,6 +3158,11 @@ window.MediaLibrary = {
   missingListText: missingListText,
   liveAssetsOf: liveAssetsOf,
   mergeAssets: mergeAssets,
+  /* V10.35.10: 三向闭环状态归一, 供单测与现场排查 */
+  _applyKnownCloudState: _applyKnownCloudState,
+  /* 仅单测/现场排查用: 注入云端快照(生产路径只由 checkCloud 写 _cloud) */
+  _setCloudForTest: function(st){ _cloud = st || null; return _cloud; },
+  _cloudSnapshot: function(){ return _cloud; },
   mediaPatchOf: mediaPatchOf,
   unlinkPathOf: unlinkPathOf,
   brokenRows: brokenRows,
