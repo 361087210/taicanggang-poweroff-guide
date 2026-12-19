@@ -152,7 +152,7 @@ def main():
         req.Namespace = args.namespace
         req.Handler = cfg.get('Handler') or HANDLER
         req.ZipFile = base64.b64encode(open(zip_path, 'rb').read()).decode('utf-8')
-        req.Publish = False
+        req.Publish = 'false'  # SCF API 要求 string
         r = client.UpdateFunctionCode(req)
         log('[deploy] UpdateFunctionCode 已提交: RequestId=%s' % _obj_get(r, 'RequestId', 'n/a'))
     except Exception as e:
