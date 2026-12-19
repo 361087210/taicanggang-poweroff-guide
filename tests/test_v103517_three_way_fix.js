@@ -64,7 +64,7 @@ sandbox.window.localStorage = localStorage;
 sandbox.window.TCG_CONFIG = sandbox.TCG_CONFIG;
 sandbox.window.TCG_COS = sandbox.TCG_COS;
 vm.createContext(sandbox);
-vm.runInContext(fs.readFileSync(MOD, 'utf8'), sandbox, { filename: '13-media-library.js' });
+vm.runInContext(fs.readFileSync(MOD, 'utf8'), sandbox, { filename: path.join(ROOT, 'js/13-media-library.js') });
 const ML = sandbox.window.MediaLibrary;
 function queue() {
   const d = JSON.parse(store['tcg_media_delete_queue'] || '[]');

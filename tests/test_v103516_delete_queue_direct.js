@@ -58,7 +58,7 @@ function makeEnv(cosImpl) {
   sandbox.window.TCG_CONFIG = CFG;
   sandbox.window.TCG_COS = cosImpl || null;
   vm.createContext(sandbox);
-  vm.runInContext(MEDIA_SRC, sandbox, { filename: '13-media-library.js' });
+  vm.runInContext(MEDIA_SRC, sandbox, { filename: path.join(ROOT, 'js/13-media-library.js') });
   return sandbox;
 }
 

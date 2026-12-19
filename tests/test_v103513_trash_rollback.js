@@ -97,7 +97,7 @@ function makeTrashContext(opts) {
   const code = src('js/18-trash.js') +
     '\n;globalThis.__t={pushVehicleTrash,restoreVehicleFromTrash,purgeVehicleFromTrash,' +
     'vehicleTrashAll,vehicleTrashCount,vehicleTrashGet,vehicleTrashHtml,VEHICLE_TRASH_KEY,VEHICLE_TRASH_LIMIT};';
-  vm.runInContext(code, ctx, { filename: '18-trash.js' });
+  vm.runInContext(code, ctx, { filename: path.join(ROOT, 'js/18-trash.js') });
   return { ctx, calls, vehicles, t: ctx.__t };
 }
 

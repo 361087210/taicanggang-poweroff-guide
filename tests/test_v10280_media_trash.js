@@ -39,7 +39,7 @@ try {
   const sandbox = { window: {}, console: console, fetch: function(){ return Promise.reject(new Error('no net')); } };
   sandbox.window.navigator = {};
   vm.createContext(sandbox);
-  vm.runInContext(MEDIA_SRC, sandbox, { filename: 'js/13-media-library.js' });
+  vm.runInContext(MEDIA_SRC, sandbox, { filename: path.join(ROOT, 'js/13-media-library.js') });
   ML = sandbox.window.MediaLibrary;
 } catch (e) {
   check('T1a 模块可在无 DOM 环境加载', false, e.message);

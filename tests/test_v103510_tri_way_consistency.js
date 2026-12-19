@@ -64,7 +64,7 @@ const sandbox = {
 };
 sandbox.window.localStorage = localStorage;
 vm.createContext(sandbox);
-vm.runInContext(fs.readFileSync(MOD, 'utf8'), sandbox, { filename: '13-media-library.js' });
+vm.runInContext(fs.readFileSync(MOD, 'utf8'), sandbox, { filename: path.join(ROOT, 'js/13-media-library.js') });
 const ML = sandbox.window.MediaLibrary;
 
 const V = [{

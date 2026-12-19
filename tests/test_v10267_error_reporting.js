@@ -52,7 +52,7 @@ const sandbox = {
 sandbox.window = sandbox;
 sandbox.addEventListener = (ev, fn) => { listeners[ev] = fn; };
 vm.createContext(sandbox);
-vm.runInContext(src('js/17-error-report.js'), sandbox, { filename: 'js/17-error-report.js' });
+vm.runInContext(src('js/17-error-report.js'), sandbox, { filename: path.join(ROOT, 'js/17-error-report.js') });
 const R = sandbox.TCGErrorReport;
 
 section('E1 模块可用性');

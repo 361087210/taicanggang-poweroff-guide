@@ -37,7 +37,7 @@ function section(t) { console.log('\n========== ' + t + ' =========='); }
 const sandbox = { window: {}, console: console, fetch: function(){ return Promise.reject(new Error('no net')); } };
 sandbox.window.navigator = {};
 vm.createContext(sandbox);
-vm.runInContext(fs.readFileSync(path.join(ROOT, 'js', '13-media-library.js'), 'utf8'), sandbox, { filename: '13-media-library.js' });
+vm.runInContext(fs.readFileSync(path.join(ROOT, 'js', '13-media-library.js'), 'utf8'), sandbox, { filename: path.join(ROOT, 'js/13-media-library.js') });
 const ML = sandbox.window.MediaLibrary;
 
 section('L0 模块可用');

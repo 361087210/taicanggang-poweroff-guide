@@ -170,6 +170,8 @@
     "test:feishu-proxy": "node tests/test_feishu_proxy.js",
     "test:v103516-delete-queue": "node tests/test_v103516_delete_queue_direct.js",
     "test:v103515-restore": "node tests/test_v103515_restore_media_and_id.js",
-    "test:v103517-three-way": "node tests/test_v103517_three_way_fix.js"
+    "test:v103517-three-way": "node tests/test_v103517_three_way_fix.js",
+    "test:v10360-trash-edge": "node tests/test_v10360_trash_edge.js",
+    "test:v10361-cos-channels": "node tests/test_v10361_cos_channels.js"
   }
 }

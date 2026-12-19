@@ -147,7 +147,7 @@ try {
   const sandbox = { window: {}, console: console, setTimeout: setTimeout, Promise: Promise, Uint8Array: Uint8Array, Blob: Blob, localStorage: undefined };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(uploadCenter, sandbox, { filename: '00-upload-center.js' });
+  vm.runInContext(uploadCenter, sandbox, { filename: path.join(ROOT, 'js/00-upload-center.js') });
   const UC = sandbox.UploadCenter || (sandbox.window && sandbox.window.UploadCenter);
   check('H1 沙箱内可加载', !!UC);
   check('H2 cleanName 清洗路径分隔符', UC && typeof UC.cleanName === 'function' && UC.cleanName('../../a b.png').indexOf('/') < 0);

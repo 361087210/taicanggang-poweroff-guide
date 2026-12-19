@@ -59,7 +59,7 @@ try {
   };
   sandbox.window.navigator = {};
   vm.createContext(sandbox);
-  vm.runInContext(MEDIA_SRC, sandbox, { filename: 'js/13-media-library.js' });
+  vm.runInContext(MEDIA_SRC, sandbox, { filename: path.join(ROOT, 'js/13-media-library.js') });
   ML = sandbox.window.MediaLibrary;
 } catch (e) {
   check('S1a 模块可加载', false, e.message);

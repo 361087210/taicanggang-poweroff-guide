@@ -113,7 +113,7 @@ function makeAuditSandbox(opts) {
   sandbox.FeishuAPI = feishu;
 
   const ctx = vm.createContext(sandbox);
-  vm.runInContext(auditSrc, ctx, { filename: 'js/16-audit.js' });
+  vm.runInContext(auditSrc, ctx, { filename: path.join(ROOT, 'js/16-audit.js') });
   return {
     sandbox, clock, stubs, feishu,
     run: expr => vm.runInContext(expr, ctx, { filename: 'v110_audit_eval.js' }),

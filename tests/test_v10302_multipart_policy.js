@@ -57,7 +57,7 @@ function loadTransport() {
   ctx.window.COS_PRIMARY_ENABLED = true;
   ctx.window.TCG_MEDIA_PATHS = { folderNameForVehicle: function () { return '比亚迪鲨鱼皮卡（SHARK）'; } };
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/14-cos-transport.js'), 'utf8'), ctx, { filename: '14-cos-transport.js' });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/14-cos-transport.js'), 'utf8'), ctx, { filename: path.join(ROOT, 'js/14-cos-transport.js') });
   return ctx;
 }
 
