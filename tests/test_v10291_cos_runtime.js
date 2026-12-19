@@ -170,7 +170,12 @@ function mkCOS(behaviour) {
     assert.strictEqual(fetch.calls.length, 2, '两种意图各取一次, 各自缓存');
     assert.deepStrictEqual(fetch.calls.map(c => c.init.body), ['lk=LK', 'lk=LK']);
   });
-  await t('表单通道遇到网络错误时回退 header 通道', async () => {
+  /* V10.35.0 行为变更(三向实测驱动): 旧实现把"表单 POST 回 401/403"直接判定为身份无效并终止。
+   * 实际线上旧版 sts-service 只做 JSON.parse, 表单 body 解析为空 → 把"没带 linkKey"当身份无效回 401,
+   * 于是可用的 header 通道永远没机会执行, 资源库/车型详情上传全部 401。
+   * 现契约: 表单 → 无预检 JSON(text/plain, 不触发 CORS 预检) → header 三级降级,
+   * 任一通道成功即止; 全部失败时如实抛出最后一个错误, 不得伪装成功。 */
+  await t('表单通道遇到网络错误时回退到无预检 JSON 通道', async () => {
     let n = 0; const calls = [];
     const fetch = async (url, init) => {
       n++; calls.push(init);
@@ -181,15 +186,34 @@ function mkCOS(behaviour) {
     cos.setLinkKey('LK');
     await cos.getCredentials('rw');
     assert.strictEqual(n, 2, '表单失败后应换通道重试一次');
-    assert.strictEqual(calls[1].headers['X-Link-Key'], 'LK', '回退通道沿用旧的头形态');
+    assert.match(String(calls[1].headers['Content-Type']), /text\/plain/, '第二通道用 text/plain 规避 CORS 预检');
+    assert.match(String(calls[1].body), /"linkKey":"LK"/, '第二通道 body 为服务端可直接 JSON.parse 的明文 JSON');
   });
 
-  await t('401/403 不换通道重试(避免把身份无效伪装成网络异常)', async () => {
+  await t('新增 text/plain 通道: 无预检且服务端可解析(线上旧版亦然)', async () => {
+    const calls = [];
+    const fetch = async (url, init) => {
+      calls.push(init);
+      if (calls.length === 1) return { ok: false, status: 401 };   // 模拟旧服务端解析不了表单
+      return { ok: true, status: 200, json: async () => ({ credentials: CRED, serverTime: Math.floor(Date.now() / 1000) }) };
+    };
+    const { cos } = loadTransport({ fetch });
+    cos.setLinkKey('LK');
+    const c = await cos.getCredentials('rw');
+    assert.ok(c && (c.tmpSecretId || c.sessionToken || c.credentials), '应拿到可用凭证对象');
+    assert.strictEqual(calls.length, 2, '表单 401 后应继续尝试下一通道');
+    assert.strictEqual(calls[1].method, 'POST');
+    assert.match(String(calls[1].headers['Content-Type']), /text\/plain/);
+    assert.ok(!('X-Link-Key' in calls[1].headers), '不做自定义头, 避免触发 OPTIONS 预检');
+  });
+
+  await t('401/403 允许换通道重试, 但不得把身份无效伪装为成功', async () => {
     let n = 0;
     const { cos } = loadTransport({ fetch: async () => { n++; return { ok: false, status: 403 }; } });
     cos.setLinkKey('LK');
     await assert.rejects(cos.getCredentials('rw'), /STS HTTP 403/);
-    assert.strictEqual(n, 1, '凭据错不应重复请求');
+    assert.ok(n > 1, '应把降级链走完再失败');
+    assert.ok(n <= 3, '降级链有上限, 不允许无限重试');
   });
 
   await t('STS HTTP 非 2xx / 无 credentials → 拒绝', async () => {

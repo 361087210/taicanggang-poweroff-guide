@@ -779,16 +779,32 @@ const VERSION_STATUS_LABEL={
   unreleased:'<span class="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-400">未产出</span>'
 };
 
+/* V10.35.13: 回滚可用性判定——只允许"产物完整 + 有 APK/IPA + 有 sha256"
+ * 的版本出现在可回滚入口, 避免下载到半截包后功能与目标版本不一致。 */
+function rollbackBlockReason(r){
+  if(!r)return '版本不存在';
+  if(String(r.version)===String(APP_VERSION))return '当前已安装此版本';
+  if(r.status!=='complete')return '该版本产物不完整（缺件/空发布）';
+  if(!r.apk&&!r.ipa)return '该版本没有安装包';
+  if(r.rollbackable===false)return '该版本已标记为不可回滚';
+  if(r.apk&&!r.apkSha256)return '缺少 APK SHA256 校验文件';
+  return '';
+}
 function versionRowHtml(r){
   const isCur=r.version===APP_VERSION;
+  const blocked=isCur?'':rollbackBlockReason(r);
+  const older=compareAppVersion(r.version,APP_VERSION)<0;
+  const tags=[];
+  if(isCur)tags.push('<span class="text-xs text-blue-600 ml-1">当前</span>');
+  else if(older&&!blocked)tags.push('<span class="text-xs text-green-600 ml-1">可回滚</span>');
+  else if(blocked&&(r.apk||r.ipa))tags.push('<span class="text-xs text-gray-400 ml-1" title="'+esc(blocked)+'">不可回滚</span>');
   const links=[];
   if(r.apk)links.push('<button onclick="downloadVersionAsset(\''+esc(r.version)+'\',\'apk\')" class="text-xs px-2 py-1 rounded bg-blue-50 text-blue-600">APK</button>');
   if(r.ipa)links.push('<button onclick="downloadVersionAsset(\''+esc(r.version)+'\',\'ipa\')" class="text-xs px-2 py-1 rounded bg-blue-50 text-blue-600">IPA</button>');
   return '<div class="flex items-center justify-between gap-2 py-2 border-b border-gray-100 last:border-0">'+
-    '<div class="min-w-0"><div class="text-sm text-gray-800 truncate">V'+esc(r.version)+
-      (isCur?'<span class="text-xs text-blue-600 ml-1">当前</span>':'')+'</div>'+
+    '<div class="min-w-0"><div class="text-sm text-gray-800 truncate">V'+esc(r.version)+tags.join('')+'</div>'+
       '<div class="text-xs text-gray-400 mt-0.5">'+(r.publishedAt?esc(String(r.publishedAt).slice(0,10)):'—')+' · '+
-      (VERSION_STATUS_LABEL[r.status]||'')+'</div></div>'+
+      (VERSION_STATUS_LABEL[r.status]||'')+(blocked?' · '+esc(blocked):'')+'</div></div>'+
     '<div class="flex items-center gap-1 flex-shrink-0">'+(links.join('')||'<span class="text-xs text-gray-300">无产物</span>')+'</div>'+
   '</div>';
 }
@@ -805,7 +821,8 @@ async function openVersionHistory(){
     return;
   }
   releaseIndexCache=idx;
-  if(meta)meta.textContent='共 '+(idx.releases||[]).length+' 个版本 · 清单更新于 '+String(idx.generatedAt||'').slice(0,10);
+  if(meta)meta.textContent='共 '+(idx.releases||[]).length+' 个版本 · 清单更新于 '+String(idx.generatedAt||'').slice(0,10)+
+    ' · 回滚前请先备份数据；安装后首次启动会清理旧版缓存，确保功能与目标版本一致';
   if(list)list.innerHTML=(idx.releases||[]).map(versionRowHtml).join('');
 }
 
@@ -814,11 +831,34 @@ function downloadVersionAsset(version,kind){
   const r=idx&&(idx.releases||[]).find(x=>x.version===version);
   const asset=r&&r[kind];
   if(!asset||!asset.url){showToast('该版本没有可下载的安装包');return;}
+  const blocked=rollbackBlockReason(r);
+  if(blocked&&String(version)!==String(APP_VERSION)){
+    showToast('该版本不可作为回滚目标：'+blocked,{type:'error'});
+    return;
+  }
+  const doDownload=()=>{
+    try{
+      if(typeof TCGVersionGuard!=='undefined'&&TCGVersionGuard.snapshot){
+        TCGVersionGuard.snapshot(APP_VERSION); // 离开当前版本前留快照
+      }
+      localStorage.setItem('tcg_pending_rollback',JSON.stringify({
+        from:APP_VERSION,to:String(version),kind,at:Date.now()
+      }));
+    }catch(e){}
+    openExternal(asset.url);
+  };
+  const older=compareAppVersion(version,APP_VERSION)<0;
+  if(older&&typeof showConfirm==='function'){
+    showConfirm('回滚到 v'+version,
+      '将回滚到 v'+version+'。请按顺序操作：\n1) 先在「我的-云端备份」备份当前数据；\n2) Android 需先卸载当前版本（降级不能覆盖安装）；\n3) 安装该版本 APK；\n4) 首次启动会清理旧版网页缓存，如数据不一致请恢复对应备份。',
+      doDownload);
+    return;
+  }
   // Android 不允许 versionCode 变小覆盖安装, 降级必须先卸载
   if(kind==='apk'&&window.cordova){
     showToast('Android 降级安装需先卸载当前版本，再安装该 APK');
   }
-  openExternal(asset.url);
+  doDownload();
 }
 
 

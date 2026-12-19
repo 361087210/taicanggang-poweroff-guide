@@ -74,16 +74,21 @@ check('C4 超限错误文案包含 MB 与 COS 可选性提示',
 section('D 同步管线大视频走 COS');
 const vSecIdx = sync.indexOf('async function syncUploadVehicleVideos');
 const vSec = vSecIdx < 0 ? '' : sync.slice(vSecIdx, vSecIdx + 9000);
+/* V10.35.0: 上传动作已抽到模块级 helper _syncMediaToCos(照片与视频共用, 避免两份实现漂移),
+ * 断言口径随之从"视频段内联"改为"视频段调用 helper + helper 自身满足契约"。 */
+const cosHelperIdx = sync.indexOf('async function _syncMediaToCos');
+const cosHelper = cosHelperIdx < 0 ? '' : sync.slice(cosHelperIdx, cosHelperIdx + 4000);
 check('D1 视频段识别 feishuTooLarge', /feishuTooLarge\s*\(blob\.size\)/.test(vSec));
-check('D2 COS 就绪时通过 UploadCenter 以 prefer:cos 上传', /prefer\s*:\s*'cos'/.test(vSec));
+check('D2 COS 就绪时通过 UploadCenter 以 prefer:cos 上传',
+  /_syncMediaToCos\(/.test(vSec) && /prefer\s*:\s*'cos'/.test(cosHelper));
 check('D3 COS 对象 key 走 buildKey 单一真源', /TCG_COS\.buildKey/.test(vSec));
 check('D4 成功后写媒体登记表 source=upload-cos',
-  /registryAdd\(\{path:cosPathInner[^}]*source\s*:\s*'upload-cos'/.test(vSec.replace(/\s+/g, '')) ||
-  /registryAdd/.test(vSec) && /upload-cos/.test(vSec));
+  /registryAdd\(\{\s*path:\s*path[^}]*source\s*:\s*'upload-cos'/.test(cosHelper.replace(/\s+/g, '')) ||
+  (/registryAdd/.test(cosHelper) && /upload-cos/.test(cosHelper)));
 check('D5 车型 payload 写回 COS 相对 key', /v\.videoPaths\[i\]\s*=\s*cosPathInner/.test(vSec));
 check('D6 COS 未就绪时给出具体原因而非静默失败', /COS 主源未就绪/.test(vSec));
 check('D7 飞书段被 !cosPathInner 包裹, 不会重复上传', /if\s*\(\s*!cosPathInner\s*\)/.test(vSec));
-check('D8 统一通道缺失时仍可直连 COS 兜底', /TCG_COS\.upload\(\{key\s*:\s*_cosKey/.test(vSec));
+check('D8 统一通道缺失时仍可直连 COS 兜底', /TCG_COS\.upload\(\{\s*key\s*:\s*cosKey/.test(cosHelper));
 
 /* ---------- E. 其它入口一致 ---------- */
 section('E 车型媒体与资源库入口');

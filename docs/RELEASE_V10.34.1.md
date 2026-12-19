@@ -1,3 +1,14 @@
+---
+AIGC:
+    Label: "1"
+    ContentProducer: 001191440300708461136T1XGW3
+    ProduceID: f648e86f5ed916b055a1d1b5623eab41_d746de5afad511f1aa13525400ffa3eb
+    ReservedCode1: ah0hAQVoT8o8+LlFDBNL59E8SOduOWZhDNiFRndt2D0NXosenAP1b4aYE4YqyGdZPINJkPT22UOo01kcZaHHGDG/24sanggxNl6ldqg75MRlcJnNNM8YmoevLye1zalmCcDkzAt6Y/4Xvrn+TgrZFN32IZD7j2N9cgqX9VRAic5uJEQlTnH0xdWivKQ=
+    ContentPropagator: 001191440300708461136T1XGW3
+    PropagateID: f648e86f5ed916b055a1d1b5623eab41_d746de5afad511f1aa13525400ffa3eb
+    ReservedCode2: ah0hAQVoT8o8+LlFDBNL59E8SOduOWZhDNiFRndt2D0NXosenAP1b4aYE4YqyGdZPINJkPT22UOo01kcZaHHGDG/24sanggxNl6ldqg75MRlcJnNNM8YmoevLye1zalmCcDkzAt6Y/4Xvrn+TgrZFN32IZD7j2N9cgqX9VRAic5uJEQlTnH0xdWivKQ=
+---
+
 # V10.34.1 发布说明
 
 发布日期：2026-12-18
@@ -114,4 +125,5 @@ Promise 长时间不 settle，页面就一直转圈，用户只能看到「打�
 | `tcg_poweroff_v10.34.1_ios.ipa` | iOS 安装包（CI 构建） |
 | `sts-service.zip` | SCF 部署包（自包含实现 + node_modules，可直接覆盖上传到 `cos-sts`） |
 
+*（内容由AI生成，仅供参考）*
 *（内容由AI生成，仅供参考）*

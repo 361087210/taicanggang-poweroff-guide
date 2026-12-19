@@ -271,6 +271,8 @@ const DEMO_BLOCKS = [
   'State', // V10.13 A3状态守卫: doSyncDownload/_syncUploadPipeline经State API写VEHICLES/USERS
   // V10.31.0: 媒体上传项间让位 helper(照片/视频上传 finally 依赖), 缺失会导致沙箱内 ReferenceError
   '_mediaYield',
+  // V10.35.0: 车型详情媒体 COS 优先写入 helper(照片/视频同步段依赖), 缺失会导致沙箱内 ReferenceError
+  '_SYNC_COS_MEMO', '_syncCosMemoReset', '_syncCosReady', '_syncCosMark', '_syncMediaToCos',
   'syncUploadVehiclePhotos', 'syncUploadVehicleVideos', '_syncUploadPipeline', 'doSyncDownload',
 ];
 

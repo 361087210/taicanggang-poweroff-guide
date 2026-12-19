@@ -1289,6 +1289,77 @@ function _mediaYield(){
   return new Promise(function(resolve){ setTimeout(resolve,0); });
 }
 
+/* ===========================================================
+ * V10.35.0 车型详情媒体「COS 优先」写入策略（三向同步一致性的服务端侧前提）
+ * -----------------------------------------------------------
+ * 事故/缺陷背景（安卓模拟器三向实测）：
+ *  - 测试一（车型详情新增照片/视频）同步后 media_*.json 里是 vehicle_images/...、
+ *    vehicle_videos/... 飞书相对路径，COS 里一个对象都没有；
+ *  - 同一批媒体在资源库按车型能查到，但云端状态是"待入库"、缩略图"加载失败"；
+ *  - 资源库上传（prefer:'cos'）因 STS 401 全部回退飞书，COS 同样为空；
+ *  - 于是"车型详情 → 资源库 → COS"这条链只在飞书侧闭环，COS 永远落后一步。
+ * 结果：换机/组员端拿不到同一份媒体，COS 页看不到自己刚传的东西，三向看似都"有"却互不一致。
+ *
+ * 修法（不改数据模型，只改落点优先级）：
+ *  1) COS 就绪时，车型详情新增媒体一律先落 COS（与资源库上传同一 key 规则），
+ *     成功后写回 media-library/baseline/... key 并登记 source='upload-cos'；
+ *  2) COS 不可用/失败 → 保留原有飞书上传路径（不阻断，不丢文件）；
+ *  3) 连续 2 次失败即熔断，本次同步内剩余文件直接走飞书，避免每张图都白跑一次 STS。
+ * =========================================================== */
+var _SYNC_COS_MEMO = { fails: 0 };
+function _syncCosMemoReset() { _SYNC_COS_MEMO.fails = 0; }
+function _syncCosReady() {
+  if (_SYNC_COS_MEMO.fails >= 2) return false;   // 已熔断
+  try {
+    var UC = (typeof UploadCenter !== 'undefined' && UploadCenter && typeof UploadCenter.upload === 'function') ? UploadCenter : null;
+    if (UC && typeof UC.cosReady === 'function') return !!UC.cosReady();
+    if (typeof MediaLibrary !== 'undefined' && MediaLibrary && typeof MediaLibrary._cosReady === 'function') return !!MediaLibrary._cosReady();
+  } catch (e) { /* 判定失败即视为不可用，回退飞书 */ }
+  return false;
+}
+function _syncCosMark(ok) {
+  if (ok) { _SYNC_COS_MEMO.fails = 0; return; }
+  _SYNC_COS_MEMO.fails++;
+}
+
+/* 车型详情媒体上 COS：与资源库上传共用 key 规则与登记格式，保证两端口径完全一致。
+ * @returns {{ok:boolean,path:string,error:string}} 失败不抛错（由调用方回退飞书） */
+async function _syncMediaToCos(opts) {
+  var blob = opts.blob, kind = opts.kind, name = opts.name, v = opts.v, relPath = opts.relPath;
+  try {
+    var cosKey = '';
+    if (window.TCG_COS && typeof window.TCG_COS.buildKey === 'function') {
+      try {
+        cosKey = (kind === 'video')
+          ? window.TCG_COS.buildKey({ category: 'video', name: name, assetName: 'tcgv_' + opts.hash + '.mp4' })
+          : window.TCG_COS.buildKey({ category: 'photo', relPath: relPath || '', name: name });
+      } catch (_ke) { cosKey = ''; }
+    }
+    /* buildKey 缺失/旧包时用与飞书同构的相对路径兜底（list 前缀白名单允许 vehicle_images/ 等） */
+    if (!cosKey) cosKey = (kind === 'video') ? ('media-library/baseline/tcgv_' + opts.hash + '.mp4') : (relPath || name);
+
+    var UC = (typeof UploadCenter !== 'undefined' && UploadCenter && typeof UploadCenter.upload === 'function') ? UploadCenter : null;
+    var r = UC ? await UC.upload({ blob: blob, name: name, kind: kind, prefer: 'cos', cosKey: cosKey, relPath: relPath || '' }) : null;
+    var okFlag = !!(r && r.ok), path = (r && r.path) || cosKey;
+    if (!okFlag) {
+      /* UploadCenter 缺失（旧缓存/单块加载）时直连 COS，保证能力不退化 */
+      await window.TCG_COS.upload({ key: cosKey, blob: blob, mime: (kind === 'video' ? 'video/mp4' : 'image/jpeg') });
+      okFlag = true; path = cosKey;
+    }
+    if (!okFlag) throw new Error((r && r.error) || 'COS 上传失败');
+    try {
+      if (typeof MediaLibrary !== 'undefined' && MediaLibrary && MediaLibrary.registryAdd) {
+        MediaLibrary.registryAdd({ path: path, kind: kind, vehicleId: v.id, display: v.display || '', source: 'upload-cos' });
+      }
+    } catch (_re) { console.warn('[同步]COS 媒体登记失败(对象已传,登记可下轮补齐):', _re && _re.message || _re); }
+    _syncCosMark(true);
+    return { ok: true, path: path, error: '' };
+  } catch (e) {
+    _syncCosMark(false);
+    return { ok: false, path: '', error: (e && e.message) || String(e) };
+  }
+}
+
 async function syncUploadVehiclePhotos(token,vehicles,onItem){
   /* V10.25.2 统计口径修复: 原 replaced 在 if/else 之外无条件自增,导致"云端命中跳过"的
    * 项也被计入上传数(2个待传项→日志"替换2 跳过2"=4次计数),对外提示(照片N张)与
@@ -1304,8 +1375,18 @@ async function syncUploadVehiclePhotos(token,vehicles,onItem){
     });
   });
   if(!pending.length)return stat;
-  const folder=await getDataSubFolderToken(token,'vehicle_images');
-  if(!folder)throw new Error('vehicle_images目录不可用');
+  /* V10.35.5【三向测试回归修复】飞书目录不再是硬前置。
+   * 旧实现无条件 getDataSubFolderToken(token,'vehicle_images'), 拿不到就抛错,
+   * 于是"COS 就绪但飞书未配置"的机器上照片一张都传不出去(测试一的直接断点)。
+   * 现在: 有 token 才准备飞书目录; 没有 token 且 COS 就绪时纯 COS 上传;
+   * 两条通道都没有才抛错。 */
+  let folder='';
+  if(token){
+    try{ folder=await getDataSubFolderToken(token,'vehicle_images'); }
+    catch(e){ console.warn('[SyncUpload]飞书 vehicle_images 目录准备失败:',e.message||e); folder=''; }
+  }
+  const _cosReadyNow=(typeof _syncCosReady==='function')?_syncCosReady():false;
+  if(!folder&&!_cosReadyNow)throw new Error('vehicle_images目录不可用');
   /* V10.25: 媒体按车型名分子目录存放(vehicle_images/<车型名>/文件)。
    * 单一真源 TCG_MEDIA_PATHS 在浏览器/Cordova 由 00-media-paths.js 挂载为裸全局,
    * 此处用 typeof 兜底:沙箱(单块加载)或旧环境不可见时自动降级为顶层扁平布局,
@@ -1328,8 +1409,8 @@ async function syncUploadVehiclePhotos(token,vehicles,onItem){
    * 只失效本次涉及的目录键,保留其它目录缓存,不影响 99991400 限流治理的 QPS 收益。
    * 沙箱(单块加载)或旧环境无该缓存对象时静默跳过,仅退化为可能读到 30s 内旧数据。 */
   const _bustList=tk=>{try{if(typeof _feishuListCache!=='undefined'&&_feishuListCache)delete _feishuListCache['fl:'+tk];}catch(e){}};
-  _bustList(folder);
-  try{
+  if(folder){ _bustList(folder); }
+  if(folder)try{
     const topEntries=await feishuListFiles(token,folder);
     (topEntries||[]).forEach(f=>{if(f.type==='file')cloudNames.add(_cloudKey('',f.name));});
     for(const sub of (topEntries||[]).filter(f=>f.type==='folder')){
@@ -1350,6 +1431,7 @@ async function syncUploadVehiclePhotos(token,vehicles,onItem){
    *   由外层 catch 记为 failed 并保留本地 base64 下轮重试; 宁可这次没传,
    *   也不要在云端留下一个无法归属的散文件。 */
   async function _ensureVehicleSubFolder(subName){
+    if(!folder)return '';            // V10.35.5: 飞书不可用(纯 COS 通道), 不建目录
     if(!MP||!subName)return folder;
     if(subFolderTokens[subName])return subFolderTokens[subName];
     for(let attempt=1;attempt<=2;attempt++){
@@ -1395,6 +1477,9 @@ async function syncUploadVehiclePhotos(token,vehicles,onItem){
       // 车型名经 _sanitizeFeishuFileName 清洗(上传时再洗一次,此处预清洗保证幂等键稳定)
       const baseName=_sanitizeFeishuFileName(v.display||('vehicle_'+v.id),60).replace(/\.[^.]+$/,'');
       const fileName=`${baseName}_p${i+1}_${hash}.jpeg`;
+      /* V10.35.0: COS 优先落点。车型详情新增照片过去无条件走飞书, 导致同一批媒体
+       * 在 COS 侧永远缺失(测试一: 资源库可见但 COS 无对象)。现在 COS 就绪即先传 COS。 */
+      let cosPathInner='';
       if(cloudNames.has(_cloudKey(scopeName,fileName))){
         stat.skipped++; // 该车型目录下已有同内容照片,仅替换本地路径
       }else{
@@ -1402,25 +1487,49 @@ async function syncUploadVehiclePhotos(token,vehicles,onItem){
         let u8=_b64ToU8(mm[2]);
         let blob=new Blob([u8],{type:'image/jpeg'});
         u8=null;
-        // V10.10.0: 智能路由(小文件upload_all/超限自动分片),文件名先清洗
-        const up=await httpUploadFileSmart({token,fileName:_sanitizeFeishuFileName(fileName),folderToken:uploadFolderToken,blob});
-        blob=null;
-        if(up&&up.code!==0&&up.code!==undefined){
-          /* V10.31.0: 把飞书错误码翻译为可操作的中文(容量满/目录满/权限缺失等),
-           * 旧实现只 throw 原始 msg, 用户只能看到"照片失败N项"却不知为何。 */
-          let _hint='';
-          try{if(typeof feishuErrText==='function')_hint=feishuErrText(up);}catch(_e){}
-          throw new Error(_hint||up.msg||'照片上传失败');
+        if(_syncCosReady()){
+          const _relP=(MP&&MP.photoRelPath&&wantSub)?MP.photoRelPath(wantSub,fileName):('vehicle_images/'+fileName);
+          const _cr=await _syncMediaToCos({blob:blob,name:fileName,kind:'photo',v:v,relPath:_relP,hash:hash});
+          if(_cr.ok){
+            cosPathInner=_cr.path;
+            stat.uploaded++;
+          }else{
+            /* COS 失败不阻断: 记原因(供结果弹窗定位)后继续走飞书, 文件不丢 */
+            if(stat.errors.length<3)stat.errors.push((v.display||('车型'+v.id))+' 第'+(i+1)+'张 COS: '+_cr.error);
+            console.warn('[同步]照片 COS 上传失败, 回退飞书:',_cr.error);
+          }
         }
-        cloudNames.add(_cloudKey(scopeName,fileName));
-        stat.uploaded++; // ★仅真实新上传计入对外统计
+        if(!cosPathInner){
+          /* V10.35.5: 飞书目录不可用(纯 COS 通道)时不要再尝试飞书上传,
+           * 直接抛出可读原因, 让上层"保留本地 base64 下轮重试"的语义生效。 */
+          if(!folder)throw new Error('飞书通道不可用(未配置 App Secret)，COS 上传失败，照片已保留本地待重试');
+          // V10.10.0: 智能路由(小文件upload_all/超限自动分片),文件名先清洗
+          const up=await httpUploadFileSmart({token,fileName:_sanitizeFeishuFileName(fileName),folderToken:uploadFolderToken,blob});
+          blob=null;
+          if(up&&up.code!==0&&up.code!==undefined){
+            /* V10.31.0: 把飞书错误码翻译为可操作的中文(容量满/目录满/权限缺失等),
+             * 旧实现只 throw 原始 msg, 用户只能看到"照片失败N项"却不知为何。 */
+            let _hint='';
+            try{if(typeof feishuErrText==='function')_hint=feishuErrText(up);}catch(_e){}
+            throw new Error(_hint||up.msg||'照片上传失败');
+          }
+          cloudNames.add(_cloudKey(scopeName,fileName));
+          stat.uploaded++; // ★仅真实新上传计入对外统计
+        }
+        blob=null;
       }
-      v.photoPaths[i]='vehicle_images/'+fileName;
-      // V10.25: 三段式覆盖写回(vehicle_images/<车型名>/<fileName>),与云端子目录布局一致;
-      //   沙箱内TCG_MEDIA_PATHS不可见时保持上面的两段式,向后兼容旧数据与旧客户端。
-      if(MP){
-        const relFolder=MP.folderNameForVehicle(v);
-        if(relFolder)v.photoPaths[i]=MP.photoRelPath(relFolder,fileName);
+      if(cosPathInner){
+        /* COS 托管: 写回对象 key。登记行 source='upload-cos' → mediaPhotoSrc 走 COS 直链,
+         * 资源库行 cloudState 判为 present, 三端看到的是同一份对象。 */
+        v.photoPaths[i]=cosPathInner;
+      }else{
+        v.photoPaths[i]='vehicle_images/'+fileName;
+        // V10.25: 三段式覆盖写回(vehicle_images/<车型名>/<fileName>),与云端子目录布局一致;
+        //   沙箱内TCG_MEDIA_PATHS不可见时保持上面的两段式,向后兼容旧数据与旧客户端。
+        if(MP){
+          const relFolder=MP.folderNameForVehicle(v);
+          if(relFolder)v.photoPaths[i]=MP.photoRelPath(relFolder,fileName);
+        }
       }
       stat.replaced++;
     }catch(e){
@@ -1473,8 +1582,14 @@ async function syncUploadVehicleVideos(token,vehicles,onItem,onChunk){
   });
   if(!pending.length)return stat;
   // V10.9.0: vehicle_videos目录(与vehicle_images并列,数据分仓)
-  const folder=await getDataSubFolderToken(token,'vehicle_videos');
-  if(!folder)throw new Error('vehicle_videos目录不可用');
+  /* V10.35.5: 与照片段同构——飞书 token/目录不再是硬前置, COS 就绪即可独立上云。 */
+  let folder='';
+  if(token){
+    try{ folder=await getDataSubFolderToken(token,'vehicle_videos'); }
+    catch(e){ console.warn('[SyncUpload]飞书 vehicle_videos 目录准备失败:',e.message||e); folder=''; }
+  }
+  const _cosReadyNowV=(typeof _syncCosReady==='function')?_syncCosReady():false;
+  if(!folder&&!_cosReadyNowV)throw new Error('vehicle_videos目录不可用');
   /* V10.25: 视频按车型名分子目录存放(vehicle_videos/<车型名>/文件)。
    * 单一真源 TCG_MEDIA_PATHS 在浏览器/Cordova 由 00-media-paths.js 挂载为裸全局,
    * 此处用 typeof 兜底:沙箱(单块加载)或旧环境不可见时自动降级为顶层扁平布局,
@@ -1488,12 +1603,12 @@ async function syncUploadVehicleVideos(token,vehicles,onItem,onChunk){
   /* V10.25.1: 目录列表缓存强制失效——同照片段,写入路径上的幂等判定必须看到最新列表,
    * 否则创建子目录前的陈旧(空)列表会导致重复上传。仅失效本次涉及的目录键。 */
   const _bustList=tk=>{try{if(typeof _feishuListCache!=='undefined'&&_feishuListCache)delete _feishuListCache['fl:'+tk];}catch(e){}};
-  _bustList(folder);
+  if(folder){ _bustList(folder); }
   /* V10.31.0: 幂等键补作用域, 与照片段 V10.25.3 对齐——
    * 旧实现把各车型子目录文件名倒进同一个 Set, A 车型目录里的同名视频会让
    * B 车型的同类文件被误判"已上传"而跳过(该传没传/张冠李戴)。 */
   const _cloudKey=(scope,name)=>(scope?scope+'/':'')+name;
-  try{
+  if(folder)try{
     const topEntries=await feishuListFiles(token,folder);
     (topEntries||[]).forEach(f=>{if(f.type==='file')cloudNames.add(_cloudKey('',f.name));});
     for(const sub of (topEntries||[]).filter(f=>f.type==='folder')){
@@ -1508,6 +1623,7 @@ async function syncUploadVehicleVideos(token,vehicles,onItem,onChunk){
   // V10.25: 车型子目录 find-or-create(先查缓存→再创建)。任何一步失败均降级为顶层 folder,
   //   保证上传不因目录布局问题中断;沙箱/旧环境无真源时 MP 为 null 直接返回顶层。
   async function _ensureVehicleVideoSubFolder(subName){
+    if(!folder)return '';            // V10.35.5: 飞书不可用(纯 COS 通道), 不建目录
     if(!MP||!subName)return folder;
     if(subFolderTokens[subName])return subFolderTokens[subName];
     try{
@@ -1560,32 +1676,28 @@ async function syncUploadVehicleVideos(token,vehicles,onItem,onChunk){
          *  - 登记行 source='upload-cos' → MediaLibrary._cosManaged() 为真 →
          *    车型媒体视图、资源库、组员端都会按 MEDIA_COS_BASE 公有读直链播放；
          *  - COS 未就绪时给出"为什么不能上云"的具体原因，不再白传一遍。 */
-        if(typeof feishuTooLarge==='function'&&feishuTooLarge(blob.size)){
-          const _UC=(window.UploadCenter&&typeof window.UploadCenter.upload==='function')?window.UploadCenter:null;
-          const _ready=_UC?_UC.cosReady():(typeof MediaLibrary!=='undefined'&&MediaLibrary._cosReady&&MediaLibrary._cosReady());
-          if(!_ready) throw new Error((typeof feishuTooLargeText==='function'?feishuTooLargeText(blob.size):'文件超过飞书 20MB 上限')+'；当前 COS 主源未就绪，大视频无法上云');
-          let _cosKey='media-library/baseline/tcgv_'+hash+'.mp4';
-          try{ if(window.TCG_COS&&typeof window.TCG_COS.buildKey==='function'){ _cosKey=window.TCG_COS.buildKey({category:'video',name:fileName,assetName:'tcgv_'+hash+'.mp4'}); } }catch(_ke){}
-          const _r=_UC
-            ? await _UC.upload({blob:blob,name:fileName,kind:'video',prefer:'cos',cosKey:_cosKey})
-            : null;
-          let _okFlag=false,_path='';
-          if(_r){ _okFlag=!!_r.ok; _path=_r.path||_cosKey; }
-          if(!_okFlag){
-            /* 统一通道缺失(旧缓存)时直连 COS，保证能力不退化为"传不上去" */
-            try{ await window.TCG_COS.upload({key:_cosKey,blob:blob,mime:'video/'+mime}); _okFlag=true; _path=_cosKey; }
-            catch(eCos){ throw new Error('大视频 COS 上传失败: '+((_r&&_r.error)||(eCos&&eCos.message)||'未知原因')); }
+        /* V10.35.0: 旧逻辑只在"超过飞书 20MB"时才考虑 COS —— 于是小视频永远进不了 COS,
+         * 与资源库上传(优先 COS)口径不一致, 三向实测里 COS 侧始终为空。
+         * 现改为「COS 就绪即优先」; COS 不可用且文件超飞书上限时, 仍按原样明确报错
+         * (不静默丢帧), 未超限则回落飞书普通上传。 */
+        const _tooLarge=(typeof feishuTooLarge==='function')&&feishuTooLarge(blob.size);
+        if(_syncCosReady()){
+          const _cr=await _syncMediaToCos({blob:blob,name:fileName,kind:'video',v:v,relPath:'',hash:hash});
+          if(_cr.ok){
+            cosPathInner=_cr.path;
+            stat.uploaded++;
+          }else if(_tooLarge){
+            throw new Error('大视频 COS 上传失败: '+_cr.error+'；文件超过飞书 20MB 上限, 无法回落飞书');
+          }else{
+            if(stat.errors.length<3)stat.errors.push((v.display||('车型'+v.id))+' 第'+(i+1)+'个视频 COS: '+_cr.error);
+            console.warn('[同步]视频 COS 上传失败, 回退飞书:',_cr.error);
           }
-          cosPathInner=_path;
-          try{
-            if(typeof MediaLibrary!=='undefined'&&MediaLibrary.registryAdd){
-              MediaLibrary.registryAdd({path:cosPathInner,kind:'video',vehicleId:v.id,display:v.display||'',source:'upload-cos'});
-            }
-          }catch(_re){ console.warn('[同步]COS 视频登记失败(云端已传,登记下轮可补):',_re&&_re.message||_re); }
-          blob=null; b64=null;
-          stat.uploaded++;
+        }else if(_tooLarge){
+          throw new Error((typeof feishuTooLargeText==='function'?feishuTooLargeText(blob.size):'文件超过飞书 20MB 上限')+'；当前 COS 主源未就绪，大视频无法上云');
         }
         if(!cosPathInner){
+          /* V10.35.5: 飞书目录不可用(纯 COS 通道)时不再尝试飞书上传。 */
+          if(!folder)throw new Error('飞书通道不可用(未配置 App Secret)，COS 上传失败，视频已保留本地待重试');
           if(blob.size>FEISHU_MULTIPART_THRESHOLD){
             showToast(`大视频分片上传中(${(blob.size/1048576).toFixed(0)}MB)...`);
           }
@@ -1604,6 +1716,7 @@ async function syncUploadVehicleVideos(token,vehicles,onItem,onChunk){
         }
       }
       if(cosPathInner){
+        blob=null; b64=null;   /* V10.35.0: COS 分支同样尽早断开大 Blob/base64 引用, 50MB 级视频防 OOM */
         /* V10.31.1: COS 托管视频写回相对 key(media-library/baseline/tcgv_*.mp4)。
          * 该路径经登记表 source='upload-cos' 判定为 COS 资产 → 播放走
          * MEDIA_COS_BASE 公有读直链，组员端拉到同一份登记表即可播放。 */
@@ -1670,10 +1783,26 @@ async function _syncUploadPipeline(onProgress){
    * 未传回调时退化为空函数,不影响自动同步等无 UI 场景。 */
   const _prog=typeof onProgress==='function'?onProgress:function(){};
   const cfg=getFeishuCfg();
-  if(!feishuCfgReady(cfg,true))return {ok:false,msg:'飞书配置不完整: 请在设置中填写 App Secret'}; // V5.3.4: appId+appSecret双查
+  /* V10.35.5【三向测试回归修复】飞书与 COS 是两条独立上云通道。
+   * 旧实现把飞书配置当作唯一入口门禁: 本机没有 App Secret(很常见——组长登录后
+   * 拿到的是 linkKey, 从未在设置页手工录过 Secret)时, 整个管线直接返回失败,
+   * 连已经就绪的 COS 媒体通道也不跑。
+   * 现场后果(测试一): 车型详情新增照片/视频 → 保存 → 资源库和 COS 里都没有对象,
+   * 用户只能看到本地预览, 三向同步在第一步就断了。
+   * 现在: 只有两条通道都不可用才失败; 仅 COS 可用时走"媒体上云"分支,
+   * 跳过飞书的车型 JSON/通知写入(无凭据也不可能写成), 明确返回 mediaOnly。 */
+  const _feishuOk=feishuCfgReady(cfg,true); // V5.3.4: appId+appSecret双查
+  const _cosOk=(typeof _syncCosReady==='function')?_syncCosReady():false;
+  if(!_feishuOk&&!_cosOk)return {ok:false,msg:'飞书配置不完整: 请在设置中填写 App Secret'};
   _prog(2,'准备同步环境...');
-  const token=await getFeishuToken(cfg,2);
-  _prog(8,'已获取飞书凭据');
+  let token='';
+  if(_feishuOk){
+    token=await getFeishuToken(cfg,2);
+    _prog(8,'已获取飞书凭据');
+  }else{
+    _prog(8,'飞书未配置，改走 COS 媒体通道');
+    addSyncLog('[同步]飞书凭据不完整(缺 App Secret)：本轮仅执行媒体上云(COS)，车型文字数据不上云','gray');
+  }
   /* V10.6.0 问题4: 照片分离上传——先把现场拍照(base64)单独传至
    * vehicle_images目录并替换为云端路径,再写JSON。
    * 旧版把数MB级base64直接塞进JSON导致上传必败,此为"新增数据
@@ -1683,6 +1812,8 @@ async function _syncUploadPipeline(onProgress){
   let photoStat={replaced:0,uploaded:0,skipped:0,failed:0};
   let videoStat={replaced:0,uploaded:0,skipped:0,failed:0};
   try{
+    /* V10.35.0: 每轮同步重置 COS 熔断计数(上一轮 STS 抖动不应连坐本轮) */
+    _syncCosMemoReset();
     photoStat=await syncUploadVehiclePhotos(token,VEHICLES,function(done,total,st){
       /* 照片段占 8%→50%: 按已处理项推进, 云端命中跳过也算已处理 */
       const pct=total?8+Math.round((done/total)*42):50;
@@ -1712,6 +1843,19 @@ async function _syncUploadPipeline(onProgress){
   if(photoStat.replaced>0||videoStat.replaced>0){
     persistVehicles(); // 本地路径与云端对齐后立即持久化,重启不回退
     renderVehicleList();
+  }
+  /* V10.35.5: 仅 COS 可用的媒体上云分支。
+   * 媒体阶段已完成(照片/视频该传的都进了 COS, 本地 base64 已被对象 key 替换),
+   * 剩下的车型 JSON/同步通知/水位都必须写飞书, 没凭据就做不到——
+   * 直接返回部分成功, 不能谎报"已同步至飞书", 也不能让调用方误判为彻底失败。 */
+  if(!_feishuOk){
+    const _pe=[].concat(photoStat.errors||[],videoStat.errors||[]).slice(0,3);
+    _prog(100,'媒体已上云(COS)');
+    return {ok:true,mediaOnly:true,vehicles:0,
+      photos:photoStat.uploaded,videos:videoStat.uploaded,
+      photoFailed:photoStat.failed,videoFailed:videoStat.failed,pendingMedia:0,
+      mediaErrors:_pe,version:'v'+APP_VERSION,
+      msg:'飞书凭据不完整，本轮仅完成媒体上云(COS)：照片'+photoStat.uploaded+'张、视频'+videoStat.uploaded+'段'};
   }
   _prog(82,'整理车型数据...');
   const syncData={
@@ -1822,7 +1966,11 @@ function doSyncUpload(){
       if(r.photos>0)mediaParts.push(`照片${r.photos}张`);
       if(r.videos>0)mediaParts.push(`视频${r.videos}段`);
       const mediaStr=mediaParts.length?'，'+mediaParts.join(''):'';
-      const okText=`数据已同步至飞书 · ${r.vehicles}条车型数据${mediaStr}`;
+      /* V10.35.5: 仅 COS 通道时没有写飞书, 文案必须如实区分——
+       * 否则用户会以为车型文字数据也进了飞书, 组员端拉不到时无从定位。 */
+      const okText=r.mediaOnly
+        ? (`媒体已上云(COS)${mediaStr.replace(/^，/,' · ')}（飞书未配置，车型文字数据暂未同步）`)
+        : (`数据已同步至飞书 · ${r.vehicles}条车型数据${mediaStr}`);
       if(P){
         P.success(
           pendingCount>0?(okText+`（媒体待重试${pendingCount}项）`):okText,
@@ -1834,7 +1982,9 @@ function doSyncUpload(){
       }else{
         showToast(okText);
       }
-      addSyncLog(`上传同步完成 · ${r.vehicles}条车型数据${mediaStr} · 飞书`,'green');
+      addSyncLog(r.mediaOnly
+        ? `上传同步完成 · 媒体已上云(COS)${mediaStr} · 飞书未配置`
+        : `上传同步完成 · ${r.vehicles}条车型数据${mediaStr} · 飞书`,'green');
       if(pendingCount>0){
         const _reason=(r.mediaErrors&&r.mediaErrors.length)?('；原因：'+r.mediaErrors[0]):'';
         addSyncLog(`媒体未上云${pendingCount}项：仅影响照片/视频展示，车型信息已同步；下轮保存或上传将自动重试${_reason}`,'red');
@@ -1943,7 +2093,13 @@ function detectPendingLocalMedia(){
 /** 保存车型后调度自动同步(防抖合并) */
 function scheduleAutoSyncAfterSave(){
   if(!canEdit())return;                        // 组员端无上传权限,不触发
-  if(!feishuCfgReady(getFeishuCfg()))return;   // 飞书未配置: 静默跳过
+  /* V10.35.5【三向测试回归修复】旧门槛只认飞书配置:
+   * COS 已经就绪(组长 linkKey 有效)但本机没有填入飞书 Secret 时, 自动同步被静默跳过,
+   * 车型详情新增的照片/视频永远停在本地 base64 —— 资源库与 COS 两侧都看不到,
+   * 表现就是"详情页加了媒体, 另外两端没反应"。现在任一云端通道就绪即触发。 */
+  const _feishuOk=feishuCfgReady(getFeishuCfg());
+  const _cosOk=(typeof _syncCosReady==='function')?_syncCosReady():false;
+  if(!_feishuOk&&!_cosOk)return;               // 两条通道都不可用: 静默跳过
   if(_autoSyncBusy)return;                     // 管线执行中: 本轮不叠加
   if(_autoSyncTimer)clearTimeout(_autoSyncTimer);
   _autoSyncTimer=setTimeout(_runAutoSyncAfterSave,AUTO_SYNC_DEBOUNCE_MS);
@@ -2014,14 +2170,26 @@ async function _runAutoSyncAfterSave(){
       P.set(typeof pct==='number'?pct:null,text);
     });
     if(!r.ok)throw new Error(r.msg||'自动同步失败');
-    const doneText=`新数据已自动同步飞书(${r.vehicles}条${r.photos>0?'，照片'+r.photos+'张':''})`;
+    /* V10.35.5: 自动同步同样区分"仅媒体上云(COS)"与"全量同步飞书"。
+     * 仅媒体上云时**不能**清未上云台账, 否则车型文字改动被当成已上云,
+     * 后续不会重试, 组员端永远看不到这台车。 */
+    const doneText=r.mediaOnly
+      ? `媒体已上云(COS)${r.photos>0?' · 照片'+r.photos+'张':''}${r.videos>0?' · 视频'+r.videos+'段':''}（飞书未配置）`
+      : `新数据已自动同步飞书(${r.vehicles}条${r.photos>0?'，照片'+r.photos+'张':''})`;
     if(P&&_dockShown){
       P.success(doneText);
       setTimeout(function(){ if(P.isOpen())P.close(); },2200);
     }else{
-      showToast('✅ '+doneText+'，已通知组员更新');
+      showToast(doneText);
     }
-    addSyncLog(`新数据自动同步完成 · ${r.vehicles}条 · 照片${r.photos}张 · 已通知组员更新`,'green');
+    addSyncLog(r.mediaOnly
+      ? `新数据自动同步完成 · 仅媒体上云(COS) · 照片${r.photos}张 · 视频${r.videos}段 · 飞书未配置`
+      : `新数据自动同步完成 · ${r.vehicles}条 · 照片${r.photos}张 · 已通知组员更新`,'green');
+    if(r.mediaOnly){
+      /* 只补交媒体登记表(资源库/COS 侧一致), 不回写水位、不清未上云台账 */
+      try{ if(_ML&&typeof _ML.flushRegistrySync==='function')await _ML.flushRegistrySync(); }catch(e){}
+      return;
+    }
     /* V10.31.2: payload 已含最新媒体路径, 记录指纹基线; 顺手补交媒体登记表 */
     _markMediaFingerprint();
     if(typeof clearLocalDirty==='function')clearLocalDirty();   // 已全量上云, 清未上云台账

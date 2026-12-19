@@ -2387,7 +2387,8 @@ function bodyHtml(){
     return '<div class="mx-4 mt-4 p-3 rounded-xl bg-red-50 text-red-600 text-sm">' + esc(_error) +
       '<button onclick="MediaLibrary.refresh(true)" class="ml-2 underline">重试</button></div>';
   }
-  if(_trashMode) return trashHtml();
+  /* V10.35.13: 回收站 = 车型信息区 + 媒体区, 两类删除都能在此恢复 */
+  if(_trashMode) return (typeof vehicleTrashHtml==='function'?vehicleTrashHtml():'') + trashHtml();
   if(!_data){
     return '<div class="mx-4 mt-6 text-center text-sm text-gray-400">' + (_loading ? '正在加载资源索引…' : '点击刷新加载') + '</div>';
   }
@@ -2471,7 +2472,8 @@ function render(){
       '<div id="ml-menu" class="ml-menu hidden">' +
         '<button onclick="MediaLibrary.checkCloud();MediaLibrary.closeMenu()" class="ml-menu-item ' + (_cloudBusy ? 'is-busy' : '') + '">' + (_cloudBusy ? '核对中…' : '核对云端') + '</button>' +
         '<button onclick="MediaLibrary.toggleTrash();MediaLibrary.closeMenu()" class="ml-menu-item' + (_trashMode ? ' is-amber' : '') + '">' +
-          (_trashMode ? '退出回收站' : '回收站') + (trashCount() ? (' · ' + trashCount()) : '') + '</button>' +
+          (_trashMode ? '退出回收站' : '回收站') +
+          ((trashCount() + (typeof vehicleTrashCount==='function'?vehicleTrashCount():0)) ? (' · ' + (trashCount() + (typeof vehicleTrashCount==='function'?vehicleTrashCount():0))) : '') + '</button>' +
         '<button onclick="MediaLibrary.exportMissing();MediaLibrary.closeMenu()" class="ml-menu-item">复制缺失清单</button>' +
       '</div>' +
     '</div>' +
@@ -3116,6 +3118,7 @@ window.MediaLibrary = {
   pendingDeleteCount: function(){ return deleteQueuePending().length; },
   /* V10.28.0 回收站: 删除可恢复 */
   toggleTrash: toggleTrash,
+  render: render,   // V10.35.13: 车型回收站恢复后重绘
   restoreFromTrash: restoreFromTrash,
   purgeFromTrash: purgeFromTrash,
   trashVehicleMedia: trashVehicleMedia,
