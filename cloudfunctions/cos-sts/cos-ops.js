@@ -56,45 +56,61 @@ function cosRequest(o) {
     headerKeys.map(h => h + '=' + enc(headers[h]))
   ).join('&');
 
-  const pathForSign = key ? '/' + encodeKeyPath(key) : '/';
-  const httpString = method + '\n' + pathForSign + '\n' + paramList + '\n' + httpHeaders + '\n';
+  /* 规范的签名为 URL 编码路径。历史上发现：含中文/空格等需要 %XX 转义的 key
+   * 在写操作(如 DELETE)上会被 COS 判 403，而纯 ASCII key 正常 —— 说明服务端
+   * 校签时按"解码后的路径"取 canonical path。因此这里先按编码路径签名，
+   * 若被 403/400 拒绝再按原始路径重签一次，两种口径都在请求侧发编码路径。 */
+  const encodedPath = key ? '/' + encodeKeyPath(key) : '/';
+  const rawPath = key ? '/' + String(key) : '/';
 
-  const now = Math.floor(Date.now() / 1000);
-  const keyTime = (now - 60) + ';' + (now + 900);
-  const signKey = hmacSha1(secretKey, keyTime);
-  const signature = hmacSha1(signKey, 'sha1\n' + keyTime + '\n' + sha1(httpString) + '\n');
-  const authorization = 'q-sign-algorithm=sha1&q-ak=' + secretId +
-    '&q-sign-time=' + keyTime + '&q-key-time=' + keyTime +
-    '&q-header-list=' + headerList + '&q-url-param-list=' + paramKeys.join(';') +
-    '&q-signature=' + signature;
+  function send(signRaw) {
+    const pathForSign = signRaw ? rawPath : encodedPath;
+    const httpString = method + '\n' + pathForSign + '\n' + paramList + '\n' + httpHeaders + '\n';
 
-  const reqHeaders = Object.assign({ Host: host, Authorization: authorization }, headers);
-  const reqPath = pathForSign + (paramList ? '?' + paramList : '');
+    const now = Math.floor(Date.now() / 1000);
+    const keyTime = (now - 60) + ';' + (now + 900);
+    const signKey = hmacSha1(secretKey, keyTime);
+    const signature = hmacSha1(signKey, 'sha1\n' + keyTime + '\n' + sha1(httpString) + '\n');
+    const authorization = 'q-sign-algorithm=sha1&q-ak=' + secretId +
+      '&q-sign-time=' + keyTime + '&q-key-time=' + keyTime +
+      '&q-header-list=' + headerList + '&q-url-param-list=' + paramKeys.join(';') +
+      '&q-signature=' + signature;
 
-  return new Promise((resolve, reject) => {
-    const req = https.request({
-      method: method.toUpperCase(),
-      host,
-      path: reqPath,
-      timeout: 15000,
-      headers: reqHeaders,
-    }, res => {
-      let raw = '';
-      res.setEncoding('utf8');
-      res.on('data', c => { raw += c; });
-      res.on('end', () => {
-        const status = res.statusCode || 0;
-        if (status >= 200 && status < 300) return resolve({ status, body: raw });
-        const err = new Error('cos_http_' + status);
-        err.status = status;
-        err.body = String(raw).slice(0, 400);
-        reject(err);
+    const reqHeaders = Object.assign({ Host: host, Authorization: authorization }, headers);
+    const reqPath = encodedPath + (paramList ? '?' + paramList : '');
+
+    return new Promise((resolve, reject) => {
+      const req = https.request({
+        method: method.toUpperCase(),
+        host,
+        path: reqPath,
+        timeout: 15000,
+        headers: reqHeaders,
+      }, res => {
+        let raw = '';
+        res.setEncoding('utf8');
+        res.on('data', c => { raw += c; });
+        res.on('end', () => {
+          const status = res.statusCode || 0;
+          if (status >= 200 && status < 300) return resolve({ status, body: raw });
+          const err = new Error('cos_http_' + status);
+          err.status = status;
+          err.body = String(raw).slice(0, 400);
+          reject(err);
+        });
       });
+      req.on('timeout', () => { req.destroy(new Error('cos_timeout')); });
+      req.on('error', reject);
+      if (o.body) req.write(o.body);
+      req.end();
     });
-    req.on('timeout', () => { req.destroy(new Error('cos_timeout')); });
-    req.on('error', reject);
-    if (o.body) req.write(o.body);
-    req.end();
+  }
+
+  return send(!!o.signRawPath).catch(err => {
+    const st = err && err.status;
+    const escaped = encodedPath !== rawPath;
+    if (escaped && (st === 403 || st === 400)) return send(!o.signRawPath);
+    throw err;
   });
 }
 
@@ -125,7 +141,10 @@ async function copyObject(o) {
   const to = assertAllowedKey(o.to);
   const region = o.region || 'ap-shanghai';
   const bucketWithAppid = o.bucket + '.cos.' + region + '.myqcloud.com';
-  const src = 'https://' + bucketWithAppid + '/' + encodeKeyPath(from);
+  /* x-cos-copy-source 的官方格式是 `<bucket>.cos.<region>.myqcloud.com/<URL编码的对象键>`，
+   * 带 `https://` 前缀会被 COS 判为 InvalidCopySource 并返回 400 —— 这是 V10.35.15
+   * 上「COS 页改名必失败(cos_http_400)」的根因。对象键必须逐段 URL encode。 */
+  const src = bucketWithAppid + '/' + encodeKeyPath(from);
   return cosRequest(Object.assign({}, o, {
     method: 'PUT',
     key: to,

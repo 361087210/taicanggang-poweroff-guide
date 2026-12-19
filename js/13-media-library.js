@@ -1853,10 +1853,58 @@ function _scheduleDeleteQueueSync(){
   }, 3000);
 }
 
-/** 进入资源库时补一次: 上次离线排队/提交失败的请求在这里补交 */
+/**
+ * V10.35.16【真修复: 飞书不可用时删除队列永不收敛】
+ * 旧实现 flushDeleteQueue 只做「把队列同步到飞书」, 由 CI 消费后物理删 COS。
+ * 私有化/离线部署(没有飞书 AppSecret)时 deleteQueueSync 恒失败, 队列 100% 停在
+ * pending: 用户看到"已排队删除", COS 对象却永远在, 资源库行也一直 pending。
+ * 因为 STS 已授予 3 个前缀的 deleteObject, 客户端本就能直删; 这里先直删一次,
+ * 删后 HEAD 确认 404 才置 done, 删不掉的(权限/中文 key 签名问题)继续留给 CI。
+ * @returns {Promise<number>} 本次直删成功条数
+ */
+async function _directCosDeletePending(){
+  var COS = window.TCG_COS;
+  if(!COS || typeof COS.removeObjects !== 'function') return 0;
+  if(!_cosReady()) return 0;
+  const allow = function(p){ return /^(vehicle_images|vehicle_videos|media-library)\//.test(String(p || '')); };
+  const pend = deleteQueuePending().filter(function(it){ return it && allow(it.path); });
+  if(!pend.length) return 0;
+  let doneN = 0;
+  for(let i = 0; i < pend.length; i++){
+    const it = pend[i];
+    try{
+      const r = await COS.removeObjects([it.path]);
+      const failed = (r && r.failed) || [];
+      if(failed.length) continue;
+      let gone = true;
+      try{
+        const h = await COS.head(it.path);
+        gone = !(h && h.exists);
+      }catch(e){
+        const msg = String((e && e.message) || e);
+        gone = /404|NoSuchKey|Not Found/i.test(msg);
+      }
+      if(!gone) continue;
+      it.status = 'done';
+      it.doneAt = Date.now();
+      it.doneBy = 'client-cos';
+      delete it.reason;
+      doneN++;
+    }catch(e){
+      console.warn('[资源库] 客户端直删失败(继续交给 CI): ' + it.path, e);
+    }
+  }
+  if(doneN){ _delQSave(); }
+  return doneN;
+}
+
+/** 进入资源库时补一次: 先尝试客户端直删 COS, 再把余下请求补交云端 */
 function flushDeleteQueue(){
   if(!deleteQueuePending().length) return Promise.resolve(false);
-  return deleteQueueSync().catch(function(e){
+  return _directCosDeletePending().then(function(){
+    if(!deleteQueuePending().length) return false;
+    return deleteQueueSync();
+  }).catch(function(e){
     console.warn('[资源库] 删除队列补交失败', e);
     return false;
   });

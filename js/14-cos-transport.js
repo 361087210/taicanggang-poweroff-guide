@@ -788,11 +788,51 @@
     });
   }
 
-  /** 改名/移动: 复制到新 key 成功后再删旧 key(服务端完成, 客户端零删除权限) */
+  /** 客户端降级复制: 读源对象 → 上传到新 key。
+   *  仅在服务端 rename 失败时使用(见下)。读用预签名直链, 写用 rw 临时密钥,
+   *  两者都在策略允许范围内, 不依赖 DeleteObject 权限。 */
+  function copyObjectClient(from, to) {
+    return signGetUrl(from).then(function (url) {
+      if (!url) throw new Error('TCG_COS_RENAME_NO_READ_URL');
+      return fetchWithTimeout(url, { method: 'GET' }, 60000, '读取改名源文件');
+    }).then(function (r) {
+      if (!r || !r.ok) throw new Error('TCG_COS_RENAME_READ_HTTP_' + (r && r.status));
+      return r.blob();
+    }).then(function (blob) {
+      if (!blob || !blob.size) throw new Error('TCG_COS_RENAME_EMPTY_SRC');
+      return upload({ key: to, blob: blob, mime: blob.type || '' });
+    });
+  }
+
+  /** 改名/移动: 复制到新 key 成功后再删旧 key。
+   *  优先服务端 rename(永久密钥, 一次到位); 老部署的 COS 复制通道返回 400 时,
+   *  降级为「客户端读+写 → 服务端删旧键」, 语义等价, 不会留下两份对象。
+   *  V10.35.16: 改名曾在 COS 页对所有 key 报 TCG_COS_OPS_FAILED: cos_http_400,
+   *  现场只能靠重新上传绕开, 三端一致性因此断链。 */
   function renameObject(from, to) {
     if (!from || !to) return Promise.reject(new Error('TCG_COS_OPS_BAD_KEY'));
     if (from === to) return Promise.resolve({ ok: true, from: from, to: to });
-    return serverOp({ action: 'rename', from: from, to: to });
+    return serverOp({ action: 'rename', from: from, to: to }).catch(function (err) {
+      var msg = String((err && err.message) || err);
+      if (msg.indexOf('TCG_COS_OPS_FORBIDDEN') >= 0 || msg.indexOf('TCG_COS_OPS_NO_ENDPOINT') >= 0) throw err;
+      if (msg.indexOf('cos_http_400') < 0 && msg.indexOf('cos_op_failed') < 0) throw err;
+      console.warn('[TCG_COS] 服务端改名失败, 降级客户端复制: ' + msg);
+      return copyObjectClient(from, to).then(function () {
+        /* 旧对象先按服务端删除尝试; 服务端对含 %XX 的 key 会返回 403,
+         * 此时投递本地删除队列, 由后台作业(CI)物理清理, 不留静默重复对象。 */
+        return removeObjects([from]).catch(function (e) {
+          console.warn('[TCG_COS] 旧对象服务端删除失败, 转后台清理队列: ' + ((e && e.message) || e));
+          return { ok: false, deleted: [], failed: [from] };
+        });
+      }).then(function (r) {
+        var pending = !!(r && r.failed && r.failed.length);
+        if (pending && window.MediaLibrary && typeof window.MediaLibrary.enqueueHardDelete === 'function') {
+          try { window.MediaLibrary.enqueueHardDelete(from, undefined, []); } catch (e) {}
+          try { if (window.MediaLibrary.flushDeleteQueue) window.MediaLibrary.flushDeleteQueue(); } catch (e) {}
+        }
+        return { ok: true, from: from, to: to, mode: 'client-copy', pendingDelete: pending };
+      });
+    });
   }
 
   /** 服务端探测对象是否存在(比客户端 head 更可靠: 私有路径也能判) */
