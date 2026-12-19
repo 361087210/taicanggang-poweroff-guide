@@ -8,6 +8,15 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.35.16',
+    date: '2026-12-20',
+    highlight: '删除队列直删 + 中文 key HEAD 以服务端为准',
+    features: [
+      '修复无飞书环境下媒体硬删队列不收敛：flushDeleteQueue 增加客户端直连 COS 删除，删除后以服务端 HEAD 确认对象已不存在才标记 done';
+      '中文 key 场景避免客户端 head 误报 exists=true 导致 pending 长期残留；cos-sts 云端部署脚本与 cos-ops 中文/空格 key 签名修复同步上线'
+    ]
+  },
+  {
     version: 'V10.35.15',
     date: '2026-12-19',
     highlight: '回收站恢复一致性 + id 健壮性',
@@ -1065,7 +1074,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.35.15'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.35.16'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 

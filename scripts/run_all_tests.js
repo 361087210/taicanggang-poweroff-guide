@@ -139,7 +139,7 @@ const TEST_SUITES = [
   'test:v10311-feishu-limit',
   'test:v10311-progress',
   'test:v103512-toast',
-  'test:v103513-trash', 'test:v103515-restore',
+  'test:v103513-trash', 'test:v103515-restore', 'test:v103516-delete-queue',
   'test:v10312-five',
   'test:v10320-cos-sync',
   'test:deadcode',

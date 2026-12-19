@@ -168,6 +168,7 @@
     "test:v103510-tri-way": "node tests/test_v103510_tri_way_consistency.js",
     "test:sync-engine": "node tests/test_sync_engine.js",
     "test:feishu-proxy": "node tests/test_feishu_proxy.js",
+    "test:v103516-delete-queue": "node tests/test_v103516_delete_queue_direct.js",
     "test:v103515-restore": "node tests/test_v103515_restore_media_and_id.js"
   }
 }

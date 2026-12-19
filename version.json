@@ -1,9 +1,11 @@
 {
-  "version": "10.35.15",
-  "versionCode": 103515,
+  "version": "10.35.16",
+  "versionCode": 103516,
   "apkSize": "19.7MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.15/tcg_poweroff_v10.35.15.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.16/tcg_poweroff_v10.35.16.apk",
   "releaseNotes": [
+    "【V10.35.16】修复无飞书环境下媒体硬删队列不收敛：删除队列增加客户端直连 COS 删除，并以服务端 HEAD 确认对象不存在才标记完成，避免中文 key 客户端 head 误报导致 pending 长期残留",
+    "【V10.35.16】删除队列直删 + 中文 key 服务端 HEAD 校验",
     "【V10.35.15】修复回收站恢复后媒体仍在媒体回收站、车型恢复后媒体不可见；State 车型查找统一字符串比较，避免字符串 id 静默删除/编辑失败",
     "【V10.35.15】回收站恢复一致性 + id 健壮性",
     "【V10.35.14】回收站(车型+媒体) 与 版本回滚一致性；与 v10.35.13 功能一致，重打发布以对齐主干数据与两端错配门禁",
