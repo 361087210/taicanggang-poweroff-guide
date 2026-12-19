@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-18T19:58:07.619Z",
+  "generatedAt": "2026-12-19T07:37:05.639Z",
   "qiniu": {
     "bucket": "tcg-media",
     "cdnBase": "",
@@ -3111,7 +3111,7 @@
           "size": 0,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_b64fa3bde4.mp4"
         }
       ]
     },
