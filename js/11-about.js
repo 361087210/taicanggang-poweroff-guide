@@ -8,12 +8,13 @@
 
 const VERSION_HISTORY = [
   {
-    version: 'V10.35.11',
+    version: 'V10.35.12',
     date: '2026-12-19',
-    highlight: '导出/资源库/车型详情/COX 三向一致',
+    highlight: '提示条/弹窗尺寸·位置·时长优化',
     features: [
-      '三端媒体流转复测收口：导出改用合并媒体视图 + COS 上传空文件拦截 + 车型数据源优先级修正',
-      '说明: 本版本由云端 AI 修复流水线按组长审批的反馈方案自动生成, 经全量测试门禁与 PR 合并后发版'
+      '提示条时长按字数自适应(1.8s~5s, 错误 2.2s~6.5s), 连续提示串行排队不再互相覆盖',
+      '提示条宽度封顶 min(88vw,420px) 支持多行换行, 12px 圆角 + 语义色(失败/成功)',
+      '居中弹窗抬离底部手势条, 底部弹层放宽至 82vh 并留安全区'
     ]
   },
   {
@@ -1037,7 +1038,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.35.11'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.35.12'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 
