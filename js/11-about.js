@@ -12,7 +12,7 @@ const VERSION_HISTORY = [
     date: '2026-12-20',
     highlight: '删除队列直删 + 中文 key HEAD 以服务端为准',
     features: [
-      '修复无飞书环境下媒体硬删队列不收敛：flushDeleteQueue 增加客户端直连 COS 删除，删除后以服务端 HEAD 确认对象已不存在才标记 done';
+      '修复无飞书环境下媒体硬删队列不收敛：flushDeleteQueue 增加客户端直连 COS 删除，删除后以服务端 HEAD 确认对象已不存在才标记 done',
       '中文 key 场景避免客户端 head 误报 exists=true 导致 pending 长期残留；cos-sts 云端部署脚本与 cos-ops 中文/空格 key 签名修复同步上线'
     ]
   },
