@@ -188,6 +188,16 @@ function renderFeedbackForm() {
           <input type="file" id="fb-screenshot-input" accept="image/*" multiple class="hidden" onchange="handleFeedbackScreenshots(this)">
         </div>
 
+        <!-- V10.35.20 需求6: 现场诊断自动采集(让用户看见 AI 到底拿到了什么) -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm">
+          <div class="flex items-center justify-between">
+            <label class="text-sm font-bold text-gray-700">现场诊断 <span class="text-gray-400 text-xs font-normal">(自动附带, 无需填写)</span></label>
+            <button id="fb-diag-toggle" onclick="toggleFeedbackDiag()" class="text-xs text-blue-600 px-2 py-1">查看</button>
+          </div>
+          <div id="fb-diag-hint" class="mt-2 text-xs text-gray-500 leading-relaxed">提交时会自动采集：当前页面 · 版本/角色 · 媒体台账分布 · 删除队列状态 · 回收站数量 · 最近错误。AI 依据这些证据定位，不用你复述环境。</div>
+          <pre id="fb-diag-full" class="hidden mt-2 text-[11px] text-gray-600 bg-gray-50 rounded-lg p-2 max-h-48 overflow-auto whitespace-pre-wrap"></pre>
+        </div>
+
         <!-- 联系方式 -->
         <div class="bg-white rounded-2xl p-4 shadow-sm">
           <label class="text-sm font-bold text-gray-700 mb-2 block">联系方式 <span class="text-gray-400 text-xs font-normal">(选填，方便回复)</span></label>
@@ -374,9 +384,14 @@ window.submitFeedback = async function() {
     }
     if (P) { P.stage('上传截图', 'done'); P.stage('本地入库', 'active'); P.set(45, '正在写入本地记录…'); }
 
+    /* V10.35.20 需求6: 提交前采集一次诊断上下文 —— 只读, 失败不影响提交 */
+    let diagText = '';
+    try { diagText = collectFeedbackDiagnostics(); } catch(e){ diagText = ''; }
+
     const feedback = {
       id,
       category,
+      diagnostics: diagText,
       description,
       screenshotTokens,
       contact,
@@ -410,9 +425,16 @@ window.submitFeedback = async function() {
           '联系方式': contact || '',
           '状态': '待处理',
         };
+        /* V10.35.20 需求6: 把诊断上下文拼进问题描述尾部(固定块标记, 云端 AI 据此分层)。
+         * 不新增飞书字段: 表结构缺列时飞书会静默丢弃, 拼进描述才是稳定通道。*/
+        const _descWithDiag = diagText
+          ? (description + '\n\n[诊断上下文]\n' + diagText)
+          : description;
         // 截图附件: 写入问题描述末尾
         if (screenshotTokens.length > 0) {
-          fields['问题描述'] = description + '\n\n[截图' + screenshotTokens.length + '张,已上传云盘]';
+          fields['问题描述'] = _descWithDiag + '\n\n[截图' + screenshotTokens.length + '张,已上传云盘]';
+        } else {
+          fields['问题描述'] = _descWithDiag;
         }
         /* V10.33.2 反馈7: 板块值变细后, 若飞书「问题板块」是单选且选项集没同步扩展,
          * 写入会整条被拒 → 反馈丢失。这里做一次降级重提: 板块记「其他问题」,
@@ -484,6 +506,207 @@ function getDeviceInfoStr() {
   return parts.join(' | ');
 }
 
+/* ============================================================
+ * V10.35.20 需求6【问题反馈 AI 智能化: 提交侧自动聚合诊断上下文】
+ *
+ * 旧版反馈只带「板块 + 一段人话 + 设备信息」, 云端 AI 拿不到任何现场证据,
+ * 只能按关键词套模板 —— 这就是"AI 分析不够集中成熟"的根因: 不是模型不够强,
+ * 是输入太薄。现在提交时自动附带一份「诊断上下文」:
+ *   当前页面 / 版本平台角色 / 车辆台数 / 媒体台账分布 / 删除队列真实状态 /
+ *   回收站数量 / COS 通道 / 最近错误日志尾部。
+ * 云端 process_feedback.js 会把它当证据层, 让 AI 先给证据再给结论。
+ *
+ * 约束:
+ *   1) 只读、不触发网络请求(绝不在提交反馈时再打 COS/飞书接口);
+ *   2) 任何模块缺失都跳过, 不因诊断采集失败而阻断反馈提交;
+ *   3) 文本硬上限, 避免飞书长文本字段被截断/拒写。
+ * ============================================================ */
+const DIAG_BUF_MAX = 40;
+const DIAG_CONTEXT_MAX = 1800;
+
+/* 错误环形缓冲: 现场崩了什么, 比用户描述有用得多 */
+(function installDiagCapture(){
+  if (window.__TCG_DIAG_BUF__) return;
+  const buf = window.__TCG_DIAG_BUF__ = [];
+  function push(level, args){
+    try{
+      const msg = Array.prototype.slice.call(args || []).map(function(x){
+        if (x instanceof Error) return (x.message || String(x));
+        if (x && typeof x === 'object'){ try { return JSON.stringify(x).slice(0, 180); } catch(e){ return String(x); } }
+        return String(x);
+      }).join(' ').replace(/\s+/g, ' ').slice(0, 240);
+      if (!msg) return;
+      buf.push({ at: Date.now(), level: level, msg: msg });
+      while (buf.length > DIAG_BUF_MAX) buf.shift();
+    }catch(e){}
+  }
+  try{
+    const _err = console.error.bind(console);
+    console.error = function(){ push('error', arguments); try{ _err.apply(console, arguments); }catch(e){} };
+    const _warn = console.warn.bind(console);
+    console.warn = function(){ push('warn', arguments); try{ _warn.apply(console, arguments); }catch(e){} };
+  }catch(e){}
+  try{
+    window.addEventListener('error', function(e){ push('window', [e && (e.message || (e.error && e.error.message))]); });
+    window.addEventListener('unhandledrejection', function(e){
+      const r = e && e.reason;
+      push('promise', [r && (r.message || String(r))]);
+    });
+  }catch(e){}
+})();
+
+/** 把诊断上下文压成固定格式文本(AI 侧按行解析, 别改键名不加说明) */
+function collectFeedbackDiagnostics(){
+  const lines = [];
+  const put = function(k, v){
+    if (v === undefined || v === null || String(v) === '' || String(v) === 'NaN') return;
+    lines.push(k + ': ' + String(v));
+  };
+  const safe = function(fn, dft){
+    try { const r = fn(); return (r === undefined || r === null) ? dft : r; } catch(e){ return dft; }
+  };
+
+  /* ⓪ V10.35.22 需求6: 证据一次性采集 + 结论前置。
+   * 旧版各行分别现采, 同一份队列/台账被读多次, 略有时间差就会自相矛盾;
+   * 而且 AI 要读完 20 行才拼出结论 —— "不够集中"。现在先算结论放在第一行,
+   * 下面各行只作证据核对。 */
+  const _qAll = safe(function(){ return (window.MediaLibrary && MediaLibrary.deleteQueueItems) ? MediaLibrary.deleteQueueItems() : []; }, []);
+  const qAll = Array.isArray(_qAll) ? _qAll : [];
+  const qPend = qAll.filter(function(it){ return it && it.status !== 'done'; });
+  const qErr = qPend.filter(function(it){ return it && it.status === 'error'; });
+  const rowsRaw = safe(function(){ return (window.MediaLibrary && MediaLibrary.registryRows) ? MediaLibrary.registryRows() : []; }, []);
+  const regRows = Array.isArray(rowsRaw) ? rowsRaw
+    : (rowsRaw && typeof rowsRaw === 'object' ? Object.keys(rowsRaw).map(function(k){ return rowsRaw[k]; }).filter(Boolean) : []);
+  const trashMediaN = safe(function(){ return (window.MediaLibrary && MediaLibrary.trashEntries) ? MediaLibrary.trashEntries().length : 0; }, 0);
+  const trashVehicleN = safe(function(){ return (typeof window.vehicleTrashCount === 'function') ? window.vehicleTrashCount() : 0; }, 0);
+  {
+    const verdict = [];
+    if (qErr.length) verdict.push('删除队列有 ' + qErr.length + ' 项清理失败(COS 侧未确认删除, 相关媒体可能在云端残留)');
+    if (qPend.length > qErr.length) verdict.push('删除队列有 ' + (qPend.length - qErr.length) + ' 项排队中(正常后台回收, 非故障)');
+    if (!regRows.length) verdict.push('本地媒体台账未加载(0 行, 归属只能按车辆引用推断)');
+    if (trashMediaN || trashVehicleN) verdict.push('回收站有 ' + (trashMediaN + trashVehicleN) + ' 项(媒体 ' + trashMediaN + ' / 车型 ' + trashVehicleN + ')');
+    put('诊断结论', verdict.length ? verdict.join('; ') : '环境各项无异常, 更像功能/交互类问题, 请看下面的页面与最近错误');
+  }
+
+  /* ① 现场位置: 用户在哪个页面踩到的 */
+  const screenId = safe(function(){
+    const act = document.querySelector('.screen.active');
+    return act ? act.id : '';
+  }, '');
+  put('当前页面', screenId || '未知');
+
+  /* ② 环境 */
+  let role = '未知';
+  try{
+    /* V10.35.21 需求6: 登录态在 state.currentUser (见 js/02-auth.js),
+     * 旧口径查 State.user / window.currentUser 永远是空 → 诊断里角色写"未知",
+     * AI 少了"谁在什么权限下遇到问题"这一条关键证据。这里补齐取值链。 */
+    const u = (window.State && State.currentUser) || (window.state && window.state.currentUser) ||
+              (window.State && State.user) || window.currentUser || null;
+    if (u && u.role) role = (u.role === 'admin' ? '组长' : '组员');
+  }catch(e){}
+  put('版本/平台/角色', 'V' + (APP_VERSION || 'unknown') + ' / ' +
+    ((window.cordova && window.cordova.platformId) ? 'Android' : '网页') + ' / ' + role);
+
+  /* ③ 数据规模 */
+  put('车辆台数', safe(function(){ return (window.VEHICLES && VEHICLES.length) || 0; }, 0));
+
+  /* ④ 媒体台账分布: 哪一类状态占比异常, 一眼能看出来
+   * V10.35.22 需求6 修复: MediaLibrary.registryRows() 返回的是 {key:row} 对象,
+   * 旧代码按数组用 rows.length/forEach —— 对象没有 length, 整块被跳过,
+   * 结果是 AI 诊断里"媒体台账"这一行永远不出现(证据层缺一整块)。 */
+  {
+    const cnt = {};
+    let tomb = 0;
+    regRows.forEach(function(r){
+      if (!r) return;
+      /* V10.35.22: 登记表墓碑的真实字段是 deletedAt/purgedAt(见 13-media-library
+       * _regMarkDeleted/_regPurge), 旧代码只认 deleted/purged —— 登记表里这两个
+       * 字段根本不会出现, 导致"墓碑"恒为 0、已删行还被算成有效行。此处两套字段
+       * 都认, 保证 AI 证据层的台账口径与媒体库 _regDead() 一致。 */
+      if (r.deletedAt || r.purgedAt || r.deleted || r.purged) { tomb++; return; }
+      const st = r.status || 'ok';
+      cnt[st] = (cnt[st] || 0) + 1;
+    });
+    const dist = Object.keys(cnt).map(function(k){ return k + '=' + cnt[k]; }).join(', ');
+    /* 0 行本身是证据: 台账未加载/被清空, 云端合并前媒体归属只能靠车辆 refs 推断 */
+    put('媒体台账', regRows.length ? ('有效 ' + (regRows.length - tomb) + ' 行' + (dist ? ' (' + dist + ')' : '') + ' | 墓碑 ' + tomb)
+                                   : '未加载(0 行, 本地台账为空)');
+  }
+
+  /* ⑤ 删除队列: 需求1 同口径 —— 排队不等于失败, error/滞留才是 */
+  {
+    let oldest = null;
+    /* V10.35.22: 与 _diagDeleteQueueVerdict() 同口径取时间(processedAt||at),
+     * 旧代码只认 at, 判重试后的项会退化成 0 被误当成"最老" */
+    qPend.forEach(function(it){ const t = (it && (it.processedAt || it.at)) || 0; if (!oldest || t < ((oldest.processedAt || oldest.at) || 0)) oldest = it; });
+    let qline = '队列 ' + qAll.length + ' 条 | 待清理 ' + qPend.length + ' | 错误 ' + qErr.length;
+    if (oldest){
+      qline += ' | 最老: ' + (oldest.path || '?') + ' (' + (oldest.status || 'pending') +
+        (oldest.attempts ? ', 重试' + oldest.attempts : '') + ')';
+    }
+    put('删除队列', qline);
+    const firstErr = qErr[0];
+    if (firstErr) put('首个队列错误', String((firstErr.result || firstErr.reason || '')).slice(0, 200));
+  }
+
+  /* ⑥ 回收站 */
+  put('回收站', '媒体 ' + trashMediaN + ' | 车型 ' + trashVehicleN);
+
+  /* ⑦ COS 通道可用性(只看句柄在不在, 不发请求) */
+  put('COS 通道', window.TCG_COS ? '已加载' : '未就绪');
+
+  /* ⑧ 最近媒体变更动作: 复现路径的关键线索 */
+  const lastChange = safe(function(){ return window.TCG_LAST_MEDIA_CHANGE || null; }, null);
+  if (lastChange && lastChange.at){
+    put('最近媒体变更', lastChange.reason + ' @ ' +
+      new Date(lastChange.at).toLocaleString('zh-CN', { hour12: false }));
+  }
+
+  /* ⑨ 错误尾部: 只带近 30 分钟, 避免陈年噪音 */
+  const buf = safe(function(){ return window.__TCG_DIAG_BUF__ || []; }, []);
+  const recent = buf.filter(function(b){ return b && (Date.now() - (b.at || 0)) < 30 * 60 * 1000; }).slice(-8);
+  if (recent.length){
+    put('最近错误(' + recent.length + ')', '');
+    recent.forEach(function(b){
+      const t = new Date(b.at || Date.now());
+      const hh = String(t.getHours()).padStart(2, '0');
+      const mm = String(t.getMinutes()).padStart(2, '0');
+      lines.push(' - ' + hh + ':' + mm + ' [' + b.level + '] ' + b.msg);
+    });
+  }
+
+  let text = lines.join('\n');
+  if (text.length > DIAG_CONTEXT_MAX) text = text.slice(0, DIAG_CONTEXT_MAX) + '\n…(已截断)';
+  return text;
+}
+window.TCGFeedbackDiag = { collect: collectFeedbackDiagnostics };
+
+/* V10.35.20 需求6: 反馈表单里「现场诊断」的查看开关。
+ * 懒采集: 首次展开才采集, 避免打开表单就做一次全量统计。
+ * 只读展示, 用户不改内容 —— 提交时以提交瞬间的采集结果为准。 */
+let _fbDiagExpanded = false;
+function toggleFeedbackDiag() {
+  const box = document.getElementById('fb-diag-full');
+  const btn = document.getElementById('fb-diag-toggle');
+  if (!box) return;
+  _fbDiagExpanded = !_fbDiagExpanded;
+  if (_fbDiagExpanded) {
+    let txt = '';
+    try { txt = collectFeedbackDiagnostics(); } catch (e) { txt = '(采集失败: ' + (e && e.message) + ')'; }
+    box.textContent = txt || '(暂无可用诊断信息)';
+    box.classList.remove('hidden');
+    if (btn) btn.textContent = '收起';
+  } else {
+    box.classList.add('hidden');
+    if (btn) btn.textContent = '查看';
+  }
+}
+/* V10.35.22 需求6 修复: 表单里的按钮是内联 onclick="toggleFeedbackDiag()",
+ * 而函数定义在本文件 IIFE 作用域内 —— 不挂 window 时点击直接 ReferenceError,
+ * 用户永远看不到"AI 到底拿到了什么", 诊断采集等于白做。 */
+window.toggleFeedbackDiag = toggleFeedbackDiag;
+
 /* ---- 本地存储 ---- */
 
 function loadLocalFeedback() {
@@ -531,6 +754,10 @@ async function syncPendingFeedback() {
       };
       if (fb.screenshotTokens && fb.screenshotTokens.length > 0) {
         fields['问题描述'] = fb.description + '\n\n[截图' + fb.screenshotTokens.length + '张,已上传云盘]';
+      }
+      /* V10.35.20 需求6: 本地缓存重提时同样带上提交当时的诊断上下文(不是重提时的新现场) */
+      if (fb.diagnostics) {
+        fields['问题描述'] = (fields['问题描述'] || fb.description) + '\n\n[诊断上下文]\n' + fb.diagnostics;
       }
       const rec = await window.FeedbackBase.addFeedbackRecord(fields);
       // V10.15.11: 补存record_id,组长拉取后可直接审核该记录

@@ -8,12 +8,34 @@
 
 const VERSION_HISTORY = [
   {
-    version: 'V10.35.19',
+    version: 'V10.35.22',
     date: '2026-12-20',
-    highlight: '文档与门禁注释口径修正',
+    highlight: '反馈诊断证据层集中化(AI 定位成熟度)',
     features: [
-      '注释-实现一致性标签去版本号绑定, 避免注释版本号与实际发布号漂移',
-      'CONCERNS.md 登记镜像同步源副本故障(飞书同名陈旧 vehicle_sync_data.json 触发拒写保护)'
+      '诊断结论前置首行: 删除队列失败/排队中、台账未加载、回收站有项各自成句，模型与组长不必通读全表再归纳',
+      '媒体台账统计改用登记表真实字段(deletedAt/purgedAt)判定墓碑，修复墓碑恒 0、已删行被算成有效行',
+      'toggleFeedbackDiag 挂到 window，反馈页诊断详情展开恢复可用',
+      '新增 109 项反馈诊断与行为断言，js/10-feedback.js 行覆盖 51.92%→55.76%，覆盖率门禁恢复通过'
+    ]
+  },
+  {
+    version: 'V10.35.21',
+    date: '2026-12-20',
+    highlight: '媒体口径统一收口',
+    features: [
+      '视频资产身份归一支持同内容重传的 _2 版本后缀，车辆详情→资源库不再出现“一个云端一个待入库”双行',
+      '进入资源库/车辆资源库前自动把中文原件名引用收敛为云端真名(幂等、可回滚、不丢视频)',
+      '删除/改名/改归属统一按资产身份匹配引用，中文名与云端哈希名跨形态时也能正确摘除、跟随与迁移'
+    ]
+  },
+  {
+    version: 'V10.35.20',
+    date: '2026-12-20',
+    highlight: '七项现场问题修复',
+    features: [
+      '同步自检删除队列改三态判定(排队≠失败)、「我的」页新增回收站入口、COS 选中媒体改归属修复',
+      '详情-资源库-COS 变更统一广播；问题反馈携带现场诊断并输出五层定位报告',
+      '云端硬删脚本飞书副本 403 不再卡死队列'
     ]
   },
   {
@@ -1103,7 +1125,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.35.19'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.35.22'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 
