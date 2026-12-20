@@ -953,21 +953,34 @@ def handle_item(item, feishu, data_folder, rel_map, dry):
             notes.append('COS:本就不存在(' + ', '.join(absent) + ')')
 
     # 2) 飞书云盘
+    # V10.35.20 需求1【关键】: 飞书副本删除必须是"非致命"步骤。
+    # 真实事故: vehicle_videos/零跑Leapmotor-B10/零跑零跑_零跑B10.mp4 的 COS 对象已真删,
+    #   但飞书 DELETE 返回 HTTP 403 Forbidden(应用对该文件无管理权限), 旧实现无 try/except,
+    #   异常直接冒泡 → 整条 item 被判 error → 每 15 分钟重试一次、每次都在同一步 403,
+    #   于是队列永久挂 1 项, App 同步自检一直显示「云端待清理删除队列 · 1 项排队」。
+    # 语义修正: COS 是媒体主源, 飞书只是备份副本; 副本删不掉只登记残余, 不能否决主删除。
     parts = path.split('/')
+    feishu_residual = ''
     if len(parts) >= 3:
         top, folder = parts[0], parts[1]
         sub_name = '/'.join(parts[2:])
         if dry:
             log('    [dry] 飞书 DELETE %s/%s/%s' % (top, folder, sub_name))
         else:
-            top_f = feishu.child(data_folder, top, 'folder')
-            car_f = feishu.child(top_f['token'], folder, 'folder') if top_f else None
-            f = feishu.child(car_f['token'], sub_name, 'file') if car_f else None
-            if f:
-                feishu.delete(f['token'])
-                notes.append('飞书:已删除')
-            else:
-                notes.append('飞书:已不存在')
+            try:
+                top_f = feishu.child(data_folder, top, 'folder')
+                car_f = feishu.child(top_f['token'], folder, 'folder') if top_f else None
+                f = feishu.child(car_f['token'], sub_name, 'file') if car_f else None
+                if f:
+                    feishu.delete(f['token'])
+                    notes.append('飞书:已删除')
+                else:
+                    notes.append('飞书:已不存在')
+            except Exception as e:
+                feishu_residual = str(e)
+                notes.append('飞书副本:未删除(%s), 已登记待运维' % feishu_residual)
+                log('    [warn] 飞书副本清理失败(不阻断删除, 不入重试): %s' % feishu_residual)
+                item['_feishuResidual'] = feishu_residual
 
     # 3) GitHub
     if kind == 'video':

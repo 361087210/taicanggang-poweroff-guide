@@ -2986,6 +2986,63 @@ function _diagCountSubFolders(token, topToken){
   });
 }
 
+/* V10.35.20 需求1: 待清理删除队列的"三态"判定(纯函数, 便于单测)。
+ * 入参 items 为 MediaLibrary.deleteQueueItems() 的返回; now 可注入便于测试。 */
+const DIAG_DELETE_QUEUE_GRACE_MS = 30 * 60 * 1000; // 2 个后台消费周期
+function _diagDeleteQueueVerdict(items, now){
+  const t0 = Number(now) || Date.now();
+  const list = (Array.isArray(items) ? items : []).filter(function(it){ return it && it.path; });
+  const pending = list.filter(function(it){ return it.status !== 'done'; });
+  if (!pending.length) return { ok: true, pending: 0, errored: 0, stale: 0, oldestWaitMin: 0, detail: '无待清理项' };
+  const detailOf = function(it){
+    const raw = String(it.path || '');
+    const short = raw.length > 56 ? ('…' + raw.slice(-55)) : raw;
+    const res = String(it.result || '').replace(/\s+/g, ' ').trim().slice(0, 110);
+    const tries = Number(it.tries) || 0;
+    return short + (tries ? ('（已重试 ' + tries + ' 次' + (res ? ('：' + res) : '') + '）') : '');
+  };
+  const errored = pending.filter(function(it){ return it.status === 'error'; });
+  if (errored.length) {
+    return { ok: false, pending: pending.length, errored: errored.length, stale: 0, oldestWaitMin: 0,
+      detail: '有 ' + errored.length + ' 项后台清理失败：' + detailOf(errored[0])
+        + '。处理建议：资源库 → 回收站 → 清理队列点「重试提交」，或到 GitHub Actions 的 Media Hard Delete 查看日志' };
+  }
+  /* V10.35.20 需求1: 队列时间可能是本地写入的毫秒数, 也可能是云端回写的 ISO 串,
+   * 旧版直接 Number(v) 对 ISO 串得 NaN → 滞留永远判不出来, 这里统一归一。 */
+  const _tsOf = function(v){
+    if (v === null || v === undefined || v === '') return 0;
+    if (typeof v === 'number') return isFinite(v) ? v : 0;
+    const n = Number(v);
+    if (isFinite(n) && n > 0) return n;
+    const d = Date.parse(String(v));
+    return isFinite(d) ? d : 0;
+  };
+  const ageOf = function(it){
+    const ts = _tsOf(it.processedAt) || _tsOf(it.at) || 0;
+    return ts > 0 ? (t0 - ts) : 0;
+  };
+  const stale = pending.filter(function(it){ return ageOf(it) >= DIAG_DELETE_QUEUE_GRACE_MS; });
+  if (stale.length) {
+    return { ok: false, pending: pending.length, errored: 0, stale: stale.length,
+      oldestWaitMin: Math.round(ageOf(stale[0]) / 60000),
+      detail: '有 ' + stale.length + ' 项滞留超过 30 分钟未完成：' + detailOf(stale[0])
+        + '。GitHub Action 每 15 分钟消费一次，可能是定时任务被跳过或失败，请到 Actions 查看 Media Hard Delete 最近一次运行' };
+  }
+  let waitMs = 0;
+  pending.forEach(function(it){ waitMs = Math.max(waitMs, ageOf(it)); });
+  const waitMin = Math.max(0, Math.round(waitMs / 60000));
+  return { ok: true, pending: pending.length, errored: 0, stale: 0, oldestWaitMin: waitMin,
+    detail: '有 ' + pending.length + ' 项排队中（最早 ' + waitMin + ' 分钟前入队）：COS 已直接删除，飞书/GitHub 副本等待后台每 15 分钟清理一次，属正常流程，无需处理' };
+}
+function _diagDeleteQueue(_ML){
+  if (!_ML || typeof _ML.deleteQueueItems !== 'function') {
+    return { ok: true, pending: 0, errored: 0, stale: 0, oldestWaitMin: 0, detail: '队列暂不可读（媒体库未就绪），跳过' };
+  }
+  let items = [];
+  try { items = _ML.deleteQueueItems() || []; } catch (e) { return { ok: false, pending: 0, errored: 0, stale: 0, oldestWaitMin: 0, detail: '队列读取失败：' + (e && e.message ? e.message : String(e)) }; }
+  return _diagDeleteQueueVerdict(items, Date.now());
+}
+
 async function syncSelfCheck(){
   if (_diagBusy) { showToast('自检正在进行，请稍候'); return; }
   const P = (typeof window !== 'undefined' && window.TCGProgress) ? window.TCGProgress : null;
@@ -3104,9 +3161,19 @@ async function syncSelfCheck(){
       try { const m = (typeof localDirtyMap === 'function') ? localDirtyMap() : {}; dirtyVeh = m ? Object.keys(m).length : 0; } catch (e) { dirtyVeh = 0; }
       add('本机未上云车型改动', dirtyVeh === 0, dirtyVeh === 0 ? '无（本机数据已全部上云）' : ('有 ' + dirtyVeh + ' 条新增/修改/删除尚未上云：拉取时会保留本机版本并自动回传，也可点「上传数据至飞书」立即同步'));
 
-      let qPending = 0;
-      try { qPending = (_ML && typeof _ML.deleteQueuePending === 'function') ? (_ML.deleteQueuePending() || []).length : 0; } catch (e) { qPending = 0; }
-      add('云端待清理删除队列', qPending === 0, qPending === 0 ? '无待清理项' : ('有 ' + qPending + ' 项排队：GitHub Action 每 15 分钟消费一次（COS/飞书/GitHub 三处清理）'));
+      /* V10.35.20 需求1: 待清理队列不能再"有排队就报异常"。
+       * 旧实现 qPending>0 一律判红, 于是"手机端刚删了媒体, 后台还没到 15 分钟消费窗口"
+       * 也显示「云端同步自检异常失败」, 现场误判成同步坏了。
+       * 新口径(三态):
+       *   0 项                      → 正常
+       *   排队但未超 2 个消费周期    → 正常(绿色, 文案说明正在等后台消费)
+       *   有 error 项 / 滞留超 30min → 异常(列出具体 path 与后台返回原因) */
+      try {
+        const q = _diagDeleteQueue(_ML);
+        add('云端待清理删除队列', q.ok, q.detail);
+      } catch (e) {
+        add('云端待清理删除队列', false, '检查异常：' + (e && e.message ? e.message : String(e)));
+      }
     } catch (e) {
       add('媒体台账待上云', false, '检查异常：' + (e && e.message ? e.message : String(e)));
     }

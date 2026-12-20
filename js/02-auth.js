@@ -500,6 +500,8 @@ function updateMyInfo(){
       if(_n)_n.textContent='未登录';
       if(_r)_r.textContent='';
     }
+    /* V10.35.20 需求2: 未登录也要把回收站角标清干净, 不能让上个账号的数量残留 */
+    if(typeof MediaLibrary!=='undefined'&&typeof MediaLibrary.refreshBadges==='function'){try{MediaLibrary.refreshBadges();}catch(e){}}
     return;
   }
   const card=_card;
@@ -512,6 +514,8 @@ function updateMyInfo(){
     if(role)role.textContent=state.currentUser.role==='admin'?'组长':'组员';
   }
   if(typeof applyLeaderOnlyNavGuard==='function')applyLeaderOnlyNavGuard();
+  /* V10.35.20 需求2: 打开"我的"页时同步回收站角标(媒体 + 车型回收站) */
+  if(typeof MediaLibrary!=='undefined'&&typeof MediaLibrary.refreshBadges==='function'){try{MediaLibrary.refreshBadges();}catch(e){}}
 }
 
 /* ============================================================

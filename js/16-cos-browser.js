@@ -100,6 +100,16 @@
 
   /** State 是脚本顶层的 const（不挂 window），必须用 typeof 取词法绑定 */
   function vehicles() {
+    /* V10.35.20 需求3【改归属失败】: 这个下拉必须和 MediaLibrary 台账写入用同一个数组。
+     * 旧版优先 State.vehicles / window.state.vehicles, 而 onCosObjectReassigned 查的是
+     * js/13-media-library.js 的 _vehicles()(优先词法 VEHICLES) —— 两者不是同一实例时,
+     * 面板能列出车型, 点确认却返回 vehicle_not_found。这里把台账口径提到最前。 */
+    try {
+      if (window.MediaLibrary && typeof MediaLibrary.vehiclesList === 'function') {
+        var ml = MediaLibrary.vehiclesList();
+        if (Array.isArray(ml) && ml.length) return ml;
+      }
+    } catch (e) { /* ignore */ }
     try {
       if (typeof State !== 'undefined' && State && Array.isArray(State.vehicles)) return State.vehicles;
     } catch (e) { /* ignore */ }
@@ -548,7 +558,9 @@
           ? MediaLibrary.onCosObjectReassigned(key, vid) : null;
       } catch (e) { r = { ok: false, error: (e && e.message) || String(e) }; }
       if (!r || r.ok === false) {
-        toast('改归属失败：' + ((r && r.error) || '台账未就绪'));
+        /* V10.35.20 需求3: 台账返回 detail 时(如"目标车型不在当前台账")直接给现场看,
+         * 旧版只显示 vehicle_not_found 这类码, 组长无法判断是选错车还是数据没刷新。 */
+        toast('改归属失败：' + ((r && (r.detail || r.error)) || '台账未就绪'));
         return;
       }
       panel.classList.remove('show');

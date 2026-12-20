@@ -125,19 +125,25 @@ function statsOf(assets, orphans){
  */
 function liveAssetsOf(vehicles){
   const list = Array.isArray(vehicles) ? vehicles : [];
-  const byPath = {};
+  const byId = {};
   const out = [];
   list.forEach(function(v){
     if(!v) return;
     ['photoPaths', 'videoPaths'].forEach(function(k){
       const isVideo = k === 'videoPaths';
       (v[k] || []).forEach(function(p){
-        if(typeof p !== 'string' || !_isLibraryPath(p)) return;
+        /* V10.35.21 需求4: 历史车型引用可能是裸哈希名 tcgv_x.mp4(不在可删除白名单里),
+         * 它也是同一段云端视频的合法形态, 展示层必须收进来再按身份归并,
+         * 否则这台车会"少一条视频", 或者与索引里的那条并列成两行。 */
+        if(typeof p !== 'string' || !_libAssetPath(p)) return;
         /* 基线托管视频的引用一定在 videoPaths 里; 这里按路径再判一次,
          * 防上游把视频误塞进 photoPaths 时资源库把它算成照片。 */
         const _isVid = isVideo || /^media-library\/baseline\//.test(p);
-        if(!byPath[p]){
-          byPath[p] = {
+        /* V10.35.20 需求4: 按"资产身份"归并同一视频的不同 path 形态,
+         * 不再按完整 path 生成多行(否则一辆车看到 2 个视频)。 */
+        const id = _assetIdentity(p);
+        if(!byId[id]){
+          byId[id] = {
             path: p,
             kind: _isVid ? 'video' : 'photo',
             kindLabel: _isVid ? '视频' : '照片',
@@ -145,10 +151,12 @@ function liveAssetsOf(vehicles){
             vehicles: [],
             vehicleText: ''
           };
-          out.push(byPath[p]);
+          out.push(byId[id]);
+        } else {
+          _foldAlias(byId[id], p);
         }
-        if(!byPath[p].vehicles.some(function(x){ return x.id === v.id; })){
-          byPath[p].vehicles.push({ id: v.id, display: v.display });
+        if(!byId[id].vehicles.some(function(x){ return x.id === v.id; })){
+          byId[id].vehicles.push({ id: v.id, display: v.display });
         }
       });
     });
@@ -171,27 +179,50 @@ function liveAssetsOf(vehicles){
 function mergeAssets(staticList, liveList){
   const live = Array.isArray(liveList) ? liveList : [];
   const liveRef = {};
+  const liveById = {};
   live.forEach(function(a){
+    if(!a || !a.path) return;
+    const id = _assetIdentity(a.path);
+    liveById[id] = a;
     (a.vehicles || []).forEach(function(v){
-      if(v && v.id != null) liveRef[a.path + '#' + v.id] = true;
+      if(v && v.id != null) liveRef[id + '#' + v.id] = true;
     });
   });
   const seen = {};
   const out = [];
   (Array.isArray(staticList) ? staticList : []).forEach(function(a){
-    if(!a || !a.path || seen[a.path]) return;
+    if(!a || !a.path) return;
+    /* V10.35.20 需求4: 去重键从完整 path 改为资产身份, 否则索引里的裸资产名
+     * 与车型引用的 baseline/车型目录形态会各占一行, 变成"一个云端一个待入库"。 */
+    const id = _assetIdentity(a.path);
+    if(seen[id]) return;
     const vs = a.vehicles || [];
     const refDriven = a.status === 'ok' || a.status === 'shared' || a.status === 'missing';
     if(refDriven && vs.length){
-      const alive = vs.some(function(v){ return v && liveRef[a.path + '#' + v.id]; });
+      const alive = vs.some(function(v){ return v && liveRef[id + '#' + v.id]; });
       if(!alive) return;
     }
-    seen[a.path] = true;
-    out.push(a);
+    seen[id] = true;
+    const lv = liveById[id];
+    if(!lv){ out.push(a); return; }
+    /* 同一资产两种形态同时存在: 保留静态行的体积/校验状态, 补上实时引用与别名,
+     * 行驶证式地保证"一段视频只有一条"。 */
+    const merged = Object.assign({}, a);
+    _foldAlias(merged, a.path);
+    _foldAlias(merged, lv.path);
+    const vsAll = vs.slice();
+    (lv.vehicles || []).forEach(function(v){
+      if(!vsAll.some(function(x){ return String(x.id) === String(v.id); })) vsAll.push(v);
+    });
+    merged.vehicles = vsAll;
+    merged.vehicleText = vsAll.map(function(x){ return x.display; }).join('、');
+    out.push(merged);
   });
   live.forEach(function(a){
-    if(!a || !a.path || seen[a.path]) return;
-    seen[a.path] = true;
+    if(!a || !a.path) return;
+    const id = _assetIdentity(a.path);
+    if(seen[id]) return;
+    seen[id] = true;
     out.push(a);
   });
   return out;
@@ -494,10 +525,19 @@ function registryAssets(rows, vehicles){
   const vs = Array.isArray(vehicles) ? vehicles : _vehicles();
   const owned = {};
   vs.forEach(function(v){
-    (v.photoPaths || []).concat(v.videoPaths || []).forEach(function(p){ if(p) owned[p] = true; });
+    /* V10.35.20 需求4: 引用判定按资产身份 —— 车型引用 baseline/车型目录形态,
+     * 登记表记的是另一种形态时, 旧版会把它当成"未被引用"再出一行。 */
+    (v.photoPaths || []).concat(v.videoPaths || []).forEach(function(p){ if(p) owned[_assetIdentity(p)] = true; });
   });
+  const seen = {};
   return Object.keys(all).map(function(p){ return all[p]; }).filter(function(r){
-    return r && r.path && !r.deletedAt && !r.purgedAt && !owned[r.path] && _isLibraryPath(r.path);
+    if(!r || !r.path || r.deletedAt || r.purgedAt || !_isLibraryPath(r.path)) return false;
+    const id = _assetIdentity(r.path);
+    if(owned[id]) return false;
+    /* 同一资产的多种形态只出一条(优先取真实托管形态) */
+    if(seen[id]) return false;
+    seen[id] = true;
+    return true;
   }).map(function(r){
     const v = vs.find(function(x){ return String(x.id) === String(r.vehicleId); });
     const isVideo = r.kind === 'video';
@@ -636,6 +676,113 @@ function _isLibraryPath(p){
   const s = String(p || '');
   return /^vehicle_(images|videos)\//.test(s) || /^media-library\/baseline\/[^/]+\.(mp4|mov|webm|m4v|avi|3gp|mkv)$/i.test(s);
 }
+/* V10.35.20 需求4: 状态归一专用 —— 历史索引里存在裸名视频(tcgv_xxxx.mp4, 无目录),
+ * 它不是"可删除路径"(删除白名单仍只认 _isLibraryPath), 但必须参与云端状态归一,
+ * 否则这类行永远停在「待入库」, 和云端那条并列成两行。 */
+function _libAssetPath(p){
+  const s = String(p || '');
+  if(_isLibraryPath(s)) return true;
+  const base = s.split('/').pop() || '';
+  return _VIDEO_HASH_RE.test(base);
+}
+
+/* ============================================================
+ * V10.35.20 需求4【一辆车在资源库看到两个视频: 一个"云端"一个"待入库"】
+ * ------------------------------------------------------------
+ * 同一个视频在四份数据里可能是四种 path 形态:
+ *   ① 车型 payload 直接引用: vehicle_videos/<车型>/tcgv_x.mp4
+ *   ② 上传成功写回:        media-library/baseline/tcgv_x.mp4(与 Release 资产同字节)
+ *   ③ 索引快照 assets:     裸资产名 tcgv_x.mp4
+ *   ④ 媒体登记表:         以上任一形态
+ * 旧版 liveAssetsOf / mergeAssets / registryAssets 全部按"完整 path 字符串"去重,
+ * 于是同一段视频被当成两条资产: 一条命中索引(云端✓), 一条来自实时引用(待入库),
+ * 组长看到"2 个视频"却只有 1 段片子。
+ *
+ * 归一口径:
+ *   - 视频: 身份 = 文件名(小写), 因为 tcgv_<hash> 全局唯一, 目录只是存放形态;
+ *   - 照片: 身份 = 完整路径(不同车型目录下可能有同名照片, 按名合并会误吞)。
+ * 只做"展示/统计/去重"归一, 删除与迁移仍按真实 path(+_cosKeyFor)执行。
+ * ============================================================ */
+/* V10.35.20 需求4: 全局唯一的哈希视频名(tcgv_<hex>.<ext>)。
+ * 同一段视频在索引、车型 payload、登记表里可能分别记成
+ *   media-library/baseline/tcgv_x.mp4 / vehicle_videos/<车型>/tcgv_x.mp4 / tcgv_x.mp4,
+ * 只有这类哈希命名才能安全地按文件名归一为同一资产。 */
+/* V10.35.21 需求4: 云端哈希视频名允许带"同名去重版本后缀" tcgv_<hex>_2.mp4
+ * (历史上传时同内容重传会追加 _2/_3)。旧正则只认 tcgv_<hex>.mp4,
+ * 导致带后缀的那一条既不能归一身份、也不能规范化引用 —— 表现就是
+ * "车辆详情→资源库"里同一段片子仍然并排出现云端一条 + 待入库一条。
+ * 这里把三种用途(判定/身份/规范化)收敛到同一组正则, 防止口径再次漂移。 */
+const _VIDEO_EXT_ALT = '(mp4|mov|m4v|webm|avi|mkv|3gp)';
+const _VIDEO_HASH_RE = new RegExp('^tcgv_[0-9a-f]{6,}(?:_\\d+)?\\.' + _VIDEO_EXT_ALT + '$', 'i');
+const _CLOUD_VIDEO_KEY_RE = new RegExp('^media-library/baseline/(tcgv_[0-9a-f]{6,}(?:_\\d+)?\\.' + _VIDEO_EXT_ALT + ')$', 'i');
+
+function _assetIdentity(path){
+  const s = String(path || '');
+  if(!s) return '';
+  const name = s.split('/').pop();
+  /* V10.35.20 需求4 修正: 只有"哈希命名"视频(tcgv_<hex>.mp4)才按文件名跨目录归一。
+   * 人类中文命名的视频(如 零跑零跑_零跑B10.mp4)可能在不同车型目录下重名,
+   * 按文件名合一会把两台车的不同视频串成一条, 因此这类仍按完整路径区分。 */
+  if(_VIDEO_HASH_RE.test(name)) return 'vid:' + name.toLowerCase();
+  /* V10.35.21 需求4/5【一云端一待入库的真凶】: 历史车型引用的是
+   *   vehicle_videos/<车型>/比亚迪海豚_低配.mp4
+   * 而云端真实对象是 media-library/baseline/tcgv_31d9a7e1f6.mp4(索引里记成裸名),
+   * 旧口径按完整 path 分组 → 同一段片子被拆成"云端✓"+"待入库"两行。
+   * 云端键 _cosKeyFor() 已经能通过 MEDIA_DIRECT_ASSETS / 别名前缀把中文文件
+   * 映射到唯一哈希资产, 这里直接复用同一口径: 映射成功即按哈希名归一,
+   * 映射不成功(不在映射表里的人类命名视频)才退回完整 path, 不会误合并。 */
+  if(_videoLike(s) || /^media-library\/baseline\//.test(s)){
+    let cloudKey = '';
+    try{ cloudKey = _cosKeyFor(s); }catch(e){ cloudKey = ''; }
+    const hit = _CLOUD_VIDEO_KEY_RE.exec(cloudKey || '');
+    if(hit) return 'vid:' + hit[1].toLowerCase();
+  }
+  return 'path:' + s;
+}
+
+/** V10.35.21 需求3/4/5: 两条引用是否指向同一份媒体。
+ *  照片按完整路径严格比较(不同车型目录可能同名);
+ *  视频按资产身份比较(原件名 / 裸哈希名 / baseline 哈希名 视为同一段)。
+ *  摘引用、改名、改归属全部走这里, 三个入口才不会"删了云端还在车上看得到"。 */
+function _refSame(a, b){
+  const x = String(a || '').trim();
+  const y = String(b || '').trim();
+  if(!x || !y) return false;
+  if(x === y) return true;
+  if(!_videoLike(x) && !/^media-library\/baseline\//.test(x)) return false;
+  return _assetIdentity(x) === _assetIdentity(y);
+}
+
+/** 同一资产的多种 path 形态里, 选一个"最可能是真实云端对象"的作为展示/操作路径 */
+function _pathRank(p){
+  const s = String(p || '');
+  /* V10.35.21 需求4: 同一视频多种形态时, 展示/操作路径优先选"云端可寻址形态",
+   * 因为用户看到的应该是云端那一份, 而不是本地旧引用:
+   *   4 = media-library/baseline/tcgv_x.mp4(云端对象全名)
+   *   3 = 裸 tcgv_x.mp4(云端对象的索引写法, 但能经 _cosKeyFor 还原全名)
+   *   2 = vehicle_videos/<车型>/xxx.mp4(旧的本地上传引用)
+   *   1 = 其它 */
+  if(/^media-library\/baseline\//.test(s)) return 4;
+  if(s.indexOf('/') === -1 && _VIDEO_HASH_RE.test(s)) return 3;
+  if(/^vehicle_videos\//.test(s)) return 2;
+  if(s.indexOf('/') === -1) return 1;
+  return 2;
+}
+
+/** 把同一身份的多种形态收拢: 保留优先级最高的 path, 其余记进 aliases */
+function _foldAlias(asset, path){
+  if(!asset || !path) return asset;
+  if(!asset.aliases) asset.aliases = [];
+  if(path !== asset.path && asset.aliases.indexOf(path) < 0) asset.aliases.push(path);
+  if(_pathRank(path) > _pathRank(asset.path)){
+    /* V10.35.21: 原实现无条件 push 旧 path, 多次升级时会重复登记同一个别名。
+     * 这里先去掉重复, 再登记被替换下来的旧路径。 */
+    if(asset.path !== path && asset.aliases.indexOf(asset.path) < 0) asset.aliases.push(asset.path);
+    asset.path = path;
+  }
+  return asset;
+}
+
 
 function _splitPath(p){
   const s = String(p || '');
@@ -1273,6 +1420,10 @@ async function onUploadFiles(fileList){
 const TRASH_KEY = 'tcg_media_trash';
 let _trashStoreCache = null;
 let _trashMode = false;
+/* V10.35.20 需求2: 回收站是否由"我的"页进入 —— 决定退出时回到"我的"还是资源库正常视图 */
+let _trashBackToMy = false;
+/* V10.35.21: 历史媒体引用待统一的条数(只在界面提示, 不静默改数据) */
+let _refNormPending = 0;
 
 function _videoLike(path){ return /\.(mp4|mov|m4v|webm|avi|mkv)$/i.test(String(path || '')); }
 
@@ -1354,6 +1505,8 @@ function restoreFromTrash(path){
   dropTrash(path);
   _scheduleRegistrySync();
   render();
+  /* V10.35.20 需求5: 恢复后详情页徽标/COS 列表/我的角标一起跟上 */
+  try{ notifyMediaChange('trash-restore'); }catch(e){}
   _toast('已恢复');
   if(P){ P.stage('摘除墓碑', 'done'); P.stage('刷新资源库', 'done'); P.success('已恢复', '「' + (rec.name || String(path).split('/').pop()) + '」已回到资源库'); }
   return true;
@@ -1618,7 +1771,10 @@ function trashVehicleMedia(id, display){
 }
 
 function toggleTrash(){
-  _trashMode = !_trashMode;
+  /* V10.35.20 需求2: 关闭动作统一走 exitTrash(), 保留"来自我的页则回我的页"语义 */
+  if(_trashMode){ exitTrash(); return; }
+  _trashMode = true;
+  _trashBackToMy = false;
   _page = 0;
   render();
 }
@@ -2201,11 +2357,29 @@ function rowHtml(a){
 function _applyKnownCloudState(list){
   const rows = _regStore();
   const checked = !!(_cloud && _cloud.checked && _cloud.byPath);
+  /* V10.35.20 需求4: 云端清单也按资产身份建索引。旧版只按完整 path 查,
+   * 于是"索引里的裸名 tcgv_x.mp4"查不到"云端的 media-library/baseline/tcgv_x.mp4",
+   * 被标成 absent/待入库, 而另一条同片子被标 present —— 就是"一个云端一个待入库"的双行来源。 */
+  const cloudById = {};
+  if(_cloud && _cloud.byPath){
+    Object.keys(_cloud.byPath).forEach(function(k){ cloudById[_assetIdentity(k)] = _cloud.byPath[k]; });
+  }
+  const regById = {};
+  Object.keys(rows).forEach(function(k){
+    const r = rows[k];
+    if(!r) return;
+    const id = _assetIdentity(k);
+    /* 同一资产多种形态: 只要有一条活着, 就算已登记 */
+    if(!regById[id] || (!r.deletedAt && !r.purgedAt)) regById[id] = r;
+  });
   return (list || []).map(function(a){
-    if(!a || !a.path || !_isLibraryPath(a.path)) return a;
-    const rec = rows[a.path];
+    if(!a || !a.path || !_libAssetPath(a.path)) return a;
+    const id = _assetIdentity(a.path);
+    const direct = rows[a.path];
+    /* 当前 path 的登记行可能是墓碑, 但同一资产的另一种形态仍活着 —— 优先取活着的 */
+    const rec = (direct && !direct.deletedAt && !direct.purgedAt) ? direct : (regById[id] || direct);
     const regOk = !!(rec && !rec.deletedAt && !rec.purgedAt);
-    const inCloud = !!(_cloud && _cloud.byPath && _cloud.byPath[a.path]);
+    const inCloud = !!(cloudById[id] || (_cloud && _cloud.byPath && _cloud.byPath[a.path]));
     let next = a;
     if(regOk || inCloud){
       /* 浅拷贝再改: baseAssets 的元素多数是 _data.assets 的引用, 就地改会污染静态索引 */
@@ -2234,7 +2408,19 @@ function baseAssets(){
 
 function allAssets(){
   /* 回收站/永久删除/登记表墓碑的路径不再出现在台账与统计里 */
-  const list = baseAssets().concat((_cloud && _cloud.orphans) || []).filter(function(a){
+  const merged = baseAssets();
+  /* V10.35.20 需求4: 云端孤儿行同样按资产身份与已有行去重, 否则同一段视频
+   * 会以"云端对象"身份再插一行, 又变回"一个云端一个待入库"。 */
+  const seen = {};
+  merged.forEach(function(a){ if(a && a.path) seen[_assetIdentity(a.path)] = true; });
+  const orphans = ((_cloud && _cloud.orphans) || []).filter(function(a){
+    if(!a || !a.path) return false;
+    const id = _assetIdentity(a.path);
+    if(seen[id]) return false;
+    seen[id] = true;
+    return true;
+  });
+  const list = merged.concat(orphans).filter(function(a){
     return a && a.path && !isTrashed(a.path) && !isPurged(a.path) && !_regDead(a.path);
   });
   return _applyKnownCloudState(list);
@@ -2375,8 +2561,56 @@ function openForVehicle(id){
   _filter = 'all';
   _query = '';
   _page = 0;
+  /* V10.35.21 需求4/5: 车辆详情 → 资源库是最容易看到"2 个视频"的入口,
+   * 进来先探测历史引用(只读), 有差异由用户点一下统一, 不静默改数据 */
+  _refNormPending = _probeRefNorm();
   if(typeof showScreen === 'function') showScreen('screen-media-library');
   refresh(false);
+}
+
+/** 只读探测: 有多少条历史引用需要统一(不写盘) */
+function _probeRefNorm(){
+  try{
+    const r = normalizeMediaRefs({ dryRun: true });
+    return (r && r.changed) || 0;
+  }catch(e){ return 0; }
+}
+
+/** 用户确认后执行引用统一(可回滚) */
+function applyRefNormalize(){
+  let r = null;
+  try{ r = normalizeMediaRefs(); }catch(e){
+    if(typeof showToast === 'function') showToast('统一失败：' + ((e && e.message) || e));
+    return { ok:false, error:String((e && e.message) || e) };
+  }
+  _refNormPending = 0;
+  const n = (r && r.changed) || 0;
+  if(typeof showToast === 'function'){
+    showToast(n ? ('已统一 ' + n + ' 条媒体引用') : '没有需要统一的引用');
+  }
+  try{ render(); }catch(e){}
+  return r;
+}
+
+/** 资源库顶部提示条: 解释"一段视频为什么会出现两条", 并提供一键统一 */
+function _refNormBannerHtml(){
+  if(_trashMode || !_refNormPending) return '';
+  return '<div style="margin:10px 12px 0;padding:10px 12px;border-radius:10px;background:#fffbeb;border:1px solid #fde68a;color:#92400e">' +
+    '<div style="font-size:12px;line-height:1.6">' +
+      '检测到 <b>' + _refNormPending + '</b> 条历史媒体仍按“本地文件名”登记，云端用的是统一真名，' +
+      '同一段文件会被当成两个（一个云端、一个待入库）。' +
+    '</div>' +
+    '<div style="display:flex;gap:8px;margin-top:8px">' +
+      '<button onclick="MediaLibrary.applyRefNormalize()" style="flex:1;padding:7px 0;border-radius:8px;background:#d97706;color:#fff;font-size:12px;font-weight:600">统一为云端真名</button>' +
+      '<button onclick="MediaLibrary.dismissRefNorm()" style="padding:7px 12px;border-radius:8px;background:#fff;border:1px solid #fcd34d;color:#92400e;font-size:12px">稍后</button>' +
+    '</div>' +
+  '</div>';
+}
+
+/** 本次会话不再提示(不改数据) */
+function dismissRefNorm(){
+  _refNormPending = 0;
+  try{ render(); }catch(e){}
 }
 
 function clearVehicleFocus(){
@@ -2527,9 +2761,15 @@ function render(){
      * V10.32.0: 头部只留 标题/副标题 + 主操作 + 图标按钮, 订阅类操作全部下沉到次级工具条,
      *   避免窄屏标题被一排按钮挤没。 */
     '<div class="ml-head">' +
-      '<div class="flex-1 min-w-0"><h2 class="text-lg font-bold">资源库</h2>' +
-        '<p class="text-[11px] text-gray-400 mt-0.5 truncate">照片 · 视频 · 缺失与共享台账</p></div>' +
-      (_canEdit() ? '<button onclick="MediaLibrary.uploadFlow()" class="ml-primary-btn">上传</button>' : '') +
+      (_trashMode
+        /* V10.35.20 需求2: 回收站是独立视图 —— 必须有显式返回键, 否则从"我的"页进来只能靠系统返回 */
+        ? '<button onclick="MediaLibrary.exitTrash()" aria-label="返回" class="ml-icon-btn">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M15 18l-6-6 6-6"/></svg></button>' +
+          '<div class="flex-1 min-w-0"><h2 class="text-lg font-bold">回收站</h2>' +
+            '<p class="text-[11px] text-gray-400 mt-0.5 truncate">已删除的车型与媒体 · 可恢复或彻底删除</p></div>'
+        : '<div class="flex-1 min-w-0"><h2 class="text-lg font-bold">资源库</h2>' +
+          '<p class="text-[11px] text-gray-400 mt-0.5 truncate">照片 · 视频 · 缺失与共享台账</p></div>') +
+      (!_trashMode && _canEdit() ? '<button onclick="MediaLibrary.uploadFlow()" class="ml-primary-btn">上传</button>' : '') +
       '<button onclick="MediaLibrary.refresh(true)" aria-label="刷新台账" class="ml-icon-btn">' +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M21 12a9 9 0 11-3-6.7M21 3v6h-6"/></svg></button>' +
       /* V10.32.2: 核对云端/回收站/清单收进「更多」, 头部只留上传 + 刷新, 首屏少一行工具栏 */
@@ -2543,7 +2783,7 @@ function render(){
         '<button onclick="MediaLibrary.exportMissing();MediaLibrary.closeMenu()" class="ml-menu-item">复制缺失清单</button>' +
       '</div>' +
     '</div>' +
-    '<div class="flex-1 scroll-y min-h-0 pb-24">' + bodyHtml() + '</div>';
+    '<div class="flex-1 scroll-y min-h-0 pb-24">' + _refNormBannerHtml() + bodyHtml() + '</div>';
   /* 详情页跳转过来时, 把目标行滚到视口中间(高亮已在 rowHtml 里) */
   if(_focusPath) setTimeout(_scrollToFocus, 0);
   /* V10.31.2: 资源库视频缩略图延迟补真实首帧(进视口才抓, 限并发 2) */
@@ -2860,6 +3100,91 @@ function openVehicle(id){
 }
 
 /* 页面进入时按需加载(showScreen 只加 class, 这里监听点击入口更稳) */
+/* ============================================================
+ * V10.35.21 需求4/5【引用规范化】: 把车型里"原件中文名"的视频引用
+ * 改写成云端真实哈希资产名(裸名 tcgv_xxx.mp4, 与 media_library.json 索引一致)。
+ * ------------------------------------------------------------------
+ * 为什么必须做: 只把展示层按身份合并, 数据层仍是两套 path ——
+ *   COS 页改名/删除走的是 baseline/tcgv_xxx.mp4, 而车型引用是中文原件名,
+ *   一旦哪天映射表变动就断链; 更直接的是每次合并都在跑"隐式换算",
+ *   三个入口各自算一遍, 迟早不一致。这里一次性把引用收敛到唯一真名。
+ * 安全性:
+ *   - 只在"能通过 _cosKeyFor() 确定映射到唯一哈希资产"时才改写, 猜不到的一律不动;
+ *   - 同车出现"同身份重复"(原件名 + 哈希名并存)时折叠为一条, 不丢视频;
+ *   - 改写前把原始 videoPaths 备份到 localStorage, 支持回滚;
+ *   - 幂等: 第二次执行 changes 为空, 不写盘、不同步。
+ * ============================================================ */
+const REF_NORM_BACKUP_KEY = 'tcg_media_refs_backup_v103520';
+
+function _canonicalVideoRef(p){
+  const s = String(p || '');
+  if(!s || !/^vehicle_videos\//.test(s) || !_videoLike(s)) return s;
+  if(_VIDEO_HASH_RE.test(s.split('/').pop())) return s;
+  let key = '';
+  try{ key = _cosKeyFor(s); }catch(e){ key = ''; }
+  const m = _CLOUD_VIDEO_KEY_RE.exec(key || '');
+  return m ? m[1] : s;
+}
+
+function normalizeMediaRefs(opts){
+  const dryRun = !!(opts && opts.dryRun);
+  const changes = [];
+  const hit = [];
+  _vehicles().forEach(function(v){
+    const arr = Array.isArray(v.videoPaths) ? v.videoPaths : null;
+    if(!arr || !arr.length) return;
+    const seen = {};
+    const next = [];
+    let touched = false;
+    arr.forEach(function(p){
+      const np = _canonicalVideoRef(p);
+      const idKey = _assetIdentity(np);
+      if(seen[idKey]){
+        touched = true;
+        changes.push({ vehicleId: v.id, from: p, to: null, reason: 'duplicate-identity' });
+        return;
+      }
+      seen[idKey] = 1;
+      if(np !== p){
+        touched = true;
+        changes.push({ vehicleId: v.id, from: p, to: np, reason: 'canonicalize' });
+      }
+      next.push(np);
+    });
+    if(touched && !dryRun){
+      if(!window.__TCG_REF_BACKUP__) window.__TCG_REF_BACKUP__ = {};
+      window.__TCG_REF_BACKUP__[v.id] = arr.slice();
+      v.videoPaths = next;
+      hit.push(v);
+    }
+  });
+  if(changes.length && !dryRun){
+    try{ localStorage.setItem(REF_NORM_BACKUP_KEY, JSON.stringify(window.__TCG_REF_BACKUP__ || {})); }catch(e){}
+    _cosPersistChanged(hit);
+    try{ notifyMediaChange('refs-normalized'); }catch(e){}
+  }
+  return { ok: true, dryRun: dryRun, changed: changes.length, vehicles: hit.length, changes: changes };
+}
+
+/** 回滚引用规范化(现场兜底用): 从备份恢复 videoPaths */
+function rollbackMediaRefs(){
+  let bak = {};
+  try{ bak = JSON.parse(localStorage.getItem(REF_NORM_BACKUP_KEY) || '{}') || {}; }catch(e){ bak = {}; }
+  const hit = [];
+  _vehicles().forEach(function(v){
+    const old = bak[v.id];
+    if(Array.isArray(old) && old.length){
+      v.videoPaths = old.slice();
+      hit.push(v);
+    }
+  });
+  if(hit.length){
+    _cosPersistChanged(hit);
+    try{ notifyMediaChange('refs-rollback'); }catch(e){}
+  }
+  return { ok: true, vehicles: hit.length };
+}
+
 function open(){
   /* V10.33.2 需求2: 资源库台账含全车媒体路径/云端指纹, 仅组长可见 */
   if(typeof _canEdit==='function'&&!_canEdit()){
@@ -2870,13 +3195,86 @@ function open(){
   _vehicleFocus = null;
   _focusPath = '';
   _page = 0;
-  if(typeof showScreen === 'function') showScreen('screen-media-library');
-  refresh(false);
   /* 上次离线/失败的硬删除请求, 进入资源库时补交一次 */
   flushDeleteQueue();
+  /* V10.35.21 需求4/5: 进资源库先只读探测历史引用差异, 由组长点提示条统一,
+   * 不静默改写车型数据(等价改写也走显式确认, 见 applyRefNormalize) */
+  _refNormPending = _probeRefNorm();
+  /* V10.35.20 需求2: 从底部 Tab 进入资源库一定是正常台账, 不能在回收站态里打转 */
+  _trashMode = false;
+  _trashBackToMy = false;
+  if(typeof showScreen === 'function') showScreen('screen-media-library');
+  refresh(false);
   /* V10.31.2: 登记表(媒体增删改)同样补交, 避免"上次没传上去就永久不同步" */
   flushRegistrySync();
 }
+
+/* ============================================================
+ * V10.35.20 需求2: "我的"页回收站入口
+ * ------------------------------------------------------------
+ * 旧版回收站只能从资源库右上「更多」菜单进入, 组长现场找不到;
+ * 且 toggleTrash() 是开关语义 —— 从"我的"页调用若当前已在回收站态,
+ * 反而会退出, 表现为"点了没反应"。这里提供幂等的 openTrash():
+ *   固定进入回收站态, 清掉车型/资产收窄, 直接拉一次台账。
+ * ============================================================ */
+function openTrash(){
+  if(typeof _canEdit==='function'&&!_canEdit()){
+    if(typeof showToast==='function')showToast('回收站仅组长可用');
+    return false;
+  }
+  _vehicleFocus = null;
+  _focusPath = '';
+  _page = 0;
+  _trashMode = true;
+  _trashBackToMy = true;
+  if(typeof showScreen === 'function') showScreen('screen-media-library');
+  refresh(true);
+  return true;
+}
+
+/** 关掉回收站并回到"我的"页(头部返回键用) */
+function closeTrash(){
+  _trashMode = false;
+  _trashBackToMy = false;
+  _page = 0;
+  if(typeof showScreen === 'function') showScreen('screen-my');
+  if(typeof updateMyInfo === 'function'){ try{ updateMyInfo(); }catch(e){} }
+  try{ refreshBadges(); }catch(e){}
+}
+
+/** V10.35.20: 退出回收站 —— 来自"我的"页的返回"我的", 资源库内进入的回到资源库列表 */
+function exitTrash(){
+  if(_trashBackToMy) return closeTrash();
+  _trashMode = false;
+  _trashBackToMy = false;
+  _page = 0;
+  render();
+  try{ refreshBadges(); }catch(e){}
+}
+
+/** "我的"页回收站角标: 媒体回收站 + 车型回收站 */
+function myTrashCount(){
+  let n = 0;
+  try{ n += (typeof trashEntries==='function') ? (trashEntries()||[]).length : 0; }catch(e){}
+  try{ n += (typeof vehicleTrashCount==='function') ? (vehicleTrashCount()||0) : 0; }catch(e){}
+  return n;
+}
+function refreshBadges(){
+  if(typeof document === 'undefined' || !document.getElementById) return 0;
+  const el = document.getElementById('trash-badge-my');
+  if(!el) return 0;
+  const n = myTrashCount();
+  el.textContent = String(n);
+  /* css/app.css 里 .red-dot 默认 display:none, 靠 .show 显示 */
+  el.classList.toggle('show', n > 0);
+  const hint = document.getElementById('trash-hint-my');
+  if(hint){
+    hint.textContent = n > 0 ? ('已删除的车型与媒体 · ' + n + ' 项可恢复') : '已删除的车型与媒体 · 可恢复';
+  }
+  return n;
+}
+/** 全局壳: demo.html 菜单直接调 */
+function openRecycleBin(){ return openTrash(); }
 
 /* ============================================================
  * V10.29.2 原地替换（仅 COS 托管资产）
@@ -2960,8 +3358,8 @@ function _cosDetach(key){
     var changed = false;
     ['photoPaths', 'videoPaths'].forEach(function(f){
       var arr = v[f];
-      if(Array.isArray(arr) && arr.indexOf(key) >= 0){
-        v[f] = arr.filter(function(p){ return p !== key; });
+      if(Array.isArray(arr) && arr.some(function(p){ return _refSame(p, key); })){
+        v[f] = arr.filter(function(p){ return !_refSame(p, key); });
         changed = true;
       }
     });
@@ -3000,7 +3398,7 @@ function detachVehicleRefs(path){
       if(!Array.isArray(arr)) return;
       /* 倒序剔除, 保证每次 splice 后剩余下标仍然有效 */
       for(var i = arr.length - 1; i >= 0; i--){
-        if(arr[i] !== path) continue;
+        if(!_refSame(arr[i], path)) continue;
         arr.splice(i, 1);
         if(f === 'photoPaths'){
           if(Array.isArray(v.photoSections) && v.photoSections.length > i) v.photoSections.splice(i, 1);
@@ -3013,6 +3411,50 @@ function detachVehicleRefs(path){
   });
   if(hit.length) _cosPersistChanged(hit);
   return hit;
+}
+
+/* ============================================================
+ * V10.35.20 需求5【车辆详情 / 资源库 / COS 三处互通统一】
+ *
+ * 旧版三个入口各管各的：详情页保存只重渲染详情，资源库删完只改自己的内存，
+ * COS 页删完只刷自己的列表。结果同一份媒体在三处"在不在、归谁、什么状态"
+ * 对不上，现场就会看到「一个在云端、一个待入库」这种割裂现象。
+ *
+ * 统一约定（唯一的写入口 + 唯一的刷新出口）：
+ *   1) 增/删/改名/改归属/恢复/彻底删除 一律走本文件的台账函数；
+ *   2) 台账写完后统一由 _cosPersistChanged → notifyMediaChange 广播；
+ *   3) 广播只刷新当前可见的页面，避免隐藏页做无谓的云端列举。
+ * 资产身份用 _assetIdentity()：视频按 tcgv_<hash> 文件名归一（业务上全局唯一），
+ * 照片按完整路径，保证三处认的是"同一件东西"。
+ * ============================================================ */
+function notifyMediaChange(reason){
+  var why = String(reason || 'media-change');
+  function _visible(id){
+    try{
+      var el = document.getElementById(id);
+      return !!(el && el.classList && el.classList.contains('active'));
+    }catch(e){ return false; }
+  }
+  /* ① 资源库：打开中才重渲染（refresh 会拉起索引，不活跃时不打扰） */
+  if(_visible('screen-media-library')){
+    try{ refresh(false); }catch(e){ console.warn('[资源库] 变更后刷新失败', e && e.message); }
+  }
+  /* ② 车辆详情：正在看这台车才重渲染，徽标/汇总跟着资源库口径走 */
+  try{
+    if(_visible('screen-detail') && typeof _renderVehicleDetail === 'function' &&
+       typeof state !== 'undefined' && state && state.currentVehicleId){
+      _renderVehicleDetail(state.currentVehicleId);
+    }
+  }catch(e){ console.warn('[资源库] 详情页联动刷新失败', e && e.message); }
+  /* ③ COS 浏览器：打开中才重列，否则会无谓地打云端接口 */
+  try{
+    if(_visible('screen-cos') && window.CosBrowser && typeof window.CosBrowser.refresh === 'function'){
+      window.CosBrowser.refresh();
+    }
+  }catch(e){ console.warn('[资源库] COS 联动刷新失败', e && e.message); }
+  /* ④ 我的页回收站角标 */
+  try{ refreshBadges(); }catch(e){}
+  try{ window.TCG_LAST_MEDIA_CHANGE = { at: Date.now(), reason: why }; }catch(e){}
 }
 
 /** 车型数据变了要落盘 + 标脏 + 触发上行同步，否则改动只活在内存里 */
@@ -3034,6 +3476,8 @@ function _cosPersistChanged(hit){
   try{
     if(typeof scheduleAutoSyncAfterSave === 'function') scheduleAutoSyncAfterSave();
   }catch(e){ console.warn('[资源库] 删除后调度云端同步失败', e && e.message); }
+  /* V10.35.20 需求5: 三处联动刷新统一从这里广播(详情/资源库/COS/我的角标) */
+  try{ notifyMediaChange('vehicle-refs-changed'); }catch(e){}
 }
 
 /**
@@ -3067,6 +3511,9 @@ function onCosObjectDeleted(key){
   }
   _cosPersistChanged(hit);
   try { _scheduleRegistrySync(); } catch(e){}
+  /* V10.35.20 需求5: 台账/墓碑写完后必须再广播一次 —— detachVehicleRefs 内部的
+   * 广播发生在墓碑写入之前, 那一刻资源库仍能看到旧行(会闪一下"幽灵项")。 */
+  try{ notifyMediaChange('registry-written'); }catch(e){}
   return { ok: true, key: key, kind: kind, owners: owners, vehicles: hit.map(function(v){ return v.id; }) };
 }
 
@@ -3085,15 +3532,15 @@ function onCosObjectDeleted(key){
 function _renameRefInVehicle(v, from, to, kind){
   var field = kind === 'video' ? 'videoPaths' : 'photoPaths';
   var arr = Array.isArray(v[field]) ? v[field] : [];
-  var fromIdx = arr.indexOf(from);
+  var fromIdx = arr.findIndex(function(p){ return _refSame(p, from); });
   if(fromIdx < 0) return false;
-  var toIdx = arr.indexOf(to);
+  var toIdx = arr.findIndex(function(p){ return _refSame(p, to); });
   var keepIdx = toIdx >= 0 ? Math.min(fromIdx, toIdx) : fromIdx;
   var secs = (kind !== 'video' && Array.isArray(v.photoSections)) ? v.photoSections : null;
   var labs = (kind !== 'video' && Array.isArray(v.photoLabels)) ? v.photoLabels : null;
   var nArr = [], nSecs = [], nLabs = [];
   arr.forEach(function(p, i){
-    if(p === from || p === to){
+    if(_refSame(p, from) || _refSame(p, to)){
       if(i === keepIdx){
         nArr.push(to);
         if(secs) nSecs.push(secs[i] || 'exterior');
@@ -3141,6 +3588,9 @@ function onCosObjectRenamed(from, to){
   }
   _cosPersistChanged(hit);
   try { _scheduleRegistrySync(); } catch(e){}
+  /* V10.35.20 需求5: 台账/墓碑写完后必须再广播一次 —— detachVehicleRefs 内部的
+   * 广播发生在墓碑写入之前, 那一刻资源库仍能看到旧行(会闪一下"幽灵项")。 */
+  try{ notifyMediaChange('registry-written'); }catch(e){}
   return { ok: true, from: from, to: to, kind: kind, vehicles: hit.map(function(v){ return v.id; }) };
 }
 
@@ -3151,12 +3601,43 @@ function onCosObjectRenamed(from, to){
 function onCosObjectReassigned(key, vehicleId){
   key = String(key || '').trim();
   if(!key) return { ok: false, error: 'empty_key' };
-  var v = _vehicles().find(function(x){ return String(x.id) === String(vehicleId); });
-  if(!v) return { ok: false, error: 'vehicle_not_found' };
-  var kind = _cosKindOf(key);
-  var hit = _cosDetach(key);
+  var vid = String(vehicleId == null ? '' : vehicleId).trim();
+  if(!vid) return { ok: false, error: 'empty_vehicle' };
+  /* V10.35.20 需求3【改归属失败】: COS 面板的下拉来自 js/16-cos-browser.js 的 vehicles()
+   * (优先 State.vehicles / window.state.vehicles), 而台账写入查的是本文件 _vehicles()
+   * (优先词法 VEHICLES)。两个数组只要不是同一个实例, 就会出现"选得到却查不到"→
+   * vehicle_not_found。这里先按 id 精确匹配, 再按 display/plate 兜底, 并把候选集数量
+   * 写进 detail, 让现场能看到"下拉有几项 / 台账有几项"。 */
+  var list = _vehicles();
+  var v = list.find(function(x){ return String(x.id) === vid; });
+  if(!v) v = list.find(function(x){ return String(x.display || '') === vid || String(x.plate || '') === vid; });
+  if(!v){
+    return {
+      ok: false, error: 'vehicle_not_found',
+      detail: '目标车型「' + vid + '」不在当前台账(' + list.length + ' 台)里, 请返回车型列表重新进入后再改归属'
+    };
+  }
+  /* V10.35.20 需求3: kind 判定放宽到 _videoLike(含 avi/mkv/3gp), 与资源库展示口径一致;
+   * 旧 _cosKindOf 只认 mp4/mov/m4v/webm, 会把 .MOV / .3gp 当照片挂进 photoPaths。 */
+  var kind = _videoLike(key) ? 'video' : 'photo';
+  /* V10.35.20 需求3: 摘除必须用 detachVehicleRefs —— 旧 _cosDetach 只过滤数组,
+   * 不同步 photoSections/photoLabels, 照片被移走后后面每张图都顶着前一图的板块标签。 */
+  var hit = detachVehicleRefs(key);
   var field = kind === 'video' ? 'videoPaths' : 'photoPaths';
-  v[field] = [key].concat((v[field] || []).filter(function(p){ return p !== key; }));
+  var arr = Array.isArray(v[field]) ? v[field].filter(function(p){ return !_refSame(p, key); }) : [];
+  var baseLen = arr.length;
+  v[field] = [key].concat(arr);
+  if(kind === 'photo'){
+    /* 分区/标签与 photoPaths 按下标严格对齐: 先按插入前长度裁剪, 再头部同步插入一项 */
+    var secs = Array.isArray(v.photoSections) ? v.photoSections.slice(0, baseLen) : [];
+    var labs = Array.isArray(v.photoLabels) ? v.photoLabels.slice(0, baseLen) : [];
+    while(secs.length < baseLen) secs.push('exterior');
+    while(labs.length < baseLen) labs.push('');
+    secs.unshift('exterior');
+    labs.unshift('');
+    v.photoSections = secs;
+    v.photoLabels = labs;
+  }
   if(hit.indexOf(v) < 0) hit.push(v);
   var rows = _regStore();
   rows[key] = Object.assign({}, rows[key] || {}, {
@@ -3170,12 +3651,17 @@ function onCosObjectReassigned(key, vehicleId){
   _regSave();
   _cosPersistChanged(hit);
   try { _scheduleRegistrySync(); } catch(e){}
+  /* V10.35.20 需求5: 台账/墓碑写完后必须再广播一次 —— detachVehicleRefs 内部的
+   * 广播发生在墓碑写入之前, 那一刻资源库仍能看到旧行(会闪一下"幽灵项")。 */
+  try{ notifyMediaChange('registry-written'); }catch(e){}
   return { ok: true, key: key, kind: kind, vehicleId: v.id, display: v.display || '', vehicles: hit.map(function(x){ return x.id; }) };
 }
 
 window.MediaLibrary = {
   isBareVideoAsset: _isBareVideoAsset,
   cosKeyFor: _cosKeyFor,
+  /* V10.35.20 需求3: 车型下拉与改归属写入共用同一数据源(消除 vehicle_not_found) */
+  vehiclesList: function(){ return _vehicles(); },
   open: open,
   refresh: refresh,
   setFilter: setFilter,
@@ -3222,6 +3708,13 @@ window.MediaLibrary = {
   pendingDeleteCount: function(){ return deleteQueuePending().length; },
   /* V10.28.0 回收站: 删除可恢复 */
   toggleTrash: toggleTrash,
+  /* V10.35.20 需求2: 幂等进入回收站(供"我的"页入口调用) */
+  openTrash: openTrash,
+  closeTrash: closeTrash,
+  exitTrash: exitTrash,
+  myTrashCount: myTrashCount,
+  refreshBadges: refreshBadges,
+  openRecycleBin: openRecycleBin,
   render: render,   // V10.35.13: 车型回收站恢复后重绘
   restoreFromTrash: restoreFromTrash,
   purgeFromTrash: purgeFromTrash,
@@ -3234,6 +3727,15 @@ window.MediaLibrary = {
   setPage: setPage,
   /* V10.28.2 媒体登记表(运行时单一真源) */
   registryRows: registryRows,
+  /* V10.35.20 需求5: 三处(详情/资源库/COS)变更后统一广播刷新 */
+  notifyMediaChange: notifyMediaChange,
+  assetIdentity: _assetIdentity,
+  refSame: _refSame,
+  normalizeMediaRefs: normalizeMediaRefs,
+  rollbackMediaRefs: rollbackMediaRefs,
+  applyRefNormalize: applyRefNormalize,
+  dismissRefNorm: dismissRefNorm,
+  refNormPending: function(){ return _refNormPending; },
   registryRow: registryRow,
   registryMerge: registryMerge,
   registryAdd: registryAdd,
