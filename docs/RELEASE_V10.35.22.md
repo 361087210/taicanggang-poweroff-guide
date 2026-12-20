@@ -69,7 +69,7 @@ window.toggleFeedbackDiag = toggleFeedbackDiag;
 | `tests/test_v103522_feedback_diag.js` | 41 项（D0–D8 + D1b 墓碑字段） | 41/0 |
 | `tests/test_v103522_feedback_coverage.js` | 68 项（C0–C11 行为覆盖） | 68/0 |
 | `npm run test:all` | 132 套件 | 132/0 |
-| `npm run test:coverage-gate` | 单文件下限 | PASS（`js/10-feedback.js` 55.76% ≥ 55%） |
+| `npm run test:coverage-gate` | 单文件下限 | PASS（`js/10-feedback.js` 55.91% ≥ 55%） |
 
 ### 2. 模拟器现场（`emulator-5554`，V10.35.22 APK）
 
@@ -81,7 +81,19 @@ window.toggleFeedbackDiag = toggleFeedbackDiag;
 | `toggleFeedbackDiag` | `typeof === 'function'`（window 可见） | 通过 |
 | 恢复 | 台账/脏标记清空，队列 13 条 `pending=0`，车辆 104 | 通过 |
 
-## 五、风险与未覆盖
+## 五、直链表孤儿键清理（收口补充）
+
+远端 `52a9825a chore: 同步新视频直链映射` 把已删除测试车型的历史映射一并带入 `js/00-bootstrap.js`，`test:video` S1d 检出：
+
+```
+S1d 映射表无未被任何车型引用的孤儿键 || 测试同步A-1218_v2_e80d0c33.mp4, 测试同步A-1218_v1_b20cf165.mp4
+```
+
+处置：删除这两条无任何车型引用的映射（`车主引用数 = 0`，`vehicles_data.js` 中 `A-1218` 命中 0 次），`test:video` 由 57/1 恢复 58/0，`test:all` 132/0。
+
+遗留：`vehicles_data.js` 仍有 4 台 `测试同步*` 车型（T1-1219 / T1B-1220 / T1C-1220 / T2-1220，其中 3 台带视频），属生产数据里的历史测试残留，需业务确认后清理，已登记 `docs/codebase/CONCERNS.md` Top Risks。
+
+## 六、风险与未覆盖
 
 - 服务端 `scripts/process_feedback.js` 五层报告仍依赖组长审批流转，本版未改其状态机，只补前端证据层。
 - 飞书副本 403 容错已在 V10.35.20 处理，本版无改动。
