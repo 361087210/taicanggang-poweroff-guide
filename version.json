@@ -1,9 +1,11 @@
 {
-  "version": "10.35.18",
-  "versionCode": 103518,
+  "version": "10.35.19",
+  "versionCode": 103519,
   "apkSize": "16.9MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.18/tcg_poweroff_v10.35.18.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.19/tcg_poweroff_v10.35.19.apk",
   "releaseNotes": [
+    "【V10.35.19】注释-实现一致性标签去版本号绑定 + 镜像同步源副本故障登记",
+    "【V10.35.19】文档与门禁注释口径修正",
     "【V10.35.18】网页镜像桥接层运行时测试补齐 + 注册通道注释与实现对齐",
     "【V10.35.18】09-web-sync 覆盖率 19.34%→73.67%",
     "【V10.35.17】三向闭环删除/改名一致性：COS 改名去重并对齐照片板块/标签，旧 key 补投硬删队列；回收站彻底删除与 baseline 视频删除同样入队，杜绝仓库/索引残留与跨设备复活",
