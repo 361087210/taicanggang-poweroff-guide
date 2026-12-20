@@ -97,7 +97,7 @@ jobs:
       #   11-about.js、12-bitable.js 由 JSDOM(window.eval) 装载, 不经 vm.runInContext,
       #   c8 无法按文件名归因(实测 0%), 详见 docs/codebase/TESTING.md。
       #   独立 step, 退出码直接传播(**不写** `|| true` / `continue-on-error`)。
-      - name: 行覆盖率验收门禁(js/ 可归因源文件 >= 95%)
+      - name: 行覆盖率验收门禁(vm 段 >= 95% / JSDOM 段 >= 60%)
         run: npm run test:coverage-gate
 
       # ★ 两端错配门禁 —— 独立 step, 且把"绿"变成**被强制的不变量**(而非只打印一行):
