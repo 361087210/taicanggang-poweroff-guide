@@ -54,7 +54,7 @@ if(document.documentElement&&document.documentElement.classList){
  * deriveLinkKey(js/00-bootstrap.js), 镜像端只透传 linkKey, 不再自己算。 */
 var MIRROR_BASE=(window.TCG_CONFIG&&window.TCG_CONFIG.WEB_MIRROR_BASE)||'web-data/';
 /* V10.19.3 定位: 网页端"仅组员只读", 新增成员改由组长在手机 App 端添加。
- * ⚠️ 现状说明(V10.35.19 修正历史注释与实现不一致):
+ * ⚠️ 现状说明(V10.35.18 修正历史注释与实现不一致):
  *   上行投递代码(doRegister → GitHub Contents PUT 至收集箱仓库)仍保留,
  *   仅当构建期注入 __BUILD_SECRETS__.registerTokenEnc / registerToken 时
  *   才具备写库能力; 默认构建不注入 → _REGISTER_TOKEN 为空 →
@@ -302,7 +302,7 @@ function _install(){
     const phone=document.getElementById('reg-phone').value.trim();
     const pass=document.getElementById('reg-pass').value.trim();
     const pass2=document.getElementById('reg-pass2').value.trim();
-    /* 通道可用性前置于字段校验(V10.35.19): 默认构建未注入令牌, 先判通道可避免
+    /* 通道可用性前置于字段校验(V10.35.18): 默认构建未注入令牌, 先判通道可避免
      * 用户填完整张表单才被拒; 同时保证"无令牌 => 零上行请求"的强不变式。 */
     if(!_REGISTER_TOKEN){showToast('网页登记通道未配置, 请联系组长在手机 App 端添加成员');return;}
     if(!name||!phone||!pass){showToast('请填写完整信息');return;}

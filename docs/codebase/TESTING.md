@@ -52,11 +52,11 @@ npm run test:ci-coverage# CI 测试可达性门禁（非行覆盖率）
 - **sourceURL 只允许加在白名单文件上**（`e2e_harness.SOURCE_URL_TARGETS`，即上述 5 个）：其余 `js/*.js` 同时存在 `vm.runInContext` 装载点，若再追加 sourceURL，V8 会把同一文件视为两个脚本条目，c8 合并时用 JSDOM 那份覆盖掉更完整的 vm 数据 —— 实测 `js/07-cache.js` 从 100% 掉到 43%、`js/09-web-sync.js` 段从 95.91% 掉到 41.70%，且 127 个套件仍全绿（说明这类退化不会以测试失败暴露，只能靠门禁发现）。
 - sourceURL 必须是**裸绝对路径**且与 vm filename 完全一致；写成 `file://` 协议会被 V8 当成不同脚本，同样触发上述覆盖问题。
 - 新增只能经 JSDOM 装载的模块时：把它加入 `SOURCE_URL_TARGETS`，同时在 `scripts/check_coverage_threshold.js` 的 `JSDOM_LOADED` 登记 `floor`/`goal`，否则它会以“未登记文件”身份计入 vm 段分母，拉低 95% 线。
-- Current reported coverage（`npm run test:coverage-gate` 实测，基线 V10.35.19，27 个文件 23057 行）：
+- Current reported coverage（`npm run test:coverage-gate` 实测，基线 V10.35.18，27 个文件 23057 行）：
   - vm 归因段（22 个文件）合计 **95.91%（19229/20050 行）**，高于 95% 验收线。
   - JSDOM 装载段（5 个文件）合计 **71.80%（2159/3007 行）**：`00-config` 100%、`09-web-sync` 73.67%、`10-feedback` 57.81%、`11-about` 81.72%、`12-bitable` 50.32%。
   - 两段合计（整体口径）**92.76%（21388/23057 行）**，仅作参考，不参与判定。
-  - `js/09-web-sync.js` 由 19.34% 提升至 **73.67%**（V10.35.19）：`tests/test_v103518_web_mirror_behavior.js` 以 `vm.runInContext` + mock fetch 真实执行该 IIFE，覆盖探测式激活（`meta.json` 无 `syncedAt`/404/无 fetch/Cordova/`file://`）、下行原语覆盖、`pullApprovedStatusFromFeishu` 的 id/linkKey 双匹配与改密采纳、`checkMemberAccountAlive` 存活守卫、上行封堵、`FeedbackBase` 只读、`webApplyMirror`/`webAutoSync` 对齐与节流、`doRegister` 校验链与"无令牌 ⇒ 零上行请求"强不变式、load/visibilitychange 生命周期；同时用 B10 段把"注释-实现一致性"变成可执行断言（防文档漂移复发）。floor 已由 17 上调至 70。
+  - `js/09-web-sync.js` 由 19.34% 提升至 **73.67%**（V10.35.18）：`tests/test_v103518_web_mirror_behavior.js` 以 `vm.runInContext` + mock fetch 真实执行该 IIFE，覆盖探测式激活（`meta.json` 无 `syncedAt`/404/无 fetch/Cordova/`file://`）、下行原语覆盖、`pullApprovedStatusFromFeishu` 的 id/linkKey 双匹配与改密采纳、`checkMemberAccountAlive` 存活守卫、上行封堵、`FeedbackBase` 只读、`webApplyMirror`/`webAutoSync` 对齐与节流、`doRegister` 校验链与"无令牌 ⇒ 零上行请求"强不变式、load/visibilitychange 生命周期；同时用 B10 段把"注释-实现一致性"变成可执行断言（防文档漂移复发）。floor 已由 17 上调至 70。
   - 余下最低点为 `js/12-bitable.js` 50.32%、`js/10-feedback.js` 57.81%（见 `JSDOM_LOADED[].goal`）。
 - Reachability gate（非行覆盖率）：`scripts/check_ci_coverage.js`（`npm run test:ci-coverage`）校验**测试可达性** —— 三方一致性（`tests/` 资产 ⇄ `package.json` 的 `test:*` ⇄ workflows 引用），沿 `run_all_tests.js` 的 `TEST_SUITES` 展开闭包；`realMissing` / `badFileRefs` / `staleExcluded` 任一非空即 `exit 1`，`unreachable`（未被任何 CI 入口引用的 `test:*`）**仅提示不阻断**。`EXPECTED_EXCLUDED` 白名单当前仅 `test_v57_integration.py`（Python 集成，由 release 流程按需执行）。实测：测试文件 50 / 已覆盖 49 / 声明排除 1。
 - Known gaps / flaky areas：

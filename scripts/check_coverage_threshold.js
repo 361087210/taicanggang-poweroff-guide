@@ -58,7 +58,7 @@ const EXPECTED_UNATTRIBUTED = {};
  */
 const JSDOM_LOADED = {
   'js/00-config.js':   { floor: 98, baseline: 100.00, goal: 100, note: '配置常量, 已全覆盖' },
-  'js/09-web-sync.js': { floor: 70, baseline: 73.67,  goal: 80,  note: '网页版镜像同步链路(V10.35.19 行为测试 19.34->73.67)' },
+  'js/09-web-sync.js': { floor: 70, baseline: 73.67,  goal: 80,  note: '网页版镜像同步链路(V10.35.18 行为测试 19.34->73.67)' },
   'js/10-feedback.js': { floor: 55, baseline: 57.80,  goal: 85,  note: '反馈模块' },
   'js/11-about.js':    { floor: 79, baseline: 81.72,  goal: 90,  note: '关于页与版本门禁' },
   'js/12-bitable.js':  { floor: 48, baseline: 50.31,  goal: 85,  note: '多维表格桥接' }
