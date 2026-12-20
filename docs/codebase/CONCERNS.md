@@ -17,6 +17,7 @@
 | med | 无 APM / 集中错误上报 | `INTEGRATIONS.md`（观测性仅 `console` + 本地 `audit_log`） | 线上失败不可见，只靠用户反馈发现 | 接入最小化错误上报（可复用现有群机器人/审批通道）或结构化日志落盘 |
 | low | Bitable 更新限流（10 QPS/表） | `docs/DESIGN_V110_BITABLE.md:120-128` | 规模化写入时可能触发限流、丢更新 | 保留现有退避重试；写入批处理/排队，监控限流错误码 |
 | low | localStorage 明文存配置/账号/审计 | `js/16-audit.js`；`docs/ARCHITECTURE.md:25` | XSS 可读取本地数据 | 敏感字段加密或缩短留存；收敛 XSS 面（内容转义） |
+| med | 构建链依赖仍有 19 条 advisory（critical 0 / high 1 / moderate 18） | `docs/codebase/DEPENDENCIES.md`；`npm audit --registry=https://registry.npmjs.org` | 仅影响构建机与 CI runner，不进 App 产物；`tar@8` 与 `pacote@21` 不兼容，强行升级会打断 cordova 打包 | 已用 `npm audit fix` 消除 critical 与 2 条 high；剩余项等 cordova/c8 上游跟进，按 `DEPENDENCIES.md` 季度巡检 |
 
 ### 2) Technical Debt
 
