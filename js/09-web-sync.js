@@ -53,11 +53,15 @@ if(document.documentElement&&document.documentElement.classList){
  * P0 脱敏: 原手机号 sha256 枚举向量(旧盐常量)已删除; 连接键改用
  * deriveLinkKey(js/00-bootstrap.js), 镜像端只透传 linkKey, 不再自己算。 */
 var MIRROR_BASE=(window.TCG_CONFIG&&window.TCG_CONFIG.WEB_MIRROR_BASE)||'web-data/';
-/* V10.19.3: 网页端自助注册(GitHub登记通道)已整体下线 ——
- * 登记令牌可从公开源码解出且 scope 含 repo/workflow(即将吊销), 吊销后网页端
- * 上行注册必失败, 保留只会给用户"假成功"。网页端定位"仅组员只读", 新增成员
- * 改由组长在手机 App 端添加(见下方 doRegister 引导语)。
- * 原"登记库 / 上行接口 / 令牌密文"三个常量已一并删除。 */
+/* V10.19.3 定位: 网页端"仅组员只读", 新增成员改由组长在手机 App 端添加。
+ * ⚠️ 现状说明(V10.35.19 修正历史注释与实现不一致):
+ *   上行投递代码(doRegister → GitHub Contents PUT 至收集箱仓库)仍保留,
+ *   仅当构建期注入 __BUILD_SECRETS__.registerTokenEnc / registerToken 时
+ *   才具备写库能力; 默认构建不注入 → _REGISTER_TOKEN 为空 →
+ *   doRegister 第一步即提示"通道未配置"并返回, 不发起任何上行请求,
+ *   也不伪造"提交成功"。
+ *   历史隐患: 该令牌 scope 曾可从公开源码解出, 彻底下线须连投递代码一并删除,
+ *   已登记 docs/codebase/CONCERNS.md「网页端注册上行通道遗留(待决策)」。 */
 
 /** 拉取同源镜像JSON(时间戳防缓存+no-store双保险,配合SW网络优先策略)
  *  V10.15.9 弱网优化: 10s超时,避免弱网下fetch挂起阻塞UI;
@@ -298,9 +302,11 @@ function _install(){
     const phone=document.getElementById('reg-phone').value.trim();
     const pass=document.getElementById('reg-pass').value.trim();
     const pass2=document.getElementById('reg-pass2').value.trim();
+    /* 通道可用性前置于字段校验(V10.35.19): 默认构建未注入令牌, 先判通道可避免
+     * 用户填完整张表单才被拒; 同时保证"无令牌 => 零上行请求"的强不变式。 */
+    if(!_REGISTER_TOKEN){showToast('网页登记通道未配置, 请联系组长在手机 App 端添加成员');return;}
     if(!name||!phone||!pass){showToast('请填写完整信息');return;}
     if(!/^\d{11}$/.test(phone)){showToast('请输入11位手机号');return;}
-    if(!_REGISTER_TOKEN){showToast('网页登记通道未配置, 请联系组长在手机 App 端添加成员');return;}
     const regKey='tcg_reg_lock';
     try{
       const regLock=JSON.parse(localStorage.getItem(regKey)||'[]');

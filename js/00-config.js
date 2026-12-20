@@ -28,7 +28,11 @@
     FEEDBACK_TABLE_ID: 'tblxq32PwxKuUXOg',
 
     /* ---------- GitHub(仓库 / 分支) ----------
-     * V10.19.3: 网页注册登记库(GITHUB_REGISTER_REPO)已随"网页端自助注册"下线一并移除。 */
+     * V10.19.3 移除的是旧字段名 GITHUB_REGISTER_REPO; 登记库配置现以
+     * REGISTER_REPO / REGISTER_BRANCH / REGISTER_DIR 保留在下方「网页端自助
+     * 注册登记通道」分节 —— 投递代码仍在, 但默认构建不注入写库令牌,
+     * 运行期 doRegister 第一步即拒绝, 不产生上行请求。
+     * (V10.35.19 修正: 原注释称"已一并移除", 与实现不符) */
     GITHUB_REPO: '361087210/taicanggang-poweroff-guide',
     GITHUB_BRANCH: 'main',
 
