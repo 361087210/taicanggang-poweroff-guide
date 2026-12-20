@@ -8,6 +8,16 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.35.18',
+    date: '2026-12-20',
+    highlight: '09-web-sync 覆盖率 19.34%→73.67%',
+    features: [
+      '网页镜像桥接层运行时测试补齐 + 注册通道注释与实现对齐',
+      '新增 125 项运行时断言: 探测式激活 / 登录守卫 / 上行封堵 / 自动同步 / 生命周期',
+      'doRegister 令牌前置: 无令牌即拒绝, 确立"零上行请求"强不变式'
+    ]
+  },
+  {
     version: 'V10.35.17',
     date: '2026-12-20',
     highlight: '三向闭环删除/改名一致性修复',
@@ -1084,7 +1094,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.35.17'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.35.18'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 
