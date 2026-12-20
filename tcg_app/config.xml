@@ -1,0 +1,144 @@
+<?xml version='1.0' encoding='utf-8'?>
+<widget id="com.taicanggang.poweroff" version="10.35.22" android-versionCode="103522" xmlns="http://www.w3.org/ns/widgets" xmlns:cdv="http://cordova.apache.org/ns/1.0" xmlns:android="http://schemas.android.com/apk/res/android">
+    <name>太仓港断电指导</name>
+    <description>太仓港商品车断电操作标准化指导平台</description>
+    <author email="dev@taicanggang.com" href="https://github.com/361087210/taicanggang-poweroff-guide">Taicanggang Dev Team</author>
+    <content src="demo.html" />
+    <!-- 网络安全加固: 原 origin="*" 允许 WebView 请求任意域。
+         收敛为业务实际依赖的域名(飞书开放平台/云盘、GitHub 版本与镜像、
+         jsDelivr 静态资源、本机回环), 避免数据外发面无限扩大。 -->
+    <access origin="https://open.feishu.cn" />
+    <access origin="https://*.feishu.cn" />
+    <access origin="https://feishu.cn" />
+    <access origin="https://361087210.github.io" />
+    <access origin="https://github.com" />
+    <access origin="https://api.github.com" />
+    <access origin="https://raw.githubusercontent.com" />
+    <access origin="https://cdn.jsdelivr.net" />
+    <!-- V10.28.1: 腾讯云 COS 公有读桶(视频/照片国内源)。
+         不加会导致 Cordova 原生 WebView 直接拦截 COS 直链, 网页端无感、App 全挂。 -->
+    <access origin="https://*.myqcloud.com" />
+    <!-- V10.29.8: 腾讯云 SCF 函数 URL(cos-sts 临时密钥签发端点)。
+         同一类故障的第二次发生: 网页端(fetch/CORS 由浏览器管)正常, 但 Cordova
+         Android 的 WebViewClient 会用 <access origin> 白名单拦截未声明的域名请求,
+         拦下来的请求在 JS 看来只是 onerror(网络错误), 于是「组长手机端上传失败、
+         网页端却可上传」。CSP 的 connect-src 早在 V10.29.3 已含 *.tencentscf.com,
+         此处补齐原生层白名单, 两层必须同时声明。 -->
+    <access origin="https://*.tencentscf.com" />
+    <access origin="https://localhost" />
+    <allow-intent href="http://*/*" />
+    <allow-intent href="https://*/*" />
+    <allow-intent href="tel:*" />
+    <allow-intent href="sms:*" />
+    <allow-intent href="mailto:*" />
+    <allow-intent href="geo:*" />
+    <platform name="android">
+        <allow-intent href="market:*" />
+        <preference name="AndroidXEnabled" value="true" />
+        <preference name="GradlePluginKotlinEnabled" value="true" />
+        <preference name="android-minSdkVersion" value="24" />
+        <preference name="android-targetSdkVersion" value="34" />
+        <preference name="android-compileSdkVersion" value="34" />
+        <preference name="AndroidPersistentFileLocation" value="Compatibility" />
+        <preference name="AndroidInsecureFileModeEnabled" value="true" />
+        <preference name="loadUrlTimeoutValue" value="60000" />
+        <preference name="android-windowSoftInputMode" value="adjustResize" />
+        <preference name="SplashScreenDelay" value="0" />
+        <preference name="FadeSplashScreen" value="false" />
+        <preference name="ShowSplashScreen" value="false" />
+        <!-- V10.14.4 安卓端顶部留白修复: StatusBar不覆盖WebView,内容从状态栏下方开始,
+             配合CSS中pt-12仅保留标题栏高度,消除多余的顶部留白 -->
+        <preference name="StatusBarOverlaysWebView" value="false" />
+        <preference name="StatusBarBackgroundColor" value="#1e3a5f" />
+        <preference name="StatusBarStyle" value="lightcontent" />
+        <edit-config file="app/src/main/AndroidManifest.xml" mode="merge" target="/manifest/application">
+            <application android:usesCleartextTraffic="false" android:requestLegacyExternalStorage="true" android:allowBackup="false" />
+        </edit-config>
+        <config-file parent="/*" target="AndroidManifest.xml">
+            <uses-permission android:name="android.permission.INTERNET" />
+            <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+            <uses-permission android:name="android.permission.CAMERA" />
+            <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+            <!-- V10.5.0: WRITE权限maxSdkVersion 28→29——Android 10(API29)在requestLegacyExternalStorage
+             下走legacy存储模型,保存到公共Download仍需此运行时权限声明(11+ Scoped Storage免权限) -->
+<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+            <uses-permission android:name="android.permission.WAKE_LOCK" />
+            <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+            <uses-permission android:name="android.permission.VIBRATE" />
+            <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+            <uses-feature android:name="android.hardware.camera" android:required="false" />
+            <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+            <!-- V10.35.18: 移除定位权限与 uses-feature location —— APP 代码从未调用
+                 navigator.geolocation, 原由 cordova-plugin-geolocation 引入, 插件已一并移除 -->
+        </config-file>
+        <config-file parent="/manifest/application" target="AndroidManifest.xml">
+            <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.fileprovider" android:exported="false" android:grantUriPermissions="true">
+                <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
+            </provider>
+        </config-file>
+    </platform>
+    <!-- V10.13 iOS 平台: 与 Android 共用 web 源码(demo.html/js/css/vendor/vehicle_images),
+         构建走 GitHub Actions macos-latest + cordova-ios@7, 签名凭据后续补 -->
+    <platform name="ios">
+        <preference name="deployment-target" value="14.0" />
+        <preference name="target-device" value="universal" />
+        <preference name="Orientation" value="default" />
+        <preference name="SupportsPortraitOrientation" value="true" />
+        <preference name="SupportsLandscapeOrientation" value="false" />
+        <preference name="StatusBarStyle" value="lightcontent" />
+        <preference name="StatusBarOverlaysWebView" value="false" />
+        <preference name="GapBetweenPages" value="0" />
+        <preference name="IonicWebView" value="true" />
+        <preference name="WKWebViewOnly" value="true" />
+        <preference name="AllowInlineMediaPlayback" value="true" />
+        <preference name="MediaPlaybackRequiresUserAction" value="false" />
+        <preference name="DisallowOverscroll" value="true" />
+        <preference name="KeyboardDisplayRequiresUserAction" value="false" />
+        <config-file parent="NSCameraUsageDescription" target="*-Info.plist">
+            <string>用于拍摄断电操作照片</string>
+        </config-file>
+        <config-file parent="NSPhotoLibraryUsageDescription" target="*-Info.plist">
+            <string>用于选择断电操作照片</string>
+        </config-file>
+        <!-- V10.35.18: 移除 NSLocationWhenInUseUsageDescription —— APP 代码从未调用 navigator.geolocation,
+             cordova-plugin-geolocation 已下线, 保留该说明只会在 App Store 审核时被追问"声明了定位却不使用" -->
+        <config-file parent="NSMicrophoneUsageDescription" target="*-Info.plist">
+            <string>用于录制操作视频声音</string>
+        </config-file>
+        <!-- iOS ATS: 允许 HTTP 明文(飞书云端API走HTTPS, 本地环回/CDN图片可能走HTTP) -->
+        <config-file parent="NSAppTransportSecurity" target="*-Info.plist">
+            <dict>
+                <key>NSAllowsArbitraryLoads</key>
+                <true />
+            </dict>
+        </config-file>
+    </platform>
+    <!-- Android-only 插件 cordova-plugin-android-permissions 不注入 iOS, iOS 用 Info.plist 声明权限即可 -->
+    <plugin name="cordova-plugin-whitelist" spec="1.3.5" />
+    <plugin name="cordova-plugin-device" spec="3.0.0" />
+    <plugin name="cordova-plugin-network-information" spec="3.0.0" />
+    <plugin name="cordova-plugin-dialogs" spec="2.0.2" />
+    <plugin name="cordova-plugin-inappbrowser" spec="6.0.0" />
+    <plugin name="cordova-plugin-file" spec="8.1.0" />
+    <plugin name="cordova-plugin-file-transfer" spec="2.0.0" />
+    <plugin name="cordova-plugin-camera" spec="7.0.0">
+        <variable name="ANDROIDX_CORE_VERSION" value="1.8.+" />
+    </plugin>
+    <!-- V10.35.18: 移除 cordova-plugin-media-capture / geolocation —— 全仓零调用,
+         拍照录像走 HTML <input capture>, 由系统相机 Activity 处理, 宿主无需 RECORD_AUDIO/定位权限 -->
+    <plugin name="cordova-plugin-advanced-http" spec="3.3.1" />
+    <plugin name="cordova-plugin-x-socialsharing" spec="6.0.4" />
+    <!-- V5.7.1: 移除 cordova-plugin-qrscanner —— APP从未使用扫码功能, 且其qrscanner.gradle
+         使用AGP8已删除的compile配置+jcenter()已关停, 是v5.4以来构建崩溃的元凶之一 -->
+    <plugin name="cordova-plugin-screen-orientation" spec="3.0.3" />
+    <plugin name="cordova-plugin-statusbar" spec="4.0.0" />
+    <plugin name="cordova-plugin-splashscreen" spec="6.0.2" />
+    <plugin name="cordova-plugin-app-version" spec="0.1.14" />
+    <plugin name="cordova-plugin-android-permissions" spec="1.1.5" />
+    <plugin name="cordova-plugin-local-notification" spec="1.2.3" />
+    <plugin name="cordova-plugin-file-opener2" spec="4.0.0" />
+    <hook type="after_prepare" src="scripts/patch_projectbuilder.js" />
+    <!-- V11.3 R8 混淆加固(after_prepare: 需在 prepare 生成 build.gradle 后执行) -->
+    <hook type="after_prepare" src="scripts/proguard_harden.js" />
+</widget>
