@@ -8,6 +8,17 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.35.23',
+    date: '2026-12-20',
+    highlight: '发版工作流修复(Android 回写/iOS 平台收敛)',
+    features: [
+      'Android 回写 version.json 前丢弃 cordova prepare 副产物并切到最新 main，rebase 不再被 unstaged changes 打断，也不再从 detached HEAD 推 main',
+      'Android 回写加版本回退保护：main 版本更高时跳过回写并告警',
+      'iOS 安装插件前把 cordova.platforms 收敛为 ios 并移除 platforms/android，修复 Could not load API for android project',
+      '新增 26 项发版工作流结构门禁，防止工作流静默退化'
+    ]
+  },
+  {
     version: 'V10.35.22',
     date: '2026-12-20',
     highlight: '反馈诊断证据层集中化(AI 定位成熟度)',
@@ -1125,7 +1136,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.35.22'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.35.23'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 

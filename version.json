@@ -1,9 +1,13 @@
 {
-  "version": "10.35.22",
-  "versionCode": 103522,
+  "version": "10.35.23",
+  "versionCode": 103523,
   "apkSize": "16.9MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.22/tcg_poweroff_v10.35.22.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.23/tcg_poweroff_v10.35.23.apk",
   "releaseNotes": [
+    "【V10.35.23】发版工作流修复：Android 回写 version.json 前先丢弃 cordova prepare 副产物并切到最新 main，不再因 unstaged changes 卡在 rebase、也不再从 detached HEAD 推 main 被拒",
+    "【V10.35.23】Android 回写加版本回退保护：main 上 version.json 已是更高版本时跳过回写并告警，避免旧 tag 把线上版本号改回去",
+    "【V10.35.23】iOS 构建平台收敛：安装插件前把 cordova.platforms 收敛为 ios 并移除 platforms/android，修复 macOS runner 报 Could not load API for android project 导致构建在插件阶段失败",
+    "【V10.35.23】新增 26 项发版工作流结构门禁(可解析/回写步骤/切分支/丢弃副产物/版本回退保护/iOS 平台收敛/失败显式报错)，防止工作流再次静默退化",
     "【V10.35.22】反馈诊断证据层集中化：AI 定位结论前置到首行（删除队列失败/排队中/台账未加载/回收站有项各自成句），不再要求模型通读全表再归纳",
     "【V10.35.22】修正媒体台账统计口径：登记表真实墓碑字段 deletedAt/purgedAt 计入墓碑，旧代码只认 deleted/purged 导致墓碑恒为 0、已删行被算成有效行",
     "【V10.35.22】回收站入口诊断详情展开修复：toggleFeedbackDiag 挂载到 window，内联 onclick 恢复可用",
