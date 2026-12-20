@@ -26,7 +26,7 @@
 | cordova | ^13.0.0 | 唯一 npm 生产依赖；原生壳构建/插件宿主 | `package.json` |
 | cordova-plugin-advanced-http | 3.3.1 | 原生 HTTP 栈，绕过 WebView CORS（飞书请求主通道） | `config.xml:115` |
 | cordova-plugin-file / file-transfer / file-opener2 | 8.1.0 / 2.0.0 / 4.0.0 | 文件读写、上传下载、外部打开 | `config.xml:106-107,125` |
-| cordova-plugin-camera / media-capture / geolocation | 7.0.0 / 5.0.0 / 5.0.0 | 拍照、录视频、定位 | `config.xml:108,111-114` |
+| cordova-plugin-camera | 7.0.0 | 仅用于注入相机用途描述；拍照/录像实际走 HTML `<input capture>` 调系统相机。V10.35.18 已移除零调用的 media-capture / geolocation 插件 | `config.xml:108` |
 | cordova-plugin-x-socialsharing | 6.0.4 | 分享导出文件到微信/钉钉等 | `config.xml:116` |
 | cordova-plugin-local-notification | 1.2.3 | 本地通知（审批提醒） | `config.xml:124` |
 | cordova-plugin-inappbrowser / dialogs / device / network-information / app-version / statusbar / splashscreen / screen-orientation / android-permissions / whitelist | 见 config.xml | 系统能力补齐 | `config.xml:101-123` |

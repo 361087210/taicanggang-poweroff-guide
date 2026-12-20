@@ -62,8 +62,6 @@
             <!-- V10.5.0: WRITE权限maxSdkVersion 28→29——Android 10(API29)在requestLegacyExternalStorage
              下走legacy存储模型,保存到公共Download仍需此运行时权限声明(11+ Scoped Storage免权限) -->
 <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
-            <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-            <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
             <uses-permission android:name="android.permission.WAKE_LOCK" />
             <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -71,9 +69,8 @@
             <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
             <uses-feature android:name="android.hardware.camera" android:required="false" />
             <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
-            <uses-feature android:name="android.hardware.location" android:required="false" />
-            <!-- V5.7.1: 移除本行——geolocation插件会再声明一次location.gps, 双重声明
-                 属性不一致(required)导致AGP8 Manifest merger崩溃; 统一由插件的GPS_REQUIRED=false提供 -->
+            <!-- V10.35.18: 移除定位权限与 uses-feature location —— APP 代码从未调用
+                 navigator.geolocation, 原由 cordova-plugin-geolocation 引入, 插件已一并移除 -->
         </config-file>
         <config-file parent="/manifest/application" target="AndroidManifest.xml">
             <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.fileprovider" android:exported="false" android:grantUriPermissions="true">
@@ -104,9 +101,8 @@
         <config-file parent="NSPhotoLibraryUsageDescription" target="*-Info.plist">
             <string>用于选择断电操作照片</string>
         </config-file>
-        <config-file parent="NSLocationWhenInUseUsageDescription" target="*-Info.plist">
-            <string>用于定位车辆位置</string>
-        </config-file>
+        <!-- V10.35.18: 移除 NSLocationWhenInUseUsageDescription —— APP 代码从未调用 navigator.geolocation,
+             cordova-plugin-geolocation 已下线, 保留该说明只会在 App Store 审核时被追问"声明了定位却不使用" -->
         <config-file parent="NSMicrophoneUsageDescription" target="*-Info.plist">
             <string>用于录制操作视频声音</string>
         </config-file>
@@ -129,10 +125,8 @@
     <plugin name="cordova-plugin-camera" spec="7.0.0">
         <variable name="ANDROIDX_CORE_VERSION" value="1.8.+" />
     </plugin>
-    <plugin name="cordova-plugin-media-capture" spec="5.0.0" />
-    <plugin name="cordova-plugin-geolocation" spec="5.0.0">
-        <variable name="GPS_REQUIRED" value="false" />
-    </plugin>
+    <!-- V10.35.18: 移除 cordova-plugin-media-capture / geolocation —— 全仓零调用,
+         拍照录像走 HTML <input capture>, 由系统相机 Activity 处理, 宿主无需 RECORD_AUDIO/定位权限 -->
     <plugin name="cordova-plugin-advanced-http" spec="3.3.1" />
     <plugin name="cordova-plugin-x-socialsharing" spec="6.0.4" />
     <!-- V5.7.1: 移除 cordova-plugin-qrscanner —— APP从未使用扫码功能, 且其qrscanner.gradle

@@ -95,6 +95,7 @@ jobs:
           node scripts/shrink_bundled_photos.js tcg_app/www/vehicle_images
           mkdir -p tcg_app/scripts
           cp scripts/patch_projectbuilder.js tcg_app/scripts/
+          cp scripts/proguard_harden.js tcg_app/scripts/
 
       # V5.7 防御: 校验导出库与图片真实存在, 缺一即失败, 防止问题再次回归
       - name: Verify bundled web assets
@@ -152,8 +153,6 @@ jobs:
           cordova plugin add cordova-plugin-file@8.1.0
           cordova plugin add cordova-plugin-file-transfer@2.0.0
           cordova plugin add cordova-plugin-camera@7.0.0 --variable ANDROIDX_CORE_VERSION=1.8.+
-          cordova plugin add cordova-plugin-media-capture@5.0.0
-          cordova plugin add cordova-plugin-geolocation@5.0.0
           cordova plugin add cordova-plugin-advanced-http@3.3.1
           cordova plugin add cordova-plugin-x-socialsharing@6.0.4
           # V5.7.1: qrscanner已移除(APP零使用+其gradle与AGP8不兼容)

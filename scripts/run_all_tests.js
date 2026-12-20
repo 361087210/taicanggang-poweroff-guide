@@ -154,6 +154,7 @@ const TEST_SUITES = [
   'test:v10360-trash-edge',
   'test:v10361-cos-channels',
   'test:v103517-three-way',
+  'test:v103518-proguard',
   'test:v1033-catalog-exec',
   'test:v1033-cos-write',
   'test:media-source-bench',

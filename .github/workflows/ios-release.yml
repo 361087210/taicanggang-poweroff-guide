@@ -128,8 +128,6 @@ jobs:
           cordova plugin add cordova-plugin-file@8.1.0
           cordova plugin add cordova-plugin-file-transfer@2.0.0
           cordova plugin add cordova-plugin-camera@7.0.0
-          cordova plugin add cordova-plugin-media-capture@5.0.0
-          cordova plugin add cordova-plugin-geolocation@5.0.0 --variable GPS_REQUIRED=false
           cordova plugin add cordova-plugin-advanced-http@3.3.1
           cordova plugin add cordova-plugin-x-socialsharing@6.0.4
           cordova plugin add cordova-plugin-screen-orientation@3.0.3

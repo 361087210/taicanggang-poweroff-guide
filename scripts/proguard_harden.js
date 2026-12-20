@@ -83,30 +83,124 @@ const PROGUARD_RULES = [
 let g = fs.readFileSync(gradlePath, 'utf8');
 const original = g;
 
-// 确保 release{} 开启混淆: 把 minifyEnabled false 改 true(所有 buildType 统一开启, 免歧义)
-g = g.replace(/minifyEnabled\s+false/g, 'minifyEnabled true');
-g = g.replace(/shrinkResources\s+false/g, 'shrinkResources true');
-// 若整个文件无 minifyEnabled true(模板未内联), 在 release{} 块首按当前缩进补齐 minify/shrink
-if (!/minifyEnabled\s+true/.test(g)) {
-  g = g.replace(/([ \t]*)release\s*\{/, (m, indent) => {
-    return indent + 'release {\n' + indent + '    minifyEnabled true\n' + indent + '    shrinkResources true';
-  });
+// V10.35.18 修复: 旧实现用 /([ \t]*)release\s*\{/ 取"第一个 release{", 而 cordova-android 13
+// 模板里第一个 release 块是 signingConfigs.release —— 导致 minifyEnabled/shrinkResources/
+// proguardFiles 被写进签名配置(签名配置不认这些参数), R8 实际从未开启:
+// 构建产物无 mapping.txt、类名未混淆, 脚本却打印"✓ R8 加固配置完成"。
+// 现改为向 buildTypes.release 注入显式配置块(AGP 支持多个 android{} 块合并)。
+const HARDEN_BEGIN = '// [TCG-R8-HARDEN:BEGIN]';
+const HARDEN_END = '// [TCG-R8-HARDEN:END]';
+
+// 2a. 清理旧实现误写进 signingConfigs 的无效行(幂等, 只处理 signingConfigs 块内)
+function stripSigningConfigHarden(text) {
+  const i = text.indexOf('signingConfigs {');
+  if (i < 0) return text;
+  let depth = 0, end = -1;
+  for (let j = i; j < text.length; j++) {
+    if (text[j] === '{') depth++;
+    else if (text[j] === '}') { depth--; if (depth === 0) { end = j; break; } }
+  }
+  if (end < 0) return text;
+  const head = text.slice(0, i), body = text.slice(i, end + 1), tail = text.slice(end + 1);
+  const cleaned = body.split('\n').filter((l) =>
+    !/^\s*(minifyEnabled|shrinkResources)\s+true\s*$/.test(l) &&
+    !/^\s*proguardFiles\s+getDefaultProguardFile/.test(l)).join('\n');
+  return head + cleaned + tail;
+}
+g = stripSigningConfigHarden(g);
+
+// 2a-2. 同时把 buildTypes.release 里原有的 minifyEnabled false / shrinkResources false 翻成 true。
+// 虽然追加的 android{} 块会覆盖同名属性(AGP 合并), 但依赖"后写覆盖"太隐晦:
+// 一旦模板顺序变化就会静默失效, 所以直接把原始开关改对, 让文件本身自证。
+function findBlock(text, keyword) {
+  const re = new RegExp(keyword + '\\s*\\{');
+  const m = re.exec(text);
+  if (!m) return null;
+  const open = text.indexOf('{', m.index);
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === '{') depth++;
+    else if (text[i] === '}') { depth--; if (depth === 0) return { bodyStart: open + 1, bodyEnd: i }; }
+  }
+  return null;
+}
+function patchBuildTypesRelease(text) {
+  const bt = findBlock(text, 'buildTypes');
+  if (!bt) return text;
+  const inner = text.slice(bt.bodyStart, bt.bodyEnd);
+  const rel = findBlock(inner, 'release');
+  if (!rel) return text;
+  const relBody = inner.slice(rel.bodyStart, rel.bodyEnd);
+  let patched = relBody
+    .replace(/minifyEnabled\s+false/g, 'minifyEnabled true')
+    .replace(/shrinkResources\s+false/g, 'shrinkResources true');
+  // 模板里可能整项缺失(cordova-android 版本间有差异), 缺什么补什么 ——
+  // 不能只靠追加的 android{} 块兜底: 第一个 buildTypes.release 若为空配置,
+  // 人和工具都会被误导成"没加固"。
+  const missing = [];
+  if (!/minifyEnabled/.test(patched)) missing.push('minifyEnabled true');
+  if (!/shrinkResources/.test(patched)) missing.push('shrinkResources true');
+  if (!/proguardFiles/.test(patched)) missing.push("proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'");
+  if (missing.length) {
+    patched = patched.replace(/\s*$/, '\n') + missing.map((l) => '            ' + l).join('\n') + '\n        ';
+  }
+  if (patched === relBody) return text;
+  return text.slice(0, bt.bodyStart + rel.bodyStart) + patched + text.slice(bt.bodyStart + rel.bodyEnd);
+}
+g = patchBuildTypesRelease(g);
+
+// 2b. 幂等注入 buildTypes.release
+const hardenBlock = [
+  HARDEN_BEGIN + ' 由 scripts/proguard_harden.js 生成, 请勿手改',
+  'android {',
+  '    buildTypes {',
+  '        release {',
+  '            minifyEnabled true',
+  '            shrinkResources true',
+  "            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'",
+  '        }',
+  '    }',
+  '}',
+  HARDEN_END,
+].join('\n');
+
+const beginIdx = g.indexOf(HARDEN_BEGIN);
+if (beginIdx >= 0) {
+  const endIdx = g.indexOf(HARDEN_END, beginIdx);
+  if (endIdx > 0) {
+    g = g.slice(0, beginIdx) + hardenBlock + g.slice(endIdx + HARDEN_END.length);
+  } else {
+    g = g.slice(0, beginIdx) + hardenBlock + '\n';
+  }
+} else {
+  g = g.replace(/\s*$/, '\n\n') + hardenBlock + '\n';
 }
 
-// 确保 proguardFiles 引用本地规则文件 —— 必须注入, 否则 Cordova 插件类会被 R8 剥掉。
-// 采用"release{ 块首插行"策略, 按当前缩进对齐, 定位稳、幂等、输出干净。
-const proguardFileRef = "proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'";
-if (!g.includes("'proguard-rules.pro'")) {
-  g = g.replace(/([ \t]*)release\s*\{/, (m, indent) => {
-    return indent + 'release {\n' + indent + '    ' + proguardFileRef;
-  });
+// 2c. 自检: 注入块必须真的落在 buildTypes.release, 且不残留在 signingConfigs
+// 注意: 不能用 /signingConfigs\{[\s\S]{0,600}?minifyEnabled true/ 这类前瞻正则 ——
+// 模板里 signingConfigs 紧邻 buildTypes(中间不足 600 字符)时会跨块误判,
+// 把正确结果判成失败(本项目 V10.35.18 真实踩到)。改为按花括号配平取块内容。
+const btBlock = findBlock(g, 'buildTypes');
+const btRelease = btBlock ? findBlock(g.slice(btBlock.bodyStart, btBlock.bodyEnd), 'release') : null;
+const btReleaseBody = btRelease && btBlock
+  ? g.slice(btBlock.bodyStart, btBlock.bodyEnd).slice(btRelease.bodyStart, btRelease.bodyEnd) : '';
+const signingBlock = findBlock(g, 'signingConfigs');
+const signingBody = signingBlock ? g.slice(signingBlock.bodyStart, signingBlock.bodyEnd) : '';
+const hardenOk =
+  /minifyEnabled\s+true/.test(btReleaseBody) &&
+  /shrinkResources\s+true/.test(btReleaseBody) &&
+  /proguardFiles[^\n]*proguard-rules\.pro/.test(btReleaseBody) &&
+  !/(minifyEnabled|shrinkResources|proguardFiles)/.test(signingBody);
+if (!hardenOk) {
+  console.error('[proguard_harden] ✗ 注入失败: buildTypes.release 未正确开启 minifyEnabled');
+  process.exit(1);
 }
 
 if (g !== original) {
   fs.writeFileSync(gradlePath, g, 'utf8');
-  console.log('[proguard_harden] build.gradle 已注入 R8 混淆配置(minifyEnabled + shrinkResources + proguard-rules.pro)');
+  console.log('[proguard_harden] build.gradle 已注入 buildTypes.release R8 配置(minifyEnabled + shrinkResources + proguardFiles)');
 } else {
-  console.log('[proguard_harden] build.gradle 已含 R8 配置, 跳过');
+  console.log('[proguard_harden] build.gradle 的 buildTypes.release R8 配置已是最新, 跳过');
 }
 
 // ---------- 3. 写入 proguard-rules.pro ----------
@@ -117,9 +211,11 @@ console.log('[proguard_harden] 已写入/更新 proguard-rules.pro (' + PROGUARD
 const gradlePropsPath = path.join(PROJ, 'platforms', 'android', 'gradle.properties');
 if (fs.existsSync(gradlePropsPath)) {
   let p = fs.readFileSync(gradlePropsPath, 'utf8');
-  if (!/android\.enableR8\s*=/.test(p)) {
-    p += '\n# V11.3 强制 R8(proguard_harden.js)\nandroid.enableR8=true\n';
-    fs.writeFileSync(gradlePropsPath, p, 'utf8');
+  // V10.35.18: AGP8+ 已内置 R8, android.enableR8 属性被弃用(构建告警); 清掉历史残留且不再写入
+  const cleaned = p.split('\n').filter((l) => !/^\s*android\.enableR8\s*=/.test(l) && !/V11\.3 强制 R8/.test(l)).join('\n');
+  if (cleaned !== p) {
+    fs.writeFileSync(gradlePropsPath, cleaned, 'utf8');
+    console.log('[proguard_harden] gradle.properties 已清理弃用的 android.enableR8');
   }
 }
 
