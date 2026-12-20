@@ -25,7 +25,8 @@
   "vehicle_images/三向闭环1219D/三向闭环1219D_p2_renamed.jpg",
   "vehicle_images/三向闭环1219D/三向闭环1219D_p3_22e1f139.jpg",
   "vehicle_images/三向闭环1219D/三向闭环1219D_p3_r1.jpg",
-  "vehicle_images/测试/x.jpg"
+  "vehicle_images/测试/x.jpg",
+  "vehicle_videos/零跑Leapmotor-B10/零跑零跑_零跑B10.mp4"
  ],
  "items": [
   {
@@ -152,7 +153,15 @@
    "path": "media-library/baseline/tcgv_c67c927a.mp4",
    "at": "2026-12-19T15:24:14.727Z",
    "reason": "purge-key"
+  },
+  {
+   "path": "vehicle_videos/零跑Leapmotor-B10/零跑零跑_零跑B10.mp4",
+   "at": "2026-12-20T17:38:37.984Z",
+   "reason": "queue-ok",
+   "assets": [
+    "tcgv_e6e7f70cf0.mp4"
+   ]
   }
  ],
- "updatedAt": "2026-12-19T15:24:14.727Z"
+ "updatedAt": "2026-12-20T17:38:37.984Z"
 }

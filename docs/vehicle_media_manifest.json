@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-19T18:47:29.195Z",
+  "generatedAt": "2026-12-20T17:38:38.195Z",
   "qiniu": {
     "bucket": "tcg-media",
     "cdnBase": "",
@@ -2202,16 +2202,7 @@
           "qiniuKey": ""
         }
       ],
-      "videos": [
-        {
-          "fileName": "零跑零跑_零跑B10.mp4",
-          "sha256": "e3e2840a511208174494486dfd4a382f58ece297dedd1c4b206633a9758e6a24",
-          "size": 16480362,
-          "mime": "video/mp4",
-          "qiniuKey": "",
-          "releaseAsset": "tcgv_e6e7f70cf0.mp4"
-        }
-      ]
+      "videos": []
     },
     {
       "id": 72,
@@ -4540,7 +4531,7 @@
   "stats": {
     "vehicleCount": 104,
     "photoCount": 278,
-    "videoCount": 53,
+    "videoCount": 52,
     "totalBytes": 21913598
   }
 }

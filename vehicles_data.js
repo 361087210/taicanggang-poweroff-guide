@@ -1,4 +1,4 @@
-// 飞书云端同步于 2026-12-18T17:32:46.228Z
+// 飞书云端同步于 2026-12-20T17:38:38.006Z
 window.VEHICLES = [
   {
     "id": 1,
@@ -3159,9 +3159,7 @@ window.VEHICLES = [
     ],
     "keyPhotoRemark": "",
     "videos": 1,
-    "videoPaths": [
-      "vehicle_videos/零跑Leapmotor-B10/零跑零跑_零跑B10.mp4"
-    ]
+    "videoPaths": []
   },
   {
     "id": 72,
