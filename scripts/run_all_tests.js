@@ -159,6 +159,7 @@ const TEST_SUITES = [
   'test:v103520-seven-fixes',
   'test:v103521-media-unify',
   'test:v103522-feedback-diag',
+  'test:v103523-release-workflow',
   'test:v103522-feedback-coverage',
   'test:v1033-catalog-exec',
   'test:v1033-cos-write',

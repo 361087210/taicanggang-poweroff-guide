@@ -13,7 +13,7 @@
 - Commands:
 
 ```bash
-npm run test:all        # 全量回归（132 套件）→ node scripts/run_all_tests.js，失败不中断
+npm run test:all        # 全量回归（133 套件）→ node scripts/run_all_tests.js，失败不中断
 npm run test:logic      # V5.7 逻辑（jsdom）
 npm run test:cross      # V5.7 跨网络（jsdom + mock fetch）
 npm run test:integration# Python 真实 API 集成（需 TCG_FEISHU_APP_SECRET）
@@ -92,6 +92,7 @@ npm run test:ci-coverage# CI 测试可达性门禁（非行覆盖率）
 | 媒资/导出 | `test:video`、`test:video-sync`、`test:export-photo`、`test:docx-sheets` | 视频播放/发布同步、照片导出、文档表格 |
 | 反馈流程 | `test:feedback-version`、`test:feedback-status`、`test:process-feedback` | 反馈字段/状态枚举/处理接线 |
 | 反馈诊断证据层 (V10.35.22) | `test:v103522-feedback-diag`（41 项）、`test:v103522-feedback-coverage`（68 项） | 台账对象形态/墓碑 `deletedAt·purgedAt` 口径/队列三态结论前置/`toggleFeedbackDiag` 全局暴露/提交与审批链路行为 |
+| 发版工作流 (V10.35.23) | `test:v103523-release-workflow`（26 项，`js-yaml` 解析两条 workflow） | Android 回写函数抽取与二段调用/丢弃 `cordova prepare` 副产物/`checkout -B main origin/main`/detached HEAD 直推禁令/版本回退保护/`apkSize` 回写/失败显式 `exit 1`/iOS 平台收敛在 `Add iOS platform` 之前/`cordova.platforms -> ['ios']`/plugins 与 devDependencies 保留 |
 
 ### 已知测试性能特征
 

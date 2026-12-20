@@ -234,25 +234,50 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           TAG=${GITHUB_REF#refs/tags/}
-          sed -i "s|\"downloadUrl\": \".*\"|\"downloadUrl\": \"https://github.com/361087210/taicanggang-poweroff-guide/releases/download/${TAG}/tcg_poweroff_v${APP_VERSION}.apk\"|" version.json
-          sed -i "s|\"versionCode\": [0-9]*|\"versionCode\": ${VERSION_CODE}|" version.json
-          sed -i "s|\"version\": \"[0-9.]*\"|\"version\": \"${APP_VERSION}\"|" version.json
-          # V10.28.2: 回写真实安装包体积 —— 更新弹窗读 version.json 的 apkSize,
-          #   此前从不写, 界面一直只显示「直链下载已就绪」
           APK_FILE="release/tcg_poweroff_v${APP_VERSION}.apk"
+          APK_SIZE=""
           if [ -f "$APK_FILE" ]; then
+            # V10.28.2: 回写真实安装包体积 —— 更新弹窗读 version.json 的 apkSize,
+            #   此前从不写, 界面一直只显示「直链下载已就绪」
             APK_SIZE=$(awk -v b="$(stat -c%s "$APK_FILE")" 'BEGIN{printf "%.1fMB", b/1000000}')
-            if grep -q '"apkSize"' version.json; then
-              sed -i "s|\"apkSize\": \"[^\"]*\"|\"apkSize\": \"${APK_SIZE}\"|" version.json
-            else
-              sed -i "s|\"versionCode\": ${VERSION_CODE},|\"versionCode\": ${VERSION_CODE},\n  \"apkSize\": \"${APK_SIZE}\",|" version.json
-            fi
             echo "apkSize -> $APK_SIZE"
           else
             echo "::warning::未找到 $APK_FILE, 跳过 apkSize 回写"
           fi
+          # V10.35.23: 回写逻辑抽成函数 —— tag 构建期间 main 会前进, 且 cordova prepare 会改写
+          #   tracked 的 tcg_app/package*.json, 导致旧写法 rebase 报 "cannot rebase: You have
+          #   unstaged changes"(连续 3 次失败), 最后 push HEAD:main 又必然非快进。
+          #   现在改为: 丢弃构建副产物改动 → 以 origin/main 建本地 main → 在 main 上重跑
+          #   version.json 回写 → push。只有绝对路径与版本号需要重算, 与 tag 产物无关。
+          apply_version_json() {
+            sed -i "s|\"downloadUrl\": \".*\"|\"downloadUrl\": \"https://github.com/361087210/taicanggang-poweroff-guide/releases/download/${TAG}/tcg_poweroff_v${APP_VERSION}.apk\"|" version.json
+            sed -i "s|\"versionCode\": [0-9]*|\"versionCode\": ${VERSION_CODE}|" version.json
+            sed -i "s|\"version\": \"[0-9.]*\"|\"version\": \"${APP_VERSION}\"|" version.json
+            if [ -n "$APK_SIZE" ]; then
+              if grep -q '"apkSize"' version.json; then
+                sed -i "s|\"apkSize\": \"[^\"]*\"|\"apkSize\": \"${APK_SIZE}\"|" version.json
+              else
+                sed -i "s|\"versionCode\": ${VERSION_CODE},|\"versionCode\": ${VERSION_CODE},\n  \"apkSize\": \"${APK_SIZE}\",|" version.json
+              fi
+            fi
+          }
+          apply_version_json
           git config user.name "GitHub Actions"
           git config user.email "actions@github.com"
+          # 丢掉构建副产物带来的未暂存改动, 否则无法切分支/rebase
+          git checkout -- . 2>/dev/null || true
+          git fetch origin main
+          git checkout -B main origin/main
+          # V10.35.23: 版本回退保护 —— 若 main 上 version.json 已是被并行发布的更高版本,
+          #   本次 tag 的回写会把主版本拉回去(更新弹窗会提示降级), 此时只跳过回写。
+          CUR_BUILD_VERSION=$(node -p "require('./version.json').version" 2>/dev/null || echo "0.0.0")
+          HIGHER=$(node -e "const c=String(process.argv[1]||'0.0.0').split('.').map(Number),t=String(process.argv[2]).split('.').map(Number);let h=0;for(let i=0;i<3;i++){const a=c[i]||0,b=t[i]||0;if(a>b){h=1;break}if(a<b){h=0;break}}console.log(h)" "$CUR_BUILD_VERSION" "$APP_VERSION")
+          if [ "$HIGHER" = "1" ]; then
+            echo "::warning::main 上 version.json 已是更高版本 ${CUR_BUILD_VERSION} > ${APP_VERSION}, 跳过回写以避免版本回退"
+            exit 0
+          fi
+          # 在最新 main 上重新写入版本字段, 避免把 tag 快照里的旧 version.json 覆盖上去
+          apply_version_json
           git add version.json
           git commit -m "ci: update version.json for ${TAG} [skip ci]" || true
           # V10.31.2: tag 构建期间照片回流/发布清单同步也在写 main, 裸 `git push || true`

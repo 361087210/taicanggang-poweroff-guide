@@ -112,6 +112,18 @@ jobs:
           FEISHU_STRICT: '1'
         run: node scripts/inject_build_secrets.js
 
+      - name: Pin Cordova platforms to iOS only
+        working-directory: ./tcg_app
+        run: |
+          # V10.35.23: tcg_app/package.json 的 cordova.platforms 记录了 android(给 Android 构建用)。
+          #   macOS runner 上 cordova 会先尝试恢复 android 平台, 但缺 cordova/Api.js,
+          #   导致后续每个 `cordova plugin add` 在 android 平台抛
+          #   "Could not load API for android project", 整条 iOS 构建失败(2026-12-20 v10.35.22 实测)。
+          #   iOS 构建只需要 ios 平台, 这里先剔除 android 残留再改 platforms 列表。
+          rm -rf platforms/android
+          node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.cordova=p.cordova||{};p.cordova.platforms=['ios'];fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n')"
+          node -e "const p=require('./package.json');console.log('cordova.platforms ->',JSON.stringify(p.cordova.platforms))"
+
       - name: Add iOS platform
         working-directory: ./tcg_app
         run: cordova platform add ios@7
