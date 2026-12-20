@@ -1,7 +1,7 @@
 {
   "version": "10.35.18",
   "versionCode": 103518,
-  "apkSize": "19.7MB",
+  "apkSize": "16.9MB",
   "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.18/tcg_poweroff_v10.35.18.apk",
   "releaseNotes": [
     "【V10.35.18】网页镜像桥接层运行时测试补齐 + 注册通道注释与实现对齐",
