@@ -47,15 +47,20 @@ npm run test:ci-coverage# CI 测试可达性门禁（非行覆盖率）
 
 ### 5) Coverage and Quality Signals
 
-- Coverage tool + threshold：**c8（`c8@^12.0.0`）+ 行覆盖率硬门禁**。`npm run test:coverage` 以 c8（`--all --include="js/**/*.js"`，reporter `text`/`json-summary`/`text-summary`）包裹 `npm run test:all`，单次运行即同时产出全量回归结果与覆盖率数据；`npm run test:coverage-gate`（`scripts/check_coverage_threshold.js`）读取 `coverage/coverage-summary.json`，对 `js/` 下**可归因**源文件强制 **行覆盖率 ≥ 95%**（`MIN_LINES_PCT = 95`），并对声明式排除项做 STALE 检查（`STALE_EPSILON = 1`，覆盖率回升即告警）；任一不满足即 `exit 1`。CI 中两 step 均为独立步骤、退出码直接传播（**不写** `|| true` / `continue-on-error`），排在两端错配门禁之前。`coverage/` 产物不入库（见 `.gitignore`）。
-- 度量口径限制（为何存在排除项）：c8 按被装载文件的 **URL/文件名** 归因。`tests/e2e_harness.js` 经 `tests/coverage-attribution.js` 把 `vm.runInContext(block, ctx, { filename })` 的 filename 改写为项目相对路径 `js/xxx.js`，故可归因；而 `js/00-config.js`、`09-web-sync.js`、`10-feedback.js`、`11-about.js`、`12-bitable.js` 由 JSDOM（`window.eval` / `runScripts`）装载，不经 `vm.runInContext`，c8 无法按文件名归因（实测 0%）。这 5 个文件在门禁中以 `EXPECTED_UNATTRIBUTED` 声明式排除，并在归因率回升时触发 STALE 告警，避免“用排除项掩盖真实退化”。
-- Current reported coverage（`npm run test:coverage-gate` 实测，基线 V10.20.0）：
-  - 可归因（10 个 `js/` 源文件）合计 **99.38%（8939/8995 行）**，逐文件区间 95.51%–100%。
-  - 参考（`--all` 全量 15 文件，含上述 5 个不可归因文件）：行 80.32% / 语句 80.32% / 分支 91.78% / 函数 73.17%。
+- Coverage tool + threshold：**c8（`c8@^10.1.3`）+ 行覆盖率硬门禁**。`npm run test:coverage` 以 c8（`--clean --all --include="js/**/*.js"`，reporter `text`/`json-summary`/`text-summary`）包裹 `npm run test:all`，单次运行即同时产出全量回归结果与覆盖率数据。**`--clean` 是必需的**：c8 默认不清 `coverage/tmp`，本地连续多次运行会把历史 V8 数据合并进来，行覆盖可虚高十余个百分点（实测 41.7% 的干净结果被历史数据抬到 95.9%），门禁随之失去可复现性。`npm run test:coverage-gate`（`scripts/check_coverage_threshold.js`）读取 `coverage/coverage-summary.json` 做**三段式判定**（V10.35.18 起）：① vm 归因段整体行覆盖率 ≥ 95%（`MIN_LINES_PCT`）；② JSDOM 装载段（5 个文件）合计 ≥ 60%（`JSDOM_SEGMENT_PCT`）且每个文件不低于其 `floor`；③ 反向校验 `JSDOM_LOADED` 中文件必须确实被归因（覆盖率 > `STALE_EPSILON`），否则判定归因机制失效直接 FAIL。`EXPECTED_UNATTRIBUTED` 排除机制保留但当前为空。任一不满足即 `exit 1`。CI 中两 step 均为独立步骤、退出码直接传播（**不写** `|| true` / `continue-on-error`），排在两端错配门禁之前。`coverage/` 产物不入库（见 `.gitignore`）。
+- 归因机制（V10.35.18 打通，不再有静态排除盲区）：c8 按被装载文件的 **URL/文件名** 归因。`tests/e2e_harness.js` 经 `tests/coverage-attribution.js` 把 `vm.runInContext(block, ctx, { filename })` 的 filename 改写为项目绝对路径；JSDOM 装载侧则由 `e2e_harness.sourceUrlComment()` 在内联 `<script>` 尾部追加 `//# sourceURL=<仓库绝对路径>`，使 V8 用该路径作为脚本 URL，c8 因而能把 `js/00-config.js`、`09-web-sync.js`、`10-feedback.js`、`11-about.js`、`12-bitable.js` 归因到真实文件（此前实测恒为 0%）。
+- **sourceURL 只允许加在白名单文件上**（`e2e_harness.SOURCE_URL_TARGETS`，即上述 5 个）：其余 `js/*.js` 同时存在 `vm.runInContext` 装载点，若再追加 sourceURL，V8 会把同一文件视为两个脚本条目，c8 合并时用 JSDOM 那份覆盖掉更完整的 vm 数据 —— 实测 `js/07-cache.js` 从 100% 掉到 43%、`js/09-web-sync.js` 段从 95.91% 掉到 41.70%，且 127 个套件仍全绿（说明这类退化不会以测试失败暴露，只能靠门禁发现）。
+- sourceURL 必须是**裸绝对路径**且与 vm filename 完全一致；写成 `file://` 协议会被 V8 当成不同脚本，同样触发上述覆盖问题。
+- 新增只能经 JSDOM 装载的模块时：把它加入 `SOURCE_URL_TARGETS`，同时在 `scripts/check_coverage_threshold.js` 的 `JSDOM_LOADED` 登记 `floor`/`goal`，否则它会以“未登记文件”身份计入 vm 段分母，拉低 95% 线。
+- Current reported coverage（`npm run test:coverage-gate` 实测，基线 V10.35.18，27 个文件 23047 行）：
+  - vm 归因段（22 个文件）合计 **95.91%（19229/20050 行）**，高于 95% 验收线。
+  - JSDOM 装载段（5 个文件）合计 **62.30%（1867/2997 行）**：`00-config` 100%、`09-web-sync` 19.34%、`10-feedback` 57.80%、`11-about` 81.72%、`12-bitable` 50.31%。
+  - 两段合计（整体口径）**91.53%（21096/23047 行）**，仅作参考，不参与判定。
+  - 已知最低点：`js/09-web-sync.js` 仅 19.34%，其镜像激活、`webApplyMirror`、`webAutoSync` 链路基本未被测试覆盖（见 `JSDOM_LOADED['js/09-web-sync.js'].goal = 80`）。
 - Reachability gate（非行覆盖率）：`scripts/check_ci_coverage.js`（`npm run test:ci-coverage`）校验**测试可达性** —— 三方一致性（`tests/` 资产 ⇄ `package.json` 的 `test:*` ⇄ workflows 引用），沿 `run_all_tests.js` 的 `TEST_SUITES` 展开闭包；`realMissing` / `badFileRefs` / `staleExcluded` 任一非空即 `exit 1`，`unreachable`（未被任何 CI 入口引用的 `test:*`）**仅提示不阻断**。`EXPECTED_EXCLUDED` 白名单当前仅 `test_v57_integration.py`（Python 集成，由 release 流程按需执行）。实测：测试文件 50 / 已覆盖 49 / 声明排除 1。
 - Known gaps / flaky areas：
   - 无真实浏览器/真机 E2E，UI 渲染与 Cordova 原生能力（文件系统、通知）依赖桩模拟。
-  - 覆盖率口径受装载方式限制：5 个 JSDOM 装载文件不可归因（见上），其真实覆盖率未被本门禁约束。
+  - JSDOM 装载的 5 个文件虽已可归因，但整体仅 62.30%，其中 `09-web-sync.js` 19.34%、`12-bitable.js` 50.31%，属真实覆盖缺口（非度量限制），仅以文件级下限防回退，尚未达到 95% 线。
   - `test:all` 历史上因 `&&` 串联会「红灯静默吞掉」，已由 `run_all_tests.js` 修复（`scripts/run_all_tests.js:1-26` 注释记载），但该修复本身说明此前验收线长期不可信。
   - 套件与版本强绑定（`test:v10xx`），旧套件随重构可能需要同步维护，存在陈旧套件风险。
 

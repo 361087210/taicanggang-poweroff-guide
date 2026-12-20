@@ -10,6 +10,7 @@ try { JSDOM = require('jsdom').JSDOM; }
 catch(e) { console.error('[SKIP] 缺少依赖 jsdom, 请先执行 npm i jsdom'); process.exit(2); }
 
 const REPO = '.';
+const _h = require('./e2e_harness');
 let html = fs.readFileSync(path.join(REPO, 'demo.html'), 'utf8');
 
 /** V10.12 A2 拆分后 demo.html 骨架化: 9 个<script defer src="js/*.js">引用。
@@ -40,7 +41,11 @@ let html = fs.readFileSync(path.join(REPO, 'demo.html'), 'utf8');
     const content = fs.readFileSync(srcFile, 'utf8')
       .replace(/<\/script/gi, '<\\/script')
       .replace(/<!--/g, '<\\!--');
-    inlined.push(`<script>\n${content}\n</script>\n`);
+    // V10.35.18: 仅对 e2e_harness.SOURCE_URL_TARGETS 白名单文件追加 sourceURL 归因
+    // (其余文件同时有 vm 装载点, 加 sourceURL 会用 JSDOM 那份覆盖掉更完整的 vm 数据)
+    const absSrc = srcFile.replace(/\\/g, '/');
+    const withUrl = _h.SOURCE_URL_TARGETS.has(path.basename(srcFile));
+    inlined.push(`<script>\n${content}\n${withUrl ? `\n//# sourceURL=${absSrc.startsWith('/') ? absSrc : '/' + absSrc}\n` : ''}</script>\n`);
   }
   const closeIdx = replaced.lastIndexOf('</body>');
   if (closeIdx >= 0) {

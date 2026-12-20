@@ -367,6 +367,31 @@ function createFeishuApiSandbox(opts) {
 }
 
 /**
+ * V10.35.18: 生成 `//# sourceURL=<绝对路径>` 指令(裸路径, 不带 file:// 协议)。
+ * 用途: JSDOM 以内联 <script> 执行 js/ 源码时, V8 记录的脚本名是文档 URL,
+ * c8 无法把它对应到仓库里的真实源文件。追加 sourceURL 后 V8 改用该 URL 作为
+ * 脚本名, 覆盖率即可按文件名归因(实测 js/00-config.js 由 0% → 100%)。
+ * 该指令只影响堆栈与覆盖率归属, 不影响执行语义。
+ * 注意必须用裸绝对路径: 与 vm.runInContext 的 filename(仓库绝对路径)完全一致,
+ * V8/c8 才会把两个装载点合并成同一脚本; 若写成 file:// URL 会变成第二个脚本,
+ * 反而覆盖掉 vm 装载那份更完整的覆盖数据(实测 07-cache 100% → 43%)。
+ * @param {string} absPath - 源文件绝对路径
+ * @returns {string} 可直接拼在源码末尾的注释行
+ */
+const SOURCE_URL_TARGETS = new Set([
+  // 仅这 5 个文件: 它们只经 JSDOM 内联执行, 在 c8 里恒为 0%(vm 装载点不存在,
+  // 因此加 sourceURL 不会与 vm 数据冲突)。其余 js/*.js 同时被 vm.runInContext
+  // 与 JSDOM 装载, 追加 sourceURL 会产生同名第二个条目并覆盖较完整的 vm 数据
+  // (实测 js/07-cache.js 100% → 43%), 必须保持不加。
+  '00-config.js', '09-web-sync.js', '10-feedback.js', '11-about.js', '12-bitable.js',
+]);
+
+function sourceUrlComment(absPath) {
+  const p = String(absPath).replace(/\\/g, '/');
+  return `\n//# sourceURL=${p.startsWith('/') ? p : '/' + p}\n`;
+}
+
+/**
  * V10.12 A2 拆分兼容(共享版): demo.html 骨架化后主逻辑在 9 个 <script defer src="js/..."> 中,
  * vm/旧版提取器拿不到。本函数将 defer 标签内联回 html(移至 </body> 前, 还原原始执行时序),
  * 内联内容做 HTML-tokenizer 净化(字面 </script 与 <!-- 替换为 JS 语义等义转义)。
@@ -394,7 +419,12 @@ function inlineDeferScripts(html) {
     const content = fs.readFileSync(srcFile, 'utf8')
       .replace(/<\/script/gi, '<\\/script')
       .replace(/<!--/g, '<\\!--');
-    inlined.push(`<script>\n${content}\n</script>\n`);
+    // V10.35.18: 追加 //# sourceURL=<绝对路径>, 让 c8/V8 把 JSDOM 内联执行的
+    // js/ 源码归因到真实文件(否则 js/00-config|09-web-sync|10-feedback|11-about|
+    // 12-bitable 在覆盖率报告里恒为 0%, 只能被门禁静态排除)。sourceURL 只影响
+    // 堆栈与覆盖率归属, 不改变任何执行语义。
+    const srcTail = SOURCE_URL_TARGETS.has(path.basename(srcFile)) ? sourceUrlComment(srcFile) : '\n';
+    inlined.push(`<script>\n${content}\n${srcTail}</script>\n`);
   }
   const closeIdx = replaced.lastIndexOf('</body>');
   if (closeIdx >= 0) {
@@ -421,4 +451,4 @@ function inlineStylesheets(html) {
   });
 }
 
-module.exports = { loadCombinedSource, inlineDeferScripts, inlineStylesheets, extractNamedBlock, resolveBlockFile, createAppSandbox, createFeishuApiSandbox, createMockFetch, createLocalStorage, DEMO_PATH, FEISHU_API_PATH };
+module.exports = { loadCombinedSource, sourceUrlComment, SOURCE_URL_TARGETS, inlineDeferScripts, inlineStylesheets, extractNamedBlock, resolveBlockFile, createAppSandbox, createFeishuApiSandbox, createMockFetch, createLocalStorage, DEMO_PATH, FEISHU_API_PATH };

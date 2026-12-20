@@ -12,7 +12,7 @@
 | high | 签名 keystore 曾入 git 历史 | `docs/CICD使用说明.md:73` 建议轮换；`SECURITY.md` 未覆盖 | APK 签名密钥外泄可致仿冒分发 | ✅ 已完成：新 keystore 已轮换、旧密钥作废；keystore/`.jks` 已从 git 全历史清零 |
 | high | 网页镜像 `web-data/` 公开暴露 | `SECURITY.md:30-44`；`js/09-web-sync.js`；`.github/workflows/sync-web-data.yml` | 静态脱敏数据发布到 GitHub Pages，任何脱敏缺陷即隐私泄露 | 维持 linkKey（PBKDF2）方案、禁止明文 phone/密码哈希出库；对镜像产物加发布前脱敏审计门禁 |
 | low | 文档与实现偏差（已修正） | `README.md`（版本已更正为 10.20.0）；`docs/ARCHITECTURE.md:1-3`（Capacitor+Vite+TS 重写已标注「作废/未落地」） | 若新文档再不同步，仍会误导新人 | 维持文档-实现一致性核对；新文档发布前比对 `version.json` |
-| low | 验收仍部分依赖源码文本断言（行覆盖率门禁已落地） | `scripts/check_ci_coverage.js`（可达性门禁）；`scripts/check_coverage_threshold.js`（行覆盖率 ≥95% 硬门禁，可归因实测 99.38%）；`tests/test_v57_logic.js`（正则/`eval` 断言） | 重构（尤其 `demo.html` 结构调整/A2 脚本拆分）仍可能大面积误报；5 个 JSDOM 装载文件不可归因，其覆盖率未被门禁约束 | 将文本断言逐步替换为行为断言；为 JSDOM 装载文件补充可归因装载路径 |
+| low | 验收仍部分依赖源码文本断言（行覆盖率门禁已落地） | `scripts/check_ci_coverage.js`（可达性门禁）；`scripts/check_coverage_threshold.js`（三段式行覆盖率门禁：vm 段 ≥95%、JSDOM 段 ≥60% + 单文件下限）；`tests/test_v57_logic.js`（正则/`eval` 断言） | 重构（尤其 `demo.html` 结构调整/A2 脚本拆分）仍可能大面积误报；JSDOM 装载段虽已可归因但仅 62.30%，`09-web-sync.js` 19.34% 属真实缺口 | 将文本断言逐步替换为行为断言；为 JSDOM 段补测（目标线已登记在 `JSDOM_LOADED[].goal`） |
 | med | `web-data/` 超高 churn（机器人自动提交） | `.codebase-scan.txt:400-403`（90 天：1824/1823/1588 次） | 仓库噪声、merge 冲突、误触发 CI、audit 失真 | 将镜像产物迁出主仓（独立分支/仓库或 Actions 产物），或降低提交频率（批量聚合） |
 | med | 无 APM / 集中错误上报 | `INTEGRATIONS.md`（观测性仅 `console` + 本地 `audit_log`） | 线上失败不可见，只靠用户反馈发现 | 接入最小化错误上报（可复用现有群机器人/审批通道）或结构化日志落盘 |
 | low | Bitable 更新限流（10 QPS/表） | `docs/DESIGN_V110_BITABLE.md:120-128` | 规模化写入时可能触发限流、丢更新 | 保留现有退避重试；写入批处理/排队，监控限流错误码 |
@@ -23,6 +23,7 @@
 
 | Debt item | Why it exists | Where | Risk if ignored | Suggested fix |
 |-----------|---------------|-------|-----------------|---------------|
+| medium | 覆盖率口径可被静默污染（c8 同名脚本覆盖） | c8 合并同名 URL 的 V8 数据，取并集时以更新的一份为准 | `tests/e2e_harness.js` 的 `SOURCE_URL_TARGETS`（仅 5 个纯 JSDOM 文件加 sourceURL）；`package.json` 的 `test:coverage` 带 `--clean` | 给同时存在 `vm.runInContext` 装载点的文件追加 sourceURL 会覆盖更完整的 vm 数据（实测 `07-cache.js` 100%→43%、总量 95.91%→41.70%），且 **127 个套件仍全绿**，只能靠门禁发现；c8 不清 `coverage/tmp` 时本地历史数据会把覆盖率虚高 | 新增 JSDOM 模块必须同时登记 `SOURCE_URL_TARGETS` 与 `JSDOM_LOADED`；覆盖率门禁已在 CI 独立步骤阻断，禁止本地 `|| true` 绕过 |
 | 无测试框架、自研 runner | 单页应用轻量起步，避免引入依赖 | `scripts/run_all_tests.js`；`tests/*` | 断言风格不一、无标准报告/覆盖率；套件随版本膨胀 | 保持现状但在 runner 中统一输出为 TAP/JUnit，便于 CI 消费 |
 | 49 套件串行执行 | 换取失败容忍与清晰输出 | `scripts/run_all_tests.js:38-88` | CI 时长随套件增长 | 分组并行（按无共享状态分组） |
 | 仓库内嵌镜像产物 | 网页端零后端直读 GitHub Pages | `web-data/*`（高 churn） | 主仓体积/噪声膨胀 | 镜像产物独立托管或裁剪保留 |
@@ -70,7 +71,7 @@
 | 1 | 历史泄露的飞书 App Secret 与签名 keystore 是否已轮换作废？是否安排 git 历史清理？ | **已轮换作废**，安排 git 历史清理 | ✅ 已完成：`git-filter-repo` 重写历史（2223 提交改写/1 提交剔除），泄露令牌 `s35nEpUBk8KtxN3Kwl2AEgUNnwXQHABb` 与全部 `.uploads/*`、keystore/`.jks` 已从全历史清零；已强推远端并复核（`main = 5c982646`，密钥扫描 `exit=1` 干净） |
 | 2 | `docs/ARCHITECTURE.md` 的 Capacitor+Vite+TS 重写是「已决定执行」还是「仅提案」？ | **作废**（未落地提案） | ✅ 已在 `docs/ARCHITECTURE.md` 顶部标注「作废/未落地」 |
 | 3 | `web-data/` 镜像数据发布到公开 GitHub Pages 是否已通过隐私评审？是否加自动脱敏门禁？ | **不确定是否通过隐私评审**，加入自动脱敏门禁 | ✅ 已落地 `scripts/check_web_data_sanitization.js` 并接入 CI |
-| 4 | 是否引入行覆盖率（如 c8）作为验收线？ | **引入行覆盖率作为验收线** | ✅ 已落地：c8 + `test:coverage-gate`（可归因 ≥95%，实测 99.38%） |
+| 4 | 是否引入行覆盖率（如 c8）作为验收线？ | **引入行覆盖率作为验收线** | ✅ 已落地：c8 + `test:coverage-gate`（三段式：vm 段 ≥95% 实测 95.91%，JSDOM 段 ≥60% 实测 62.30%） |
 | 5 | 生产环境是否接受「无 APM/集中错误上报」的现状？ | **接受**现状 | ✅ 维持现状；不接入集中错误上报/APM |
 | 6 | 主仓内 `.adal/.agents/.aider-desk/.augment/.autohand` 等多 AI 工具镜像目录是否收敛为单一真源？ | **按建议处理** | ✅ 已落地（仅本地）：单一真源 `.agents/skills`（28 个技能）+ `120000` 软链镜像 54 处；消除 `agent/skills` 550 文件重复真源；`scan:skills`/`sync:skills` 收敛脚本按决策**不入库**、仅本地保留（不接入 CI） |
 | 7 | 是否有明确的规模化目标（用户/车辆量级）用于判断优化优先级？ | **没有** | ✅ 不设规模化路线图；优化按现状风险排序 |
@@ -105,6 +106,6 @@
 1. ✅ 安全项已完成：轮换已确认，且 git 历史已用 `git-filter-repo` 清理并强推远端（事项 1）；遗留动作是从其他客户端重新克隆/硬重置以同步重写后的历史。
 2. ✅ 文档偏差：README 版本已修正；`docs/ARCHITECTURE.md` 已标注作废（事项 2）。
 3. ✅ 镜像隐私门禁：`scripts/check_web_data_sanitization.js` 已接入 CI（事项 3）；`web-data/` churn 治理待定。
-4. ✅ 行覆盖率验收线已落地：c8 + `test:coverage-gate`（可归因 ≥95%，实测 99.38%，事项 4）；可观测性按用户决策维持现状、不接入 APM（事项 5）。
+4. ✅ 行覆盖率验收线已落地：c8 + `test:coverage-gate`（vm 段 ≥95% 实测 95.91%、JSDOM 段 ≥60% 实测 62.30%，事项 4；V10.35.18 打通 JSDOM 归因，静态排除盲区清零）；可观测性按用户决策维持现状、不接入 APM（事项 5）。
 5. ✅ 多 AI 工具镜像目录收敛为单一真源（事项 6）：`.agents/skills` 为真源，54 处镜像为 `120000` 软链；`scan:skills`/`sync:skills` 收敛脚本按决策**不入库**、仅本地保留（不接入 CI）；`agent/skills` 550 文件重复真源已消除。
 6. ✅ 不设规模化路线图（事项 7）；剩余优化按现状风险排序。

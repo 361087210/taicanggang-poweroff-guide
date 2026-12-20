@@ -57,11 +57,16 @@ check('G2e 必过检查名为 CI/Secret Scan 的实际上下文',
 check('G2f tag 规则禁删除且禁移动', kinds(tagRs).includes('deletion') && kinds(tagRs).includes('update'));
 check('G2g RUNBOOK 指明升级路径指向该模板', rb.indexOf(strictPath) > 0);
 
-section('G3 覆盖率双口径');
+section('G3 覆盖率分段口径');
 const gate = src('scripts/check_coverage_threshold.js');
-check('G3a 打印整体口径（含不可归因）', /整体口径\(含不可归因\)/.test(gate));
-check('G3b 说明不可归因占比与原因', /不可归因占源码行/.test(gate) && /JSDOM/.test(gate));
-check('G3c 验收线仍是可归因 95%', /MIN_LINES_PCT\s*=\s*95/.test(gate));
+// V10.35.18: JSDOM 装载文件经 sourceURL 可归因后, 由"整体含不可归因"改为"vm 段 + JSDOM 段"分段判定
+check('G3a 打印 vm 段与 JSDOM 段两段口径', /vm 段合计/.test(gate) && /JSDOM 段合计/.test(gate));
+check('G3b JSDOM 段有独立验收线与单文件下限', /JSDOM_SEGMENT_PCT\s*=\s*60/.test(gate) && /floor/.test(gate));
+check('G3c vm 段验收线仍是 95%', /MIN_LINES_PCT\s*=\s*95/.test(gate));
+check('G3d 覆盖率口径可复现（c8 带 --clean）',
+  /--clean/.test(src('package.json')) && /--clean/.test(src('docs/codebase/TESTING.md')));
+check('G3e 无静态排除盲区（EXPECTED_UNATTRIBUTED 已清空）',
+  /const EXPECTED_UNATTRIBUTED = \{\};/.test(gate) && /SOURCE_URL_TARGETS/.test(src('tests/e2e_harness.js')));
 
 section('G4 数据类断言不写死数量');
 const t63 = src('tests/test_v10263_shared_refs.js');
