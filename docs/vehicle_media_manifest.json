@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-20T17:38:38.195Z",
+  "generatedAt": "2026-12-21T10:05:51.268Z",
   "qiniu": {
     "bucket": "tcg-media",
     "cdnBase": "",
@@ -3098,8 +3098,8 @@
       "videos": [
         {
           "fileName": "测试同步T1B-1220_v1_75dc043f.mp4",
-          "sha256": "b64fa3bde4aa07034e8ae34a585dc280770e90824db5726cc27dfa3cd7550920",
-          "size": 14970,
+          "sha256": "",
+          "size": 0,
           "mime": "video/mp4",
           "qiniuKey": "",
           "releaseAsset": "tcgv_b64fa3bde4.mp4"

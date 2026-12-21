@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-19T18:46:43.829Z",
+ "generatedAt": "2026-12-21T10:05:50.892Z",
  "dir": "../../../../../tmp/videos",
  "videos": {
   "tcgv_0267256ec1.mp4": {
@@ -37,6 +37,15 @@
    "sha256": "3442c98efec9bae8120ff04315b8aee97e92a6adaf82ceb545f131b1625eb72c",
    "size": 9484553,
    "asset": "tcgv_1d7b63d0d5.mp4"
+  },
+  "tcgv_1fac2c61fb.mp4": {
+   "sha256": "442d03ca9566597c0cb17ca519d8dadba6cbdf94e80fb3ac3375531efc0dad41",
+   "size": 8549006
+  },
+  "柳工2.5T叉车.mp4": {
+   "sha256": "442d03ca9566597c0cb17ca519d8dadba6cbdf94e80fb3ac3375531efc0dad41",
+   "size": 8549006,
+   "asset": "tcgv_1fac2c61fb.mp4"
   },
   "tcgv_212333ea73.mp4": {
    "sha256": "b91879b5118f4f19d027932346eb21bb7c65dab234f401ce1505a78f6e5ad01a",
@@ -290,6 +299,24 @@
    "size": 9594556,
    "asset": "tcgv_abb8e25867.mp4"
   },
+  "tcgv_ac4b41ffc4.mp4": {
+   "sha256": "ac4b41ffc40960cf67cd36ba5669e03e251ad5981b1fb1ce3f4131d7ddc7d997",
+   "size": 3100111
+  },
+  "长安深蓝(G318)_v2.mp4": {
+   "sha256": "ac4b41ffc40960cf67cd36ba5669e03e251ad5981b1fb1ce3f4131d7ddc7d997",
+   "size": 3100111,
+   "asset": "tcgv_ac4b41ffc4.mp4"
+  },
+  "tcgv_ad959cdfbe.mp4": {
+   "sha256": "ad959cdfbef2d7214af6783e64e30cd29cbb9e71a0f228848ad38d1b57157a58",
+   "size": 2391946
+  },
+  "长安启源(EADO_PLUS)_v2_4ffd5489.mp4": {
+   "sha256": "ad959cdfbef2d7214af6783e64e30cd29cbb9e71a0f228848ad38d1b57157a58",
+   "size": 2391946,
+   "asset": "tcgv_ad959cdfbe.mp4"
+  },
   "tcgv_b1cd814e4b.mp4": {
    "sha256": "4b3e39ed2b82ccf8e7233674125cb6b20b33f608330af7ad0564758633bc081d",
    "size": 8321693
@@ -353,6 +380,15 @@
    "size": 9149298,
    "asset": "tcgv_e01aad92b9.mp4"
   },
+  "tcgv_e3af4b5357.mp4": {
+   "sha256": "e3af4b53576b15c6dd29c114198b5ab1611fe6231ab178f2ea9cfbd05571857e",
+   "size": 9516730
+  },
+  "奇瑞捷途JETOUR(G700-GAIA)_v1_fce9c2a6.mp4": {
+   "sha256": "e3af4b53576b15c6dd29c114198b5ab1611fe6231ab178f2ea9cfbd05571857e",
+   "size": 9516730,
+   "asset": "tcgv_e3af4b5357.mp4"
+  },
   "tcgv_e6e7f70cf0.mp4": {
    "sha256": "e3e2840a511208174494486dfd4a382f58ece297dedd1c4b206633a9758e6a24",
    "size": 16480362
@@ -406,33 +442,6 @@
    "sha256": "b348d820f618e720877ea5e5c853e3a383732d70547d3cd286425d3709bb99d7",
    "size": 6333627,
    "asset": "tcgv_f543b57fde.mp4"
-  },
-  "tcgv_ac4b41ffc4.mp4": {
-   "sha256": "ac4b41ffc40960cf67cd36ba5669e03e251ad5981b1fb1ce3f4131d7ddc7d997",
-   "size": 3100111
-  },
-  "长安深蓝(G318)_v2.mp4": {
-   "sha256": "ac4b41ffc40960cf67cd36ba5669e03e251ad5981b1fb1ce3f4131d7ddc7d997",
-   "size": 3100111,
-   "asset": "tcgv_ac4b41ffc4.mp4"
-  },
-  "tcgv_ad959cdfbe.mp4": {
-   "sha256": "ad959cdfbef2d7214af6783e64e30cd29cbb9e71a0f228848ad38d1b57157a58",
-   "size": 2391946
-  },
-  "长安启源(EADO_PLUS)_v2_4ffd5489.mp4": {
-   "sha256": "ad959cdfbef2d7214af6783e64e30cd29cbb9e71a0f228848ad38d1b57157a58",
-   "size": 2391946,
-   "asset": "tcgv_ad959cdfbe.mp4"
-  },
-  "tcgv_b64fa3bde4.mp4": {
-   "sha256": "b64fa3bde4aa07034e8ae34a585dc280770e90824db5726cc27dfa3cd7550920",
-   "size": 14970
-  },
-  "测试同步T1B-1220_v1_75dc043f.mp4": {
-   "sha256": "b64fa3bde4aa07034e8ae34a585dc280770e90824db5726cc27dfa3cd7550920",
-   "size": 14970,
-   "asset": "tcgv_b64fa3bde4.mp4"
   }
  }
 }
