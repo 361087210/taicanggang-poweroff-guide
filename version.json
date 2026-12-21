@@ -1,7 +1,7 @@
 {
   "version": "10.35.30",
   "versionCode": 103530,
-  "apkSize": "16.9MB",
+  "apkSize": "17.0MB",
   "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.30/tcg_poweroff_v10.35.30.apk",
   "releaseNotes": [
     "【V10.35.30】删除前新增\"替换文件\"：新文件上传成功才把旧文件移入回收站，软删/硬删由组长在回收站决定；新增设计系统层统一全界面视觉与触控尺寸，状态改用色点+文字双通道",
