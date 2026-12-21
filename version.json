@@ -1,7 +1,7 @@
 {
   "version": "10.35.29",
   "versionCode": 103529,
-  "apkSize": "16.9MB",
+  "apkSize": "17.0MB",
   "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.29/tcg_poweroff_v10.35.29.apk",
   "releaseNotes": [
     "【V10.35.29】车辆详情→资源库\"一个云端/一个待入库\"双行收敛：视频资产身份归一支持 _2 重传后缀，中文原件名引用进入资源库前自动收敛为云端真名（幂等可回滚）",
