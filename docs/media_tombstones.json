@@ -1,6 +1,7 @@
 {
  "schemaVersion": 1,
  "paths": [
+  "media-library/baseline/338_EX2_v1_mwvgyprd.mp4",
   "media-library/baseline/tcgv_113e1f3db2.mp4",
   "media-library/baseline/tcgv_35a537ad.mp4",
   "media-library/baseline/tcgv_4d973461.mp4",
@@ -161,7 +162,12 @@
    "assets": [
     "tcgv_e6e7f70cf0.mp4"
    ]
+  },
+  {
+   "path": "media-library/baseline/338_EX2_v1_mwvgyprd.mp4",
+   "at": "2026-12-21T03:28:01.279Z",
+   "reason": "queue-ok"
   }
  ],
- "updatedAt": "2026-12-20T17:38:37.984Z"
+ "updatedAt": "2026-12-21T03:28:01.279Z"
 }
