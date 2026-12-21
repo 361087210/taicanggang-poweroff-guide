@@ -1,9 +1,10 @@
 {
-  "version": "10.35.29",
-  "versionCode": 103529,
-  "apkSize": "17.0MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.29/tcg_poweroff_v10.35.29.apk",
+  "version": "10.35.30",
+  "versionCode": 103530,
+  "apkSize": "16.9MB",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.30/tcg_poweroff_v10.35.30.apk",
   "releaseNotes": [
+    "【V10.35.30】删除前新增\"替换文件\"：新文件上传成功才把旧文件移入回收站，软删/硬删由组长在回收站决定；新增设计系统层统一全界面视觉与触控尺寸，状态改用色点+文字双通道",
     "【V10.35.29】车辆详情→资源库\"一个云端/一个待入库\"双行收敛：视频资产身份归一支持 _2 重传后缀，中文原件名引用进入资源库前自动收敛为云端真名（幂等可回滚）",
     "【V10.35.28】资源库统计卡按当前范围计数，不再用全库 330 资产冒充本车数量；图例与状态文案去术语",
     "【V10.35.27】资源库图例不再重复、不再永久静默；改归属登记过程透明化；反馈流程去术语",

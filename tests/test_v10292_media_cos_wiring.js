@@ -110,7 +110,9 @@ function load13(seed) {
     feishuListFiles: async () => [{ type: 'folder', name: 'vehicle_images', token: 'top' }, { type: 'folder', name: seed.vehFolder || '甲车', token: 'sub' }],
     httpFetch: async () => ({ data: { token: 'created-token' } }),
     httpUploadFileSmart: async () => { httpCalls.push(1); return { code: 0, data: { file_token: 'ftok' } }; },
-    setTimeout: (fn) => 0, clearTimeout: () => {},
+    /* 桩不能吞掉回调: onUploadFiles 每个文件后 await 一拍让位, 直接返回 0 会让整个上传链永不 resolve;
+     * 但 >=1s 的超时保护不能被提前触发(否则 HEAD/删除的 10s/20s 计时器会秒杀正常操作) */
+    setTimeout: (fn, ms) => { if (typeof fn === 'function' && !(ms >= 1000)) Promise.resolve().then(fn); return 0; }, clearTimeout: () => {},
     Date: Date
   };
   sandbox.window.localStorage = ls;
@@ -207,31 +209,54 @@ section('C. 回收站清空 → COS 分支');
   check('C3 purge 提示已彻底删除', h.toasts.some((t) => /已彻底删除/.test(t)));
 }
 
-/* D. 原地替换: 成功 / 失败还原 / 守卫 */
-section('D. 原地替换(备份→覆盖→失败还原)');
+/* D. 替换文件: 新文件走正常上传 → 旧文件移入回收站(由组长在回收站决定软/硬删) */
+section('D. 替换文件(新上传 → 旧件进回收站, 不再原地覆盖)');
+function storeNoTrash() {
+  const st = seedStore();
+  delete st['tcg_media_trash'];
+  return st;
+}
 {
-  const h = load13({ store: seedStore() });
+  const h = load13({ store: storeNoTrash() });
   await h.ML.onReplaceFile(COS_PATH, fakeFile('r.jpg'));
-  check('D1 替换成功 → 2 次 upload(备份+覆盖)', h.cosCalls.upload.length === 2, 'uploads=' + h.cosCalls.upload.length);
-  check('D2 备份键落在 media-library/history/', /^media-library\/history\//.test(h.cosCalls.upload[0].key), h.cosCalls.upload[0] && h.cosCalls.upload[0].key);
-  check('D3 覆盖上传键 = 原 path', h.cosCalls.upload[1].key === COS_PATH);
-  check('D4 提示替换成功', h.toasts.some((t) => /替换成功/.test(t)));
-
-  const h2 = load13({ store: seedStore(), uploadRejectAt: 2 }); // 备份(1)成功, 覆盖(2)失败, 还原(3)成功
+  await new Promise((r) => setTimeout(r, 0));
+  check('D1 替换成功 → 只上传新文件一次(不再备份+覆盖)', h.cosCalls.upload.length === 1, 'uploads=' + h.cosCalls.upload.length);
+  const newKey = h.cosCalls.upload[0] && h.cosCalls.upload[0].key;
+  check('D2 新文件走正常上传通道, 键在 vehicle_images/甲车/ 且不等于旧键',
+    !!newKey && newKey.indexOf('vehicle_images/甲车/') === 0 && newKey !== COS_PATH, newKey);
+  const trash = JSON.parse(h.store.tcg_media_trash || '[]');
+  const tOld = trash.filter((t) => t.path === COS_PATH);
+  check('D3 旧文件移入回收站且 reason=replaced, 未被彻底删除',
+    tOld.length === 1 && tOld[0].reason === 'replaced' && !tOld[0].purged, JSON.stringify(tOld));
+  const rows = JSON.parse(h.store.tcg_media_registry || '{}').rows;
+  check('D4 旧文件写墓碑(deletedReason=replaced)', !!rows[COS_PATH] && rows[COS_PATH].deletedReason === 'replaced' && rows[COS_PATH].deletedAt > 0);
+  const view = h.ML.mediaPathsFor({ id: 1, display: '甲车', photoPaths: [COS_PATH] }, 'photo');
+  check('D5 详情视图出现新文件且旧引用不再显示',
+    view.indexOf(newKey) >= 0 && view.indexOf(COS_PATH) < 0, JSON.stringify(view));
+  check('D6 提示里明确"原文件已移入回收站"', h.toasts.some((t) => /移入回收站/.test(t)), JSON.stringify(h.toasts));
+}
+{
+  /* 上传/登记失败 → 旧文件绝不能被清理 */
+  const h2 = load13({ store: storeNoTrash() });
+  h2.throwRegWrite(true);
   await h2.ML.onReplaceFile(COS_PATH, fakeFile('r.jpg'));
-  const restoreCall = h2.cosCalls.upload.filter((c) => c.key === COS_PATH).length;
-  check('D5 覆盖失败 → 还原上传(原键)', restoreCall >= 2, '原键上传次数=' + restoreCall);
-  check('D6 失败提示替换失败', h2.toasts.some((t) => /替换失败/.test(t)));
-
-  const h3 = load13({ store: seedStore() });
-  await h3.ML.onReplaceFile(FEI_PATH, fakeFile('r.jpg'));
-  check('D7 非 COS 托管 → 拒绝替换', h3.toasts.some((t) => /仅 COS 直传/.test(t)) && h3.cosCalls.upload.length === 0);
-  const h4 = load13({ store: seedStore(), noCosStore: true });
+  await new Promise((r) => setTimeout(r, 0));
+  const trash2 = JSON.parse(h2.store.tcg_media_trash || '[]');
+  check('D7 上传/登记失败 → 旧文件不进回收站', trash2.filter((t) => t.path === COS_PATH && t.reason === 'replaced').length === 0, JSON.stringify(trash2));
+  const rows2 = JSON.parse(h2.store.tcg_media_registry || '{}').rows;
+  check('D8 上传/登记失败 → 旧文件无墓碑', !rows2[COS_PATH] || !rows2[COS_PATH].deletedAt);
+  check('D9 失败提示明确原文件保持不动', h2.toasts.some((t) => /原文件保持不动/.test(t)), JSON.stringify(h2.toasts));
+}
+{
+  const h3 = load13({ store: storeNoTrash() });
+  await h3.ML.onReplaceFile(COS_PATH, { name: 'clip.mp4', type: 'video/mp4', size: 100,
+    slice: () => ({ arrayBuffer: async () => new ArrayBuffer(4) }) });
+  check('D10 照片槽塞视频 → 类型不符拒绝且不上传',
+    h3.toasts.some((t) => /类型不符/.test(t)) && h3.cosCalls.upload.length === 0, JSON.stringify(h3.toasts));
+  const h4 = load13({ store: storeNoTrash(), canEdit: false });
   await h4.ML.onReplaceFile(COS_PATH, fakeFile('r.jpg'));
-  check('D8 TCG_COS 缺失 → 提示 COS 未配置', h4.toasts.some((t) => /COS 未配置/.test(t)));
-  const h5 = load13({ store: seedStore(), canEdit: false });
-  await h5.ML.onReplaceFile(COS_PATH, fakeFile('r.jpg'));
-  check('D9 非组长 → 拒绝替换', h5.toasts.some((t) => /仅组长/.test(t)));
+  check('D11 非组长 → 拒绝替换且不上传',
+    h4.toasts.some((t) => /仅组长/.test(t)) && h4.cosCalls.upload.length === 0, JSON.stringify(h4.toasts));
 }
 
 /* E. 上传主链路 COS-first */

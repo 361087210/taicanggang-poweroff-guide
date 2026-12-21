@@ -1,0 +1,473 @@
+/* ============================================================================
+ * 太仓港车辆断电指导 · 设计系统 V10.35.30
+ * ----------------------------------------------------------------------------
+ * 为什么单独一层: app.css 是 786 行"逐年打补丁"的产物(每条规则背后都有一次现场
+ * 事故), 直接改写会牵动 139 个回归测试里的大量静态断言; 而界面现代化真正缺的是
+ * 一套统一的视觉语言——颜色、圆角、阴影、字号、触控尺寸没有令牌, 每屏各写一套
+ * Tailwind 类, 于是同一个"卡片"在车型页是 rounded-xl、在同步页是 rounded-2xl,
+ * 同一个蓝在不同页面有 #2563eb / #1d4ed8 / #3b82f6 三种。
+ *
+ * 解决办法: 把 app.css 保留为"行为层"(布局/滚动/安全区/弹层机制), 新增本文件作为
+ * "表现层"(令牌 + 组件 + 屏级校准)。引用顺序: tailwind.build.css → app.css → 本文件,
+ * 保证覆盖生效且不反向污染历史上靠 app.css 修好的兼容性规则。
+ *
+ * 设计目标(按现场优先级):
+ *   1. 直观: 状态用"色点 + 文字"双通道, 不只靠颜色; 主操作固定在拇指区。
+ *   2. 高效: 触控目标 ≥44px; 一屏内主操作不超过 1 个; 列表右侧统一 chevron 暗示可点。
+ *   3. 现代: 毛玻璃头部/底栏、双层柔和阴影、8pt 间距栅格、175ms 缓动。
+ *   4. 克制: 不动 DOM 结构、不改任何业务类名, 全部用令牌与低特异性覆盖实现。
+ * ==========================================================================*/
+
+/* ---------------------------------------------------------------------------
+ * 1. 设计令牌
+ * -------------------------------------------------------------------------*/
+:root{
+  /* 品牌色阶: 现场强光下对比度优先, 600 为可点击文字下限 */
+  --ds-brand-50:#eff5ff;
+  --ds-brand-100:#dbe8fe;
+  --ds-brand-300:#93b4fd;
+  --ds-brand-500:#3b82f6;
+  --ds-brand-600:#2563eb;
+  --ds-brand-700:#1d4ed8;
+  --ds-brand-900:#1e3a8a;
+
+  /* 语义色: 成对提供 前景/底色, 保证在任何背景上都能读 */
+  --ds-ok-fg:#15803d;   --ds-ok-bg:#e8f8ee;
+  --ds-warn-fg:#b45309; --ds-warn-bg:#fef4e2;
+  --ds-danger-fg:#b91c1c; --ds-danger-bg:#fdecec;
+  --ds-info-fg:#1d4ed8; --ds-info-bg:#eff5ff;
+
+  /* 中性色: text-1 正文 / text-2 次要 / text-3 辅助 / line 分割 */
+  --ds-text-1:#0f172a;
+  --ds-text-2:#475569;
+  --ds-text-3:#94a3b8;
+  --ds-line:#e8ebf0;
+  --ds-line-strong:#dbe0e8;
+  --ds-bg:#f6f7f9;
+  --ds-surface:#ffffff;
+  --ds-surface-2:#f8fafc;
+
+  /* 8pt 间距栅格 */
+  --ds-s1:4px; --ds-s2:8px; --ds-s3:12px; --ds-s4:16px;
+  --ds-s5:20px; --ds-s6:24px; --ds-s8:32px;
+
+  /* 圆角阶梯: 控件 10 / 卡片 16 / 弹层 20 / 胶囊 999 */
+  --ds-r-ctl:10px;
+  --ds-r-card:16px;
+  --ds-r-sheet:20px;
+  --ds-r-pill:999px;
+
+  /* 阴影: 三层递进, 全部用低透明度蓝黑而非纯黑, 避免"发灰" */
+  --ds-shadow-1:0 1px 2px rgba(15,23,42,.04), 0 1px 3px rgba(15,23,42,.06);
+  --ds-shadow-2:0 2px 6px rgba(15,23,42,.05), 0 8px 20px rgba(15,23,42,.07);
+  --ds-shadow-3:0 10px 30px rgba(15,23,42,.14);
+
+  /* 字号阶梯: 11 辅助 / 13 次要 / 15 正文 / 17 标题 / 22 数值 / 28 大字 */
+  --ds-fs-caption:11px;
+  --ds-fs-sm:13px;
+  --ds-fs-body:15px;
+  --ds-fs-title:17px;
+  --ds-fs-metric:22px;
+  --ds-fs-hero:28px;
+
+  /* 触控与动效 */
+  --ds-tap:44px;
+  --ds-dur:175ms;
+  --ds-ease:cubic-bezier(.2,.8,.2,1);
+  --ds-nav-h:56px;
+}
+
+/* ---------------------------------------------------------------------------
+ * 2. 基础排版与容器
+ * -------------------------------------------------------------------------*/
+body{
+  background:var(--ds-bg);
+  color:var(--ds-text-1);
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+/* 数字表格化: 统计卡/计数/版本号纵向对齐, 避免跳动 */
+.ds-metric, .tabular-nums, [id$="-count"], [id$="-label"], .num{
+  font-variant-numeric:tabular-nums;
+}
+.phone-frame, .phone-screen, .screen{background:var(--ds-bg);}
+
+/* 焦点可见性: 键盘/遥控器/无障碍场景必须看得见焦点, 鼠标点击不显示 */
+:focus-visible{
+  outline:2px solid var(--ds-brand-600);
+  outline-offset:2px;
+  border-radius:var(--ds-r-ctl);
+}
+button, [role="button"], .bs-item, a{
+  transition:transform var(--ds-dur) var(--ds-ease),
+             background-color var(--ds-dur) var(--ds-ease),
+             color var(--ds-dur) var(--ds-ease),
+             box-shadow var(--ds-dur) var(--ds-ease);
+}
+/* 按压反馈: 仅在有明确可点语义的元素上缩放, 徽标/角标不缩(否则抖) */
+button:active:not([data-media-badge]):not([data-media-replace]):not(.red-dot),
+[role="button"]:active,
+.bs-item:active,
+.fab:active{ transform:scale(.975); }
+.fab:active{ transform:scale(.93); }
+
+/* ---------------------------------------------------------------------------
+ * 3. 头部 / 底栏 / FAB
+ * -------------------------------------------------------------------------*/
+/* 头部: 半透明毛玻璃 + 1px 分割线。滚动内容从下方"透上来", 页面层次立刻清楚,
+   同时省掉 shadow-sm 那条硬阴影线(它和毛玻璃叠加会变成双线)。 */
+.screen > .sticky{
+  background:rgba(255,255,255,.82);
+  -webkit-backdrop-filter:saturate(180%) blur(14px);
+  backdrop-filter:saturate(180%) blur(14px);
+  border-bottom:1px solid var(--ds-line);
+  box-shadow:none;
+}
+/* 部分老 WebView 不支持 backdrop-filter: 退化为接近不透明的白, 不牺牲可读性 */
+@supports not ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){
+  .screen > .sticky{background:rgba(255,255,255,.97);}
+}
+/* 屏内标题(如"车型手册""数据中心")统一字号/字重/字距 */
+.screen > .sticky h2{
+  font-size:var(--ds-fs-title);
+  font-weight:700;
+  letter-spacing:-.01em;
+  color:var(--ds-text-1);
+}
+/* 头部里的"返回"热区抬到 40px, 现场戴手套点得中 */
+.screen > .sticky .back-btn{
+  min-height:40px;
+  margin-left:-8px;
+  padding-left:8px !important;
+  padding-right:10px !important;
+  border-radius:var(--ds-r-ctl);
+}
+
+/* 底部导航: 毛玻璃 + 上方一条柔和投影(替代 1px 灰线的生硬感) */
+.bottom-nav{
+  height:calc(var(--ds-nav-h) + var(--safe-bottom));
+  padding-bottom:var(--safe-bottom);
+  background:rgba(255,255,255,.9);
+  -webkit-backdrop-filter:saturate(180%) blur(16px);
+  backdrop-filter:saturate(180%) blur(16px);
+  border-top:1px solid var(--ds-line);
+  box-shadow:0 -2px 16px rgba(15,23,42,.06);
+}
+.nav-tab{
+  position:relative;
+  min-height:var(--ds-tap);
+  justify-content:center;
+  gap:3px;
+  font-size:var(--ds-fs-caption);
+  color:var(--ds-text-3);
+  border-radius:var(--ds-r-ctl);
+}
+.nav-tab.active{color:var(--ds-brand-600);font-weight:600;}
+/* 选中态: 图标上方 3px 指示条(比整块换色更轻, 不像"贴了张蓝纸") */
+.nav-tab.active::before{
+  content:'';
+  position:absolute;
+  top:2px;left:50%;transform:translateX(-50%);
+  width:18px;height:3px;border-radius:2px;
+  background:var(--ds-brand-600);
+}
+.nav-tab svg{width:23px;height:23px;transition:transform var(--ds-dur) var(--ds-ease);}
+.nav-tab.active svg{transform:translateY(-1px);}
+
+/* 主操作按钮(FAB): 双层阴影产生"浮起"感, 位置避开底栏与手势条 */
+.fab{
+  width:56px;height:56px;
+  bottom:calc(var(--ds-nav-h) + var(--safe-bottom) + 16px);
+  background:linear-gradient(140deg,var(--ds-brand-500),var(--ds-brand-700));
+  box-shadow:0 2px 6px rgba(29,78,216,.24), 0 10px 24px rgba(29,78,216,.30);
+}
+
+/* 滚动区底部留白: 统一按"底栏 + 安全区 + 一点呼吸空间"计算,
+   避免最后一行长列表被 FAB/底栏压住(V10.35.20 起多处各写 pb-24, 数值不一)。 */
+.screen > .scroll-y{padding-bottom:calc(var(--ds-nav-h) + var(--safe-bottom) + 28px);}
+
+/* ---------------------------------------------------------------------------
+ * 4. 卡片 / 列表行 / 分区标题
+ * -------------------------------------------------------------------------*/
+/* 卡片: 统一 16 圆角 + 1px 描边 + 一级阴影。描边比阴影更"现代",
+   且在国产 WebView 上阴影渲染模糊时仍能保住边界。 */
+.screen .bg-white.rounded-xl,
+.screen .bg-white.rounded-2xl,
+.screen .bg-white.rounded-lg{
+  border:1px solid rgba(15,23,42,.045);
+  box-shadow:var(--ds-shadow-1);
+}
+/* 弹层内部不再叠加描边(弹层自身已有边界), 避免双层线 */
+.modal-sheet .bg-white.rounded-xl,
+.modal-center .bg-white.rounded-xl{border:0;box-shadow:none;}
+
+/* 分区标题: 12px 半粗 + 字距, 与正文形成层级差, 不靠加大字号挤空间 */
+.ds-section{
+  display:flex;align-items:center;justify-content:space-between;
+  margin:var(--ds-s5) 0 var(--ds-s2);
+  font-size:var(--ds-fs-sm);
+  font-weight:600;
+  color:var(--ds-text-2);
+  letter-spacing:.01em;
+}
+.ds-section::after{
+  content:'';flex:1 1 auto;height:1px;margin-left:var(--ds-s3);
+  background:linear-gradient(90deg,var(--ds-line),transparent);
+}
+.ds-section:last-child::after{display:none;}
+
+/* 列表行: 右侧 chevron 由 .ds-row 自动生成, 统一"这一行能点"的暗示 */
+.ds-row{position:relative;}
+.ds-row.is-link{padding-right:34px;}
+.ds-row.is-link::after{
+  content:'';position:absolute;right:12px;top:50%;
+  width:8px;height:8px;margin-top:-4px;
+  border-right:1.5px solid var(--ds-text-3);
+  border-bottom:1.5px solid var(--ds-text-3);
+  transform:rotate(-45deg);
+}
+
+/* ---------------------------------------------------------------------------
+ * 5. 表单控件
+ * -------------------------------------------------------------------------*/
+input[type="text"], input[type="password"], input[type="search"],
+input[type="number"], input[type="tel"], input[type="email"],
+textarea, select{
+  border-radius:var(--ds-r-ctl);
+  transition:box-shadow var(--ds-dur) var(--ds-ease),
+             background-color var(--ds-dur) var(--ds-ease),
+             border-color var(--ds-dur) var(--ds-ease);
+}
+input:focus, textarea:focus, select:focus{
+  outline:none;
+  box-shadow:0 0 0 3px rgba(37,99,235,.16);
+}
+input::placeholder, textarea::placeholder{color:var(--ds-text-3);}
+/* 搜索框: 灰底 + 内嵌图标, 聚焦时变白加环, 是移动端最通用的"可搜索"心智 */
+#search-input{
+  border-radius:var(--ds-r-pill);
+  background:var(--ds-surface-2);
+  padding-left:36px;
+}
+
+/* 主按钮 / 次按钮 / 危险按钮: 只在新代码与 .ds-btn 上生效, 不劫持旧内联样式 */
+.ds-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:var(--ds-tap);
+  padding:0 var(--ds-s4);
+  border:0;border-radius:var(--ds-r-ctl);
+  font-size:var(--ds-fs-body);font-weight:600;
+  background:var(--ds-surface-2);color:var(--ds-text-1);
+  box-shadow:var(--ds-shadow-1);
+}
+.ds-btn-primary{
+  background:linear-gradient(180deg,var(--ds-brand-500),var(--ds-brand-600));
+  color:#fff;
+  box-shadow:0 1px 2px rgba(29,78,216,.24), 0 6px 16px rgba(29,78,216,.20);
+}
+.ds-btn-danger{background:var(--ds-danger-bg);color:var(--ds-danger-fg);box-shadow:none;}
+.ds-btn-ghost{background:transparent;box-shadow:none;color:var(--ds-brand-600);}
+.ds-btn[disabled], .ds-btn:disabled{opacity:.5;pointer-events:none;}
+
+/* 胶囊筛选条(chips): 选中用实心浅蓝 + 深蓝字, 未选用描边, 不再两种灰互相争 */
+.ds-chip{
+  display:inline-flex;align-items:center;gap:4px;
+  height:32px;padding:0 12px;
+  border-radius:var(--ds-r-pill);
+  border:1px solid var(--ds-line-strong);
+  background:var(--ds-surface);
+  color:var(--ds-text-2);
+  font-size:var(--ds-fs-sm);font-weight:500;
+  white-space:nowrap;
+}
+.ds-chip.is-active{
+  background:var(--ds-brand-50);
+  border-color:var(--ds-brand-300);
+  color:var(--ds-brand-700);
+  font-weight:600;
+}
+
+/* 分段控件: 二选一视图切换(分级/平铺) */
+.ds-seg{
+  display:inline-flex;padding:3px;gap:2px;
+  background:var(--ds-surface-2);
+  border-radius:var(--ds-r-pill);
+  border:1px solid var(--ds-line);
+}
+.ds-seg > *{
+  height:30px;padding:0 12px;border:0;background:transparent;
+  border-radius:var(--ds-r-pill);
+  font-size:var(--ds-fs-sm);color:var(--ds-text-2);
+  display:inline-flex;align-items:center;gap:4px;
+}
+.ds-seg > .is-active{
+  background:var(--ds-surface);color:var(--ds-brand-700);font-weight:600;
+  box-shadow:var(--ds-shadow-1);
+}
+
+/* 状态标签: 语义色成对, 圆角胶囊, 11px 半粗 —— 状态文字永远配一个色点 */
+.ds-badge{
+  display:inline-flex;align-items:center;gap:4px;
+  height:20px;padding:0 8px;border-radius:var(--ds-r-pill);
+  font-size:var(--ds-fs-caption);font-weight:600;line-height:1;
+  background:var(--ds-info-bg);color:var(--ds-info-fg);
+}
+.ds-badge::before{
+  content:'';width:5px;height:5px;border-radius:50%;background:currentColor;flex:0 0 auto;
+}
+.ds-badge-ok{background:var(--ds-ok-bg);color:var(--ds-ok-fg);}
+.ds-badge-warn{background:var(--ds-warn-bg);color:var(--ds-warn-fg);}
+.ds-badge-danger{background:var(--ds-danger-bg);color:var(--ds-danger-fg);}
+
+/* 数值卡: 大字数值 + 小字单位 + 辅助说明, 用于数据中心/同步中心统计 */
+.ds-metric{font-size:var(--ds-fs-metric);font-weight:700;line-height:1.15;letter-spacing:-.02em;color:var(--ds-text-1);}
+.ds-metric-unit{font-size:var(--ds-fs-sm);font-weight:500;color:var(--ds-text-3);margin-left:2px;}
+.ds-metric-label{font-size:var(--ds-fs-caption);color:var(--ds-text-3);margin-top:2px;}
+
+/* ---------------------------------------------------------------------------
+ * 6. 空白态 / 骨架屏 / 进度
+ * -------------------------------------------------------------------------*/
+.ds-empty{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:var(--ds-s2);
+  padding:48px 24px;
+  color:var(--ds-text-3);
+  font-size:var(--ds-fs-sm);
+  text-align:center;
+}
+.ds-empty strong{font-size:var(--ds-fs-body);font-weight:600;color:var(--ds-text-2);}
+.ds-skeleton{
+  border-radius:var(--ds-r-card);
+  background:linear-gradient(100deg,#eef1f5 30%,#f7f9fc 50%,#eef1f5 70%);
+  background-size:200% 100%;
+  animation:dsShimmer 1.2s linear infinite;
+}
+@keyframes dsShimmer{from{background-position:120% 0;}to{background-position:-20% 0;}}
+
+/* ---------------------------------------------------------------------------
+ * 7. 媒体缩略图 / 图片占位
+ * -------------------------------------------------------------------------*/
+/* 图片加载完成前的灰底占位, 避免白闪; 圆角跟随容器 */
+.scroll-y img, .detail-media img, [data-media-path] img{
+  background:var(--ds-surface-2);
+  object-fit:cover;
+}
+/* 缩略图上的状态徽标/替换按钮: 统一 8px 圆角与描边, 在浅色照片上也看得清 */
+[data-media-badge], [data-media-replace]{
+  border-radius:8px;
+  box-shadow:0 1px 2px rgba(15,23,42,.10), 0 0 0 1px rgba(255,255,255,.55) inset;
+  -webkit-backdrop-filter:blur(2px);
+  backdrop-filter:blur(2px);
+}
+
+/* ---------------------------------------------------------------------------
+ * 8. 弹层 / Toast
+ * -------------------------------------------------------------------------*/
+.modal-sheet{
+  border-radius:var(--ds-r-sheet) var(--ds-r-sheet) 0 0;
+  box-shadow:0 -10px 40px rgba(15,23,42,.20);
+}
+/* 底部弹层顶部加一条 36×4 的抓手, 手势条区域不再"一滑就误触" */
+.modal-sheet::before{
+  content:'';display:block;width:36px;height:4px;margin:8px auto 4px;
+  border-radius:2px;background:var(--ds-line-strong);
+}
+.modal-center{
+  border-radius:var(--ds-r-card);
+  box-shadow:var(--ds-shadow-3);
+}
+.modal-overlay{background:rgba(15,23,42,.42);}
+.toast{
+  border-radius:var(--ds-r-ctl);
+  padding:10px 16px;
+  font-size:var(--ds-fs-sm);
+  box-shadow:var(--ds-shadow-3);
+}
+
+/* ---------------------------------------------------------------------------
+ * 9. 宽屏(PWA / 桌面浏览器)居中呈现
+ * -------------------------------------------------------------------------*/
+@media (min-width: 820px){
+  body{background:linear-gradient(160deg,#eef2f9,#e6ecf6 60%,#eaf0fa);}
+  .phone-frame{
+    max-width:460px;
+    margin:0 auto;
+    height:100vh;
+    height:100dvh;
+    border-radius:24px;
+    box-shadow:0 24px 64px rgba(15,23,42,.18);
+    overflow:hidden;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * 10. 动效降级: 系统开启"减少动态效果"时全部收敛
+ * -------------------------------------------------------------------------*/
+@media (prefers-reduced-motion: reduce){
+  *, *::before, *::after{
+    animation-duration:.001ms !important;
+    animation-iteration-count:1 !important;
+    transition-duration:.001ms !important;
+    scroll-behavior:auto !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * 11. 屏级校准
+ *     只调"密度/尺寸/对齐"这类不改变语义的参数, 不动任何业务类名。
+ * -------------------------------------------------------------------------*/
+
+/* 数据中心 · 导出按钮矩阵: 3 列在 360px 屏上每格只剩 100px, 12px 中文两行会挤;
+   这里把行高抬到 44px 触控下限, 圆角统一, 图标与文字基线对齐, 一眼区分主次。 */
+#screen-data .grid.grid-cols-3{gap:var(--ds-s2);}
+#screen-data .grid.grid-cols-3 > button{
+  min-height:var(--ds-tap);
+  border-radius:var(--ds-r-ctl);
+  font-weight:600;
+  letter-spacing:.01em;
+  line-height:1.2;
+}
+
+/* 同步中心 · 表格: 斑马纹比全描边更轻, 行高 40px 保证手指不点错行 */
+#screen-sync table{border-collapse:separate;border-spacing:0;}
+#screen-sync tbody tr:nth-child(even) td{background:var(--ds-surface-2);}
+#screen-sync td, #screen-sync th{padding-top:10px;padding-bottom:10px;}
+
+/* 车型列表 · 行卡: 左右内边距与圆角统一, 行间 8px 呼吸(原来 6/12 混用, 列表看着抖) */
+#vehicle-list-container > *{margin-bottom:var(--ds-s2);}
+#vehicle-list-container > *:last-child{margin-bottom:0;}
+
+/* 最近查看 · 横向卡片: 统一卡片圆角与"可横滑"的边缘渐隐提示 */
+#recent-list > *{border-radius:var(--ds-r-card);}
+#recent-section{position:relative;}
+
+/* 详情页 · 媒体缩略图: 触控热区抬到 44px 以上, 且明确"可点开大图" */
+#detail-content [data-media-path]{
+  position:relative;
+  min-height:var(--ds-tap);
+  border-radius:var(--ds-r-ctl);
+  overflow:hidden;
+}
+/* 详情页 · 替换按钮: 手指目标 28px 高, 右上角不留缝(贴边更易点, 也不挡缩略图主体) */
+#detail-content [data-media-replace]{
+  min-height:28px;
+  padding-left:8px;padding-right:8px;
+  font-weight:600;
+}
+
+/* 我的页 · 设置行: 行高 52px, 右侧 chevron 统一由 .is-link 提供 */
+#screen-my .bs-item{min-height:52px;}
+
+/* 登录/注册/找回: 表单卡与主按钮加宽到 100%, 输入框 48px 高(现场户外单手操作) */
+#screen-login input, #screen-register input, #screen-forgot input{min-height:48px;}
+#screen-login button[type="submit"], #screen-register button[type="submit"]{min-height:48px;border-radius:var(--ds-r-ctl);}
+
+/* 资源库/COS 浏览器 · 工具栏按钮: 统一为胶囊, 避免一排方角小按钮显得"半成品" */
+#screen-media-library .scroll-x > button,
+#screen-cos .scroll-x > button{border-radius:var(--ds-r-pill);}
+
+/* 打印/导出用: 不输出阴影, 免得 PDF 里出现灰色块 */
+@media print{
+  .screen .bg-white.rounded-xl,
+  .screen .bg-white.rounded-2xl{box-shadow:none;}
+}

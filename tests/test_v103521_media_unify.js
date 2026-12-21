@@ -144,8 +144,9 @@ section('U1 资产身份归一(中文原件名 / 云端哈希名 / 裸名)');
     suf === envS.ML.assetIdentity('media-library/baseline/tcgv_ec0bb6fa76_2.mp4') &&
     suf === envS.ML.assetIdentity('tcgv_ec0bb6fa76_2.mp4'), suf);
   envS.ML.normalizeMediaRefs();
+  /* V10.35.30【口径】规范化产物必须是可删除且托管的 baseline 形态, 不是裸名 */
   check('U1h 带 _2 后缀的引用同样被规范化(不被正则漏掉)',
-    envS.vehicles[0].videoPaths.length === 1 && envS.vehicles[0].videoPaths[0] === 'tcgv_ec0bb6fa76_2.mp4',
+    envS.vehicles[0].videoPaths.length === 1 && envS.vehicles[0].videoPaths[0] === 'media-library/baseline/tcgv_ec0bb6fa76_2.mp4',
     JSON.stringify(envS.vehicles[0].videoPaths));
 })();
 
@@ -215,7 +216,8 @@ section('U4 引用规范化 normalizeMediaRefs');
     JSON.stringify({ changed: dry.changed, v1: env.vehicles[0].videoPaths }));
 
   const real = ML.normalizeMediaRefs();
-  check('U4b 中文原件名被改写为云端真名', env.vehicles[0].videoPaths[0] === HASH_A,
+  check('U4b 中文原件名被改写为云端托管形态(media-library/baseline/)',
+    env.vehicles[0].videoPaths[0] === 'media-library/baseline/' + HASH_A,
     JSON.stringify(env.vehicles[0].videoPaths));
   check('U4c 已在 baseline 形态的不动', env.vehicles[1].videoPaths[0] === '零跑零跑_零跑B10.mp4',
     JSON.stringify(env.vehicles[1].videoPaths));

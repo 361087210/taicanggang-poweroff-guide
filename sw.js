@@ -8,10 +8,11 @@
  * V10.14.3: 新增SKIP_WAITING消息处理(配合页面"立即更新"按钮即时接管) + PNG图标预缓存
  * =========================================================== */
 
-const CACHE_NAME='tcg-poweroff-v10.35.29';
+const CACHE_NAME='tcg-poweroff-v10.35.30';
 const APP_SHELL=[
   './demo.html',
   './css/app.css',
+  './css/design-system.css',
   './js/00-progress.js',
   './js/00-upload-center.js',
   './js/00-bootstrap.js',

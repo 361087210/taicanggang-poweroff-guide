@@ -504,18 +504,31 @@ function mediaPathsFor(v, kind, rows){
   const key = isVideo ? 'videoPaths' : 'photoPaths';
   const base = (v && Array.isArray(v[key])) ? v[key] : [];
   const all = rows || _regStore();
-  const dead = {};
+  /* V10.35.30【口径统一 C1】墓碑与去重一律按"资产身份"判定, 不再按完整 path 字符串。
+   * 同一段视频在四份数据里有多种形态(vehicle_videos/<车型>/x.mp4、
+   * media-library/baseline/tcgv_x.mp4、裸名 tcgv_x.mp4), 旧版 dead[p] 只认登记表那一种
+   * 字符串, 于是: ① 墓碑打在 baseline 形态上, 引用里的中文原件名照样显示(删除不生效);
+   * ② 同身份两条引用并列出现(一云端一待入库)。照片身份=完整路径, 行为不变。 */
+  const deadIds = {};
   const extra = [];
   Object.keys(all).forEach(function(p){
     const r = all[p];
     if(!r || !r.path) return;
     if((r.kind === 'video') !== isVideo) return;
-    if(r.deletedAt || r.purgedAt){ dead[p] = true; return; }
+    if(r.deletedAt || r.purgedAt){ deadIds[_assetIdentity(p)] = true; deadIds[_assetIdentity(r.path)] = true; return; }
     if(v && String(r.vehicleId) === String(v.id)) extra.push(p);
   });
   const out = [];
-  base.forEach(function(p){ if(p && !dead[p] && out.indexOf(p) < 0) out.push(p); });
-  extra.forEach(function(p){ if(out.indexOf(p) < 0) out.push(p); });
+  const outIds = {};
+  const push = function(p){
+    if(!p) return;
+    const id = _assetIdentity(p);
+    if(deadIds[id] || outIds[id]) return;
+    outIds[id] = 1;
+    out.push(p);
+  };
+  base.forEach(push);
+  extra.forEach(push);
   return out;
 }
 
@@ -2153,6 +2166,17 @@ function applyBackupSnapshot(snap){
 
 /* ---------------- 软/硬删除选择弹层 ---------------- */
 
+/** 详情页发起替换时带上的车型(避免共享媒体再弹一次选车) */
+let _replaceOwnerHint = null;
+
+/** 详情页「替换」入口: 已知是哪台车的媒体, 直接锁定归属后走同一条替换链路 */
+function detailReplace(path, vehicleId){
+  if(!_canEdit()){ _toast('仅组长可替换资源'); return; }
+  if(!path){ _toast('未选择资源'); return; }
+  _replaceOwnerHint = (vehicleId == null) ? null : vehicleId;
+  replaceFlow(path);
+}
+
 function ensureDeleteChoice(){
   let el = document.getElementById('ml-delete-choice');
   if(el) return el;
@@ -2161,7 +2185,7 @@ function ensureDeleteChoice(){
   el.className = 'modal-overlay';
   el.innerHTML = '<div class="modal-sheet" style="max-height:78vh">' +
     '<div class="flex items-center justify-between px-4 py-3 border-b border-gray-100">' +
-      '<div class="text-sm font-medium">移出资源库</div>' +
+      '<div class="text-sm font-medium">这份媒体要如何处理</div>' +
       '<button onclick="MediaLibrary.closeDeleteChoice()" class="text-gray-400 text-xl leading-none">×</button>' +
     '</div>' +
     '<div class="p-4">' +
@@ -2171,6 +2195,11 @@ function ensureDeleteChoice(){
          去车型详情看到图片还在(软删除不动 payload), 会误判成删除没生效/三端不同步。 */
       '<div id="ml-del-owners" class="hidden mt-3 text-[11px] leading-relaxed rounded-xl bg-amber-50 text-amber-700 px-3 py-2"></div>' +
       '<div class="mt-4 space-y-2">' +
+        /* V10.35.30 需求5: 删除前先给「替换」这条路 —— 现场多数"删掉"其实是"传错了",
+           换成新文件比删了再补传更省事, 而且旧文件不会丢, 交给回收站决定软删还是硬删。 */
+        '<button onclick="MediaLibrary.replaceChosen()" ' +
+          'class="w-full py-3 px-3 rounded-xl bg-emerald-50 text-left text-sm text-emerald-700">' +
+          '<b>替换文件</b><span class="block text-[11px] text-emerald-500 mt-0.5">换成新的照片/视频；新文件上传成功后，原文件移入回收站，再由你决定软删除或硬删除</span></button>' +
         '<button onclick="MediaLibrary.softDeleteChosen()" ' +
           'class="w-full py-3 px-3 rounded-xl bg-blue-50 text-left text-sm text-blue-700">' +
           '<b>软删除</b><span class="block text-[11px] text-blue-500 mt-0.5">移入回收站，只解除引用；文件保留，可随时恢复</span></button>' +
@@ -2202,7 +2231,7 @@ function openDeleteChoice(path){
     if(owners.length){
       const names = owners.map(function(o){ return o.display || ('车型 ' + o.id); }).join('、');
       ov.textContent = '仍有 ' + owners.length + ' 个车型在用这张媒体：' + names +
-        '。软删除只是让它在资源库列表里隐藏，车型详情的照片/视频板块仍会显示；彻底删除会同时从这些车型里摘除引用。';
+        '。替换时需先选择算在哪台车；软删除只是让它在资源库列表里隐藏，车型详情的照片/视频板块仍会显示；彻底删除会同时从这些车型里摘除引用。';
       ov.classList.remove('hidden');
     }else{
       ov.textContent = '';
@@ -2217,6 +2246,12 @@ function closeDeleteChoice(){
   if(el) el.classList.remove('show');
   _delChoicePath = '';
   _delChoiceName = '';
+}
+
+function replaceChosen(){
+  const path = _delChoicePath;
+  closeDeleteChoice();
+  if(path) replaceFlow(path);
 }
 
 function softDeleteChosen(){
@@ -2602,6 +2637,20 @@ function decorateVehicleMedia(vehicle){
         openPath(p);
       };
       tile.appendChild(btn);
+      /* V10.35.30 需求5: 详情页也能替换 —— 组长的发现路径几乎都在车型详情,
+         让他先去资源库找同一条媒体再替换, 是把两步并成一步的反面。 */
+      if(_canEdit() && !tile.querySelector('[data-media-replace]')){
+        const rb = document.createElement('button');
+        rb.type = 'button';
+        rb.setAttribute('data-media-replace', '1');
+        rb.className = 'absolute top-1 right-1 z-10 px-1.5 py-0.5 rounded text-[10px] bg-amber-50 text-amber-700';
+        rb.textContent = '替换';
+        rb.onclick = function(ev){
+          if(ev && ev.stopPropagation) ev.stopPropagation();
+          detailReplace(p, v && v.id);
+        };
+        tile.appendChild(rb);
+      }
     });
     if(v && v.id != null){
       const ps = { total: 0, missing: 0, shared: 0, lowRes: 0 };
@@ -3387,7 +3436,12 @@ function _canonicalVideoRef(p){
   let key = '';
   try{ key = _cosKeyFor(s); }catch(e){ key = ''; }
   const m = _CLOUD_VIDEO_KEY_RE.exec(key || '');
-  return m ? m[1] : s;
+  /* V10.35.30【口径统一 C1】规范化必须产出"可删除路径"。
+   * 旧版返回裸名 tcgv_x.mp4, 而 _isLibraryPath() 只认 vehicle_(images|videos)/ 与
+   * media-library/baseline/*.mp4 —— 规范化把引用改成了资源库自己都不管理的形态:
+   * 台账按 _assetIdentity 归并成 1 条, 视图按完整字符串去重仍显示 2 条。
+   * 这里统一产出上传成功写回的 baseline 托管形态(与真实 COS key 完全一致)。 */
+  return m ? ('media-library/baseline/' + m[1]) : s;
 }
 
 function normalizeMediaRefs(opts){
@@ -3541,67 +3595,175 @@ function refreshBadges(){
 function openRecycleBin(){ return openTrash(); }
 
 /* ============================================================
- * V10.29.2 原地替换（仅 COS 托管资产）
+ * V10.35.30 需求5 「替换文件」（删除前的第三选项）
  * ------------------------------------------------------------
- * 流程: 备份旧对象(公有读拉回 → 传到 media-library/history/) →
- *       覆盖上传新文件 → 失败则用备份内容还原原键。
- * 为什么不用 COS copyObject: 已部署 STS policy 不含 CopyObject 动作
- *   (最小权限), 且桶公有读使"拉回再传"零额外授权, 语义等价。
+ * 现场诉求: 组长发现某个车型的照片/视频传错了, 现在的路只有"删掉再补传",
+ *   删完车型详情会缺一块, 且旧文件被彻底删掉后无法反悔。
+ * 新语义(与旧版原地覆盖不同):
+ *   ① 新文件按正常上传通道入库(生成新键, COS 直传/飞书回退与资源库上传同一条链路);
+ *   ② 旧文件**不覆盖、不物理删除** —— 写回收站记录 + 登记表墓碑, 视图立刻隐藏;
+ *   ③ 旧文件是软删还是硬删, 由组长在回收站里决定(软删可恢复, 硬删才真正清 COS);
+ *   ④ 全程先上传成功再动旧文件, 上传失败不动旧资产, 不会出现"换了一半"。
  * ============================================================ */
+
+/** 文件 → 'photo' | 'video' | ''（替换必须同类型, 否则板块会错位） */
+function _fileKind(file){
+  const n = String((file && file.name) || '');
+  const t = String((file && file.type) || '');
+  if(/^video\//.test(t) || /\.(mp4|mov|m4v|webm|avi|mkv|3gp)$/i.test(n)) return 'video';
+  if(/^image\//.test(t) || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(n)) return 'photo';
+  return '';
+}
+
+/**
+ * 替换可行性判定（纯函数, 供单测）
+ * @returns {{ok:boolean, reason:string, shared:boolean}}
+ */
+function planReplaceMedia(path, oldKind, newKind, ownerCount){
+  if(!path) return { ok: false, reason: 'no-path', shared: false };
+  if(!newKind) return { ok: false, reason: 'unknown-file', shared: false };
+  if(oldKind && newKind !== oldKind) return { ok: false, reason: 'kind-mismatch', shared: false };
+  return { ok: true, reason: '', shared: (Number(ownerCount) || 0) > 1 };
+}
+
+/** 替换失败原因 → 面向组长的中文说明 */
+function replaceReasonText(reason, oldKind){
+  const k = oldKind === 'video' ? '视频' : '照片';
+  if(reason === 'kind-mismatch') return '替换文件类型不符：这里需要' + k + '，请重新选择';
+  if(reason === 'unknown-file') return '无法识别该文件类型，请选择图片或视频';
+  if(reason === 'no-path') return '未选择要替换的资源';
+  return '无法替换：' + reason;
+}
+
 function replaceFlow(path){
   if(!_canEdit()){ _toast('仅组长可替换资源'); return; }
-  if(!window.TCG_COS || typeof window.TCG_COS.upload !== 'function'){ _toast('COS 未配置'); return; }
-  if(!_cosManaged(path)){ _toast('仅 COS 直传资产支持替换'); return; }
-  const input = document.createElement('input');
-  input.type = 'file';
-  input.id = 'ml-replace-input';
-  input.style.display = 'none';
-  input.addEventListener('change', function(){
-    if(input.files && input.files.length) onReplaceFile(path, input.files[0]);
-  });
-  document.body.appendChild(input);
+  if(!path){ _toast('未选择资源'); return; }
+  const asset = allAssets().find(function(a){ return a.path === path; });
+  const kind = (asset && asset.kind) || (_videoLike(path) ? 'video' : 'photo');
+  let input = document.getElementById('ml-replace-input');
+  if(!input){
+    input = document.createElement('input');
+    input.type = 'file';
+    input.id = 'ml-replace-input';
+    input.style.display = 'none';
+    document.body.appendChild(input);
+  }
+  /* accept 跟着被替换的资产走: 替换视频只让选视频, 从入口就挡住类型错配 */
+  input.accept = kind === 'video' ? 'video/*' : 'image/*';
+  input.value = '';
+  input.onchange = function(){
+    const f = input.files && input.files[0];
+    if(f) onReplaceFile(path, f);
+  };
   input.click();
 }
 
-async function onReplaceFile(path, file){
-  if(!_canEdit()){ _toast('仅组长可替换资源'); return; }
-  if(!window.TCG_COS || typeof window.TCG_COS.upload !== 'function'){ _toast('COS 未配置'); return; }
-  if(!_cosManaged(path)){ _toast('仅 COS 直传资产支持替换'); return; }
-  _toast('正在替换 ' + (file && file.name || '') + ' …');
-  let backupKey = '';
-  try{
-    /* 1. 备份旧对象: 公有读拉回原字节, 传到 history 前缀 (STS policy 放行 media-library/) */
-    const oldUrl = _assetUrl(path);
-    const oldRes = await fetch(oldUrl);
-    if(!oldRes.ok) throw new Error('旧文件读取失败 HTTP ' + oldRes.status);
-    const oldBlob = await oldRes.blob();
-    backupKey = 'media-library/history/' + String(path).split('/').slice(1).join('/') + '.' + Date.now() + '.bak';
-    await window.TCG_COS.upload({ key: backupKey, blob: oldBlob, mime: oldBlob.type || 'application/octet-stream' });
-    /* 2. 覆盖上传新文件(同名同键, 对象被新内容替换) */
-    await window.TCG_COS.upload({ key: path, blob: file, mime: file.type || 'application/octet-stream' });
-    _toast('替换成功，旧版本已备份到 history');
-  }catch(err){
-    console.warn('[资源库] 替换失败', err);
-    /* 3. 失败还原: 用备份内容覆盖回原键, 尽力保住旧版本 */
-    if(backupKey){
-      try{
-        const bakRes = await fetch(_cosPublicUrlOf(backupKey));
-        if(bakRes.ok){
-          await window.TCG_COS.upload({ key: path, blob: await bakRes.blob(), mime: bakRes.headers && bakRes.headers.get('content-type') || 'application/octet-stream' });
-        }
-      }catch(e2){ console.warn('[资源库] 还原失败', e2); }
-    }
-    _toast('替换失败: ' + ((err && err.message) || err));
+/** 多车型共用同一份媒体时, 让组长明确"这次替换算在哪台车上" */
+function _pickVehicleForReplace(owners, cb){
+  if(!owners.length){ cb(null); return; }
+  if(owners.length === 1){ cb(owners[0]); return; }
+  let el = document.getElementById('ml-replace-owner');
+  if(!el){
+    el = document.createElement('div');
+    el.id = 'ml-replace-owner';
+    el.className = 'modal-overlay';
+    el.addEventListener('click', function(e){ if(e.target === el) el.classList.remove('show'); });
+    document.body.appendChild(el);
   }
+  el.innerHTML = '<div class="modal-sheet" style="max-height:70vh">' +
+    '<div class="flex items-center justify-between px-4 py-3 border-b border-gray-100">' +
+      '<div class="text-sm font-medium">这份媒体被多台车共用，替换算在哪台车</div>' +
+      '<button onclick="document.getElementById(\'ml-replace-owner\').classList.remove(\'show\')" ' +
+        'class="text-gray-400 text-xl leading-none">×</button>' +
+    '</div>' +
+    '<div class="p-3 space-y-2 overflow-auto">' +
+      owners.map(function(o, i){
+        return '<button data-replace-owner="' + i + '" class="w-full text-left px-3 py-2.5 rounded-xl bg-gray-50 text-sm text-gray-800">' +
+          esc(o.display || ('车型' + o.id)) + '</button>';
+      }).join('') +
+    '</div></div>';
+  el.querySelectorAll('[data-replace-owner]').forEach(function(btn){
+    btn.onclick = function(){
+      const i = Number(btn.getAttribute('data-replace-owner')) || 0;
+      el.classList.remove('show');
+      cb(owners[i] || null);
+    };
+  });
+  el.classList.add('show');
 }
 
-/** COS 公有读直链（history 备份等未登记对象也适用; 与 TCG_COS.publicUrl 同构） */
-function _cosPublicUrlOf(key){
-  try {
-    const base = (window.TCG_CONFIG && window.TCG_CONFIG.MEDIA_COS_BASE) || '';
-    if(!base) return '';
-    return base.replace(/\/+$/, '') + '/' + String(key).split('/').map(encodeURIComponent).join('/');
-  } catch(e){ return ''; }
+/**
+ * 换文件主体: 先上传新文件 → 成功后旧文件进回收站。
+ * @param {string} path 被替换的旧路径(媒体登记表口径)
+ * @param {File} file 新文件
+ */
+async function onReplaceFile(path, file){
+  if(!_canEdit()){ _toast('仅组长可替换资源'); return; }
+  if(!path || !file){ _toast(replaceReasonText('no-path')); return; }
+  const asset = allAssets().find(function(a){ return a.path === path; });
+  const oldKind = (asset && asset.kind) || (_videoLike(path) ? 'video' : 'photo');
+  const newKind = _fileKind(file);
+  const owners = _ownersOf(path, { baselineOnly: true });
+  const plan = planReplaceMedia(path, oldKind, newKind, owners.length);
+  if(!plan.ok){ _toast(replaceReasonText(plan.reason, oldKind)); return; }
+  /* 车型归属: 基线引用优先; 只有登记表归属(纯上传资产)时退回登记行 */
+  const reg = registryRow(path) || {};
+  const candidates = owners.length ? owners : (reg.vehicleId != null
+    ? [{ id: reg.vehicleId, display: reg.display || ('车型' + reg.vehicleId) }] : []);
+  if(!candidates.length){ _toast('这份媒体没有归属车型，无法确定替换给谁'); return; }
+  const hint = _replaceOwnerHint;
+  _replaceOwnerHint = null;
+  let pick = candidates;
+  if(hint != null){
+    const hit = candidates.filter(function(o){ return String(o.id) === String(hint); });
+    if(hit.length) pick = hit;
+  }
+  /* 用 Promise 把"选归属车型 → 上传 → 旧件进回收站"整条链包起来,
+   * 调用方 await onReplaceFile 就能拿到真正的完成时刻(测试与进度提示都依赖这点)。 */
+  await new Promise(function(done){
+    _pickVehicleForReplace(pick, function(owner){
+      if(!owner){ done(); return; }
+      const target = _vehicles().find(function(v){ return String(v.id) === String(owner.id); });
+      if(!target){ _toast('归属车型已不存在，请先修正引用'); done(); return; }
+      Promise.resolve(_doReplaceMedia(path, file, oldKind, target, owners)).then(done, function(){ done(); });
+    });
+  });
+}
+
+async function _doReplaceMedia(path, file, oldKind, target, owners){
+  const before = Object.keys(registryRows());
+  const prevTarget = _uploadTarget;
+  let uploaded = false;
+  try{
+    /* 复用资源库上传通道: COS 直传/飞书回退、判重、登记、云端标记、进度弹窗全部同一套实现。
+     * 这里不重写一份上传逻辑, 否则又是一个"两个入口两种行为"的分裂点。 */
+    _uploadTarget = target;
+    await onUploadFiles([file]);
+    uploaded = true;
+  }catch(e){
+    uploaded = false;
+  }finally{
+    _uploadTarget = prevTarget;
+  }
+  if(!uploaded){ _toast('替换失败：新文件没能上传，原文件保持不动'); return; }
+  const added = Object.keys(registryRows()).filter(function(p){ return before.indexOf(p) < 0; });
+  const newPath = added.find(function(p){
+    const r = registryRow(p) || {};
+    return r.kind === oldKind && String(r.vehicleId) === String(target.id);
+  }) || added[0] || '';
+  if(!newPath){
+    _toast('新文件与资源库里已有内容重复（未新增资产），原文件保持不动');
+    return;
+  }
+  /* 旧文件: 进回收站 + 写墓碑 → 车型视图立刻只显示新文件;
+   * 物理删除一律不在这一步做, 由组长在回收站里决定软删/硬删。 */
+  const effectiveOwners = owners.length ? owners : [{ id: target.id, display: target.display }];
+  moveToTrash(path, 'replaced', oldKind, effectiveOwners);
+  registryTombstone(path, 'replaced', effectiveOwners, oldKind);
+  _scheduleRegistrySync();
+  try{ render(); }catch(e){}
+  try{ notifyMediaChange('media-replaced'); }catch(e){}
+  _toast('已替换为「' + String(file.name || '').slice(-20) + '」，原文件已移入回收站');
 }
 
 /* ================= V10.33.0 需求3: COS 页人为干预 =================
@@ -4075,7 +4237,13 @@ window.MediaLibrary = {
   indexState: indexState,
   ensureIndex: ensureIndex,
   replaceFlow: replaceFlow,
-  onReplaceFile: onReplaceFile
+  onReplaceFile: onReplaceFile,
+  /* V10.35.30 需求5: 删除前置「替换文件」的纯逻辑与文案, 供单测直接引用 */
+  replaceChosen: replaceChosen,
+  detailReplace: detailReplace,
+  planReplaceMedia: planReplaceMedia,
+  replaceReasonText: replaceReasonText,
+  _fileKind: _fileKind
 };
 
 })();
