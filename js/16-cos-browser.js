@@ -552,22 +552,55 @@
     el('cos-reassign-cancel').onclick = function () { panel.classList.remove('show'); panel.innerHTML = ''; };
     el('cos-reassign-ok').onclick = function () {
       var vid = el('cos-reassign-sel').value;
-      var r = null;
-      try {
-        r = window.MediaLibrary && MediaLibrary.onCosObjectReassigned
-          ? MediaLibrary.onCosObjectReassigned(key, vid) : null;
-      } catch (e) { r = { ok: false, error: (e && e.message) || String(e) }; }
-      if (!r || r.ok === false) {
-        /* V10.35.20 需求3: 台账返回 detail 时(如"目标车型不在当前台账")直接给现场看,
-         * 旧版只显示 vehicle_not_found 这类码, 组长无法判断是选错车还是数据没刷新。 */
-        toast('改归属失败：' + ((r && (r.detail || r.error)) || '台账未就绪'));
-        return;
-      }
-      panel.classList.remove('show');
-      panel.innerHTML = '';
-      toast('已改归属到「' + (r.display || vid) + '」，并已排入云端同步');
-      closePreviewEl();
-      refresh();
+      var okBtn = el('cos-reassign-ok');
+      var write = function () {
+        var r = null;
+        try {
+          r = window.MediaLibrary && MediaLibrary.onCosObjectReassigned
+            ? MediaLibrary.onCosObjectReassigned(key, vid) : null;
+        } catch (e) { r = { ok: false, error: (e && e.message) || String(e) }; }
+        if (!r || r.ok === false) {
+          /* V10.35.20 需求3: 台账返回 detail 时(如"目标车型不在当前台账")直接给现场看,
+           * 旧版只显示 vehicle_not_found 这类码, 组长无法判断是选错车还是数据没刷新。 */
+          toast('改归属失败：' + ((r && (r.detail || r.error)) || '台账未就绪'));
+          return;
+        }
+        panel.classList.remove('show');
+        panel.innerHTML = '';
+        /* V10.35.26 需求3: 台账没有该对象时会顺手建档, 必须让现场知道这次是"新建登记",
+         * 而不是静默写一行, 否则误传已删 key 会留下幽灵登记。 */
+        toast(r.registeredNew
+          ? ('该文件此前没有登记记录，已登记并挂到「' + (r.display || vid) + '」')
+          : ('已改归属到「' + (r.display || vid) + '」，并已排入云端同步'));
+        closePreviewEl();
+        refresh();
+      };
+      /* V10.35.26 需求3 前置校验: 先把"云端对象是否还在"问一次服务端。
+       * 只有明确 404(桶里真没有)才拦; 网络/权限异常一律放行, 不能因为 head 失败就让改归属不可用。 */
+      /* V10.35.28 需求3: 中文/特殊字符 key 必须走服务端 head 判定。
+       * TCG_COS.head 在 Android 上走原生适配层, 对含中文或括号的 key 容易返回"不存在",
+       * V10.35.26 引入的 404 前置拦截会把正常文件判成"云端已经找不到这个文件",
+       * 现场表现就是"选中媒体后更改归属车型一直失败"。这里与删除链路统一改用 serverHead。 */
+      var headF = (window.TCG_COS && typeof window.TCG_COS.serverHead === 'function')
+        ? window.TCG_COS.serverHead
+        : ((window.TCG_COS && typeof window.TCG_COS.head === 'function') ? window.TCG_COS.head : null);
+      if (!headF) { write(); return; }
+      if (okBtn) okBtn.disabled = true;
+      headF(key).then(function (h) {
+        if (okBtn) okBtn.disabled = false;
+        /* V10.35.28: serverHead 只在服务端确认 404 时给 exists:false(其它异常是 502 走 catch),
+         * 老部署不带 status, 所以用 definitelyMissing 兜住; 明确的 404 才拦, 其余一律放行。 */
+        var missing = h && h.exists === false && (h.definitelyMissing === true ||
+          h.status == null || Number(h.status) === 404);
+        if (missing) {
+          toast('云端已经找不到这个文件（可能在其它设备被删除），请刷新列表后重试');
+          return;
+        }
+        write();
+      }).catch(function () {
+        if (okBtn) okBtn.disabled = false;
+        write();
+      });
     };
   }
 

@@ -197,7 +197,7 @@ function makeSyncSandbox(role, opts) {
 
 // 注入真实源码块(统一出口 + 五个目标函数; 网络依赖由沙箱桩提供)
 const GATE_BLOCKS = [
-  'DEFAULT_FEISHU_CONFIG', '_INJECTED_SECRETS_CACHE', 'getFeishuCfg', 'feishuCfgReady',
+  'DEFAULT_FEISHU_CONFIG', '_INJECTED_SECRETS_CACHE', 'getFeishuCfg', 'feishuCfgReady', '_feishuStatusText',
   'loadFeishuConfig', '_syncUploadPipeline', 'doSyncDownload', 'checkCloudDataUpdate',
   'exportSyncConfig',
 ];

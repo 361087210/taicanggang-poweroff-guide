@@ -48,6 +48,13 @@ function _activateScreen(id){
   if(id==='screen-vehicles')renderVehicleList();
   if(id==='screen-data')renderDataList();
   if(id==='screen-my')renderMemberList();
+  /* V10.35.25 需求4/5: 资源库是合并台账(静态索引 + 车型实时引用 + 媒体登记表),
+   * 车型详情 / COS 页改过引用或归属后, 这里如果还用上次缓存, 就会出现"刚在 COS
+   * 改完, 回资源库还是老样子"的三端不一致观感。每次进页面都用现有索引重算一次,
+   * 不重新拉云端(COS 页自己的刷新负责拉), 用户操作零等待。 */
+  if(id==='screen-media-library'&&window.MediaLibrary&&typeof MediaLibrary.refresh==='function'){
+    try{ MediaLibrary.refresh(false); }catch(e){}
+  }
   const showNav=['screen-vehicles','screen-data','screen-media-library','screen-cos','screen-my'].includes(id);
   document.getElementById('bottom-nav').style.display=showNav?'flex':'none';
   document.getElementById('fab-add').style.display=(id==='screen-vehicles'&&canEdit())?'flex':'none';
@@ -127,7 +134,19 @@ function showScreen(id){
   if(MAIN_TAB_SCREENS.includes(id)){
     navReset();
   }
+  /* V10.35.24 需求6: 反馈诊断要靠"用户从哪一页进来"定位板块,
+   * 但进入反馈页后 active 永远是 screen-feedback 本身 —— 切页前先记住来源,
+   * 否则建议板块永远只能看到"问题反馈", 等于没有现场信息。 */
+  if(id==='screen-feedback'&&state.screen&&state.screen!=='screen-feedback'){
+    try{ window.__fbEntryScreen=state.screen; }catch(e){}
+  }
   _activateScreen(id);
+  /* V10.35.24 需求6: 反馈表单只在 initFeedbackPage() 渲染一次,
+   * 之后无论从哪一页进来都不会重渲染 —— 建议条会一直停在"首次进入时"的结论上。
+   * 这里只刷新建议条(不动用户已填内容), 让建议跟着来源页走。 */
+  if(id==='screen-feedback'&&typeof window.refreshFeedbackSuggestion==='function'){
+    try{ window.refreshFeedbackSuggestion(); }catch(e){}
+  }
 }
 
 /**

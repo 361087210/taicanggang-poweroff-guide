@@ -1807,7 +1807,7 @@ function invalidateDataFolderCache(){
 }
 
 // ===================== APP VERSION & UPDATE =====================
-const APP_VERSION='10.35.23';
+const APP_VERSION='10.35.29';
 /* V10.35.13 版本回滚一致性守卫
  * 问题: 历史版本管理器只能下载旧 APK / 按 tag 部署旧网页, 但旧版网页/Service Worker
  *   缓存仍可能命中新版本资源, 造成"版本号回去了、界面/功能还是新的"或新旧模块混用;

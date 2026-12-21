@@ -141,3 +141,13 @@ docs/参考资料/
 
 # 打包产物（scripts/pack_sts_service.py 输出，不入库）
 build/
+
+# ===== V10.35.29 收敛发布: 本地辅助工程与临时产物不入库 =====
+# miniapp/(小程序验算工程, 含 node_modules 约565MB) 与 llm-console/(模型调试台, 约279MB)
+# 均为本地辅助工具, 非线上交付物; .npmrc 仅本地镜像配置; temp_* 为本地门禁日志。
+/miniapp/
+/llm-console/
+/.npmrc
+/temp_*.txt
+scripts/optimize_images.ps1
+scripts/generate_miniapp_data.js

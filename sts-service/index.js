@@ -231,7 +231,7 @@ exports.main_handler = async (event) => {
             logAudit(event);
             return json(200, { ok: true, key, exists: true, status: r.status });
           } catch (e) {
-            if (e && e.status === 404) { logAudit(event); return json(200, { ok: true, key, exists: false }); }
+            if (e && e.status === 404) { logAudit(event); return json(200, { ok: true, key, exists: false, status: 404 }); }
             throw e;
           }
         }

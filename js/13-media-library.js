@@ -21,17 +21,20 @@
 const INDEX_URL = 'media_library.json';
 const PAGE_SIZE = 50;            // 每页条数(分页渲染, 控制 DOM 规模; 旧版是一次性 400 条)
 const STATUS_META = {
-  missing: { label: '缺失', cls: 'bg-red-50 text-red-600' },
-  shared:  { label: '共享', cls: 'bg-amber-50 text-amber-700' },
-  unfiled: { label: '未归类', cls: 'bg-violet-50 text-violet-700' },
-  remote:  { label: '云端', cls: 'bg-blue-50 text-blue-600' },
-  ok:      { label: '正常', cls: 'bg-green-50 text-green-700' },
-  'new':   { label: '新增', cls: 'bg-sky-50 text-sky-700' },
-  orphan:  { label: '孤儿', cls: 'bg-gray-100 text-gray-600' },
+  /* V10.35.26 需求4: 每个异常标签配一句人话解释(hint), 行内以 title 展示。
+   * 旧版只有「待入库」有 title, 而现场最常见的「缺失」(真机 329 项里 70 项)没有任何解释,
+   * 组长只能看到红色「缺失」两个字, 不知道是文件丢了还是登记对不上。 */
+  missing: { label: '缺失', cls: 'bg-red-50 text-red-600', hint: '云端台账里查不到这条登记记录, 不等于文件丢了: 先点「更多 → 核对云端」再判断' },
+  shared:  { label: '共享', cls: 'bg-amber-50 text-amber-700', hint: '同一份文件被多台车共用, 删除前先确认其它车型是否还要用' },
+  unfiled: { label: '未归类', cls: 'bg-violet-50 text-violet-700', hint: '文件在桶里但没有归属车型: 可改归属把它挂到一台车上' },
+  remote:  { label: '云端', cls: 'bg-blue-50 text-blue-600', hint: '只在云端存在, 本机索引里没有: 点这一行可直接预览云端原件' },
+  ok:      { label: '正常', cls: 'bg-green-50 text-green-700', hint: '云端有原件, 本机引用正常' },
+  'new':   { label: '新增', cls: 'bg-sky-50 text-sky-700', hint: '只在这台手机, 还没上传到云端' },
+  orphan:  { label: '孤儿', cls: 'bg-gray-100 text-gray-600', hint: '文件所在目录没有对应车型, 可能车型已删除或改名' },
   /* V10.26.5: 车型 ↔ 资源 对不上的三类（统一进"断链"筛选） */
-  unowned: { label: '无主目录', cls: 'bg-orange-50 text-orange-700' },
-  renamed: { label: '改名失配', cls: 'bg-rose-50 text-rose-700' },
-  nomedia: { label: '无素材', cls: 'bg-slate-100 text-slate-600' }
+  unowned: { label: '无主目录', cls: 'bg-orange-50 text-orange-700', hint: '资源目录找不到对应车型(车型可能被删或改名)' },
+  renamed: { label: '改名失配', cls: 'bg-rose-50 text-rose-700', hint: '文件改过名, 车型引用还指向旧名字: 用「更多 → 核对云端」统一' },
+  nomedia: { label: '无素材', cls: 'bg-slate-100 text-slate-600', hint: '该车型在资源库里没有任何素材' }
 };
 /* V10.32.2: hot=true 的几项常驻筛选条, 其余收进「更多筛选」, 避免 10 个 chip 横向挤成一排 */
 const FILTERS = [
@@ -337,6 +340,20 @@ function _regStore(){
   }catch(e){ rows = {}; }
   _regCache = rows;
   return _regCache;
+}
+
+/**
+ * V10.35.29 需求5【三处互通】: 强制丢弃内存缓存并从 localStorage 重读登记表。
+ * 旧版 _regCache 一旦建立就再不复位, 只有 mediaRegistrySync/mediaRegistryPull 会
+ * 覆盖它 —— 于是"从备份恢复登记表""回收站恢复后手工修正本地存储""另一台设备推送
+ * 后本机直接读 localStorage"这些路径, 页面上的资源库/回收站角标仍展示旧台账,
+ * 现场表现就是「回收站清空了却还显示 0 项之外的旧数据」「恢复后要重启 App 才生效」。
+ * 这里提供显式复位入口, 由恢复/导入/回收站等破坏性刷新点调用;
+ * 返回值是重读后的最新行集, 调用方可直接用于重渲染。
+ */
+function reloadRegistry(){
+  _regCache = null;
+  return _regStore();
 }
 
 function _regSave(markDirty){
@@ -1781,7 +1798,15 @@ function toggleTrash(){
 
 function trashRowHtml(t){
   const reason = t.reason === 'vehicle_cascade' ? '车型删除级联' : '手动删除';
-  const vs = (t.vehicles || []).map(function(x){ return x && (x.display || x.id); }).filter(Boolean).join('、');
+  /* V10.35.24 需求4: 回收站行显示**当前真实引用**, 不是入队那一刻的快照。
+   * 软删除不动车型 payload, 所以这里多数情况仍能查到车型 —— 让组长一眼看出
+   * "这张图其实还在车型详情里", 避免以为删了没生效。快照只在已无引用时兜底展示。 */
+  const _live = _ownersOf(t.path, { baselineOnly: true }) || [];
+  const vs = _live.length
+    ? ('仍被 ' + _live.map(function(x){ return x.display || ('车型 ' + x.id); }).join('、') + ' 引用')
+    : ((t.vehicles || []).length
+        ? ((t.vehicles || []).map(function(x){ return x && (x.display || x.id); }).filter(Boolean).join('、') + '（已无引用）')
+        : '无车型引用');
   const when = new Date(t.at || Date.now());
   /* V10.31.2 需求2: 回收站每一行也带缩略图 —— 之前只有文件名+路径文字,
    * 现场根本认不出是哪张图; 软删除只解除引用不删文件, 所以这里仍可出图,
@@ -2142,6 +2167,9 @@ function ensureDeleteChoice(){
     '<div class="p-4">' +
       '<div class="text-sm text-gray-800 break-all" id="ml-del-name"></div>' +
       '<div class="text-[11px] text-gray-400 mt-1 break-all" id="ml-del-path"></div>' +
+      /* V10.35.24 需求4/5: 共享媒体必须在这里讲清「谁还在用」, 否则组长在资源库移出后,
+         去车型详情看到图片还在(软删除不动 payload), 会误判成删除没生效/三端不同步。 */
+      '<div id="ml-del-owners" class="hidden mt-3 text-[11px] leading-relaxed rounded-xl bg-amber-50 text-amber-700 px-3 py-2"></div>' +
       '<div class="mt-4 space-y-2">' +
         '<button onclick="MediaLibrary.softDeleteChosen()" ' +
           'class="w-full py-3 px-3 rounded-xl bg-blue-50 text-left text-sm text-blue-700">' +
@@ -2168,6 +2196,19 @@ function openDeleteChoice(path){
   const p = document.getElementById('ml-del-path');
   if(n) n.textContent = _delChoiceName;
   if(p) p.textContent = path;
+  const ov = document.getElementById('ml-del-owners');
+  if(ov){
+    const owners = _ownersOf(path) || [];
+    if(owners.length){
+      const names = owners.map(function(o){ return o.display || ('车型 ' + o.id); }).join('、');
+      ov.textContent = '仍有 ' + owners.length + ' 个车型在用这张媒体：' + names +
+        '。软删除只是让它在资源库列表里隐藏，车型详情的照片/视频板块仍会显示；彻底删除会同时从这些车型里摘除引用。';
+      ov.classList.remove('hidden');
+    }else{
+      ov.textContent = '';
+      ov.classList.add('hidden');
+    }
+  }
   el.classList.add('show');
 }
 
@@ -2324,12 +2365,27 @@ function rowHtml(a){
   const meta = [];
   if(a.vehicleText) meta.push(esc(a.vehicleText));
   if(a.sizeText) meta.push(esc(a.sizeText));
-  if(a.cloudState === 'present') meta.push('云端✓');
-  else if(a.cloudState === 'absent') meta.push('云端✗');
+  /* V10.35.25 需求4: 这两个记号现场没人看得懂, 挂 title 让人点开就知道含义
+   * V10.35.27: 手机上 title 压根不弹(只能长按/无悬浮), 改成点一下直接出说明; title 留给桌面端 */
+  /* V10.35.29 需求4: status=remote 的行本身就叫「云端」, 再挂一个「云端✓」
+   * 会出现"云端 云端"两个重复标记(真机 上汽名爵 tcgv_104bb1ef84.mp4 即如此),
+   * 组长看不出差别。云端记号只给"有本地引用的正常行"补。 */
+  if(a.status !== 'remote' && a.cloudState === 'present') meta.push('<span title="云端有原件, 换台设备也能看" ' +
+    'onclick="event.stopPropagation();MediaLibrary.explainTag(\'cloud-present\')">云端✓</span>');
+  else if(a.cloudState === 'absent') meta.push('<span title="本机登记过, 但云端已无原件" ' +
+    'onclick="event.stopPropagation();MediaLibrary.explainTag(\'cloud-absent\')">云端✗</span>');
   const tags = [];
-  if(abnormal) tags.push('<span class="ml-tag ' + st.cls + '">' + esc(st.label) + '</span>');
-  if(a.status === 'new') tags.push('<span class="ml-tag ' + st.cls + '">待入库</span>');
-  if(a.lowRes) tags.push('<span class="ml-tag bg-fuchsia-50 text-fuchsia-700">低清' + (a.resText ? ' ' + esc(a.resText) : '') + '</span>');
+  if(abnormal) tags.push('<span class="ml-tag ' + st.cls + '"' +
+    (st.hint ? ' title="' + esc(st.hint) + '" onclick="event.stopPropagation();MediaLibrary.explainTag(\'' + esc(a.status) + '\')"' : '') +
+    '>' + esc(st.label) + '</span>');
+  if(a.status === 'new') tags.push('<span class="ml-tag ' + st.cls +
+    '" title="只在这台手机, 还没上传到云端; 上传后换设备也能看" ' +
+    'onclick="event.stopPropagation();MediaLibrary.explainTag(\'new\')">待入库</span>');
+  /* V10.35.29 需求4: 同一段素材的多次上传(_2/_3)不是重复行, 标记出来让组长看懂 */
+  if(a.variantTotal > 1) tags.push('<span class="ml-tag bg-cyan-50 text-cyan-700" ' +
+    'onclick="event.stopPropagation();MediaLibrary.explainTag(\'variant\')">同源第' + a.variantIndex + '版</span>');
+  if(a.lowRes) tags.push('<span class="ml-tag bg-fuchsia-50 text-fuchsia-700" ' +
+    'onclick="event.stopPropagation();MediaLibrary.explainTag(\'lowRes\')">低清' + (a.resText ? ' ' + esc(a.resText) : '') + '</span>');
   return '<div class="ml-row' + (a.path === _focusPath ? ' is-focus' : '') + '" ' +
     'data-ml-key="' + esc(a.path) + '" ' +
     'onclick="MediaLibrary.preview(\'' + esc(a.path) + '\')">' +
@@ -2423,7 +2479,54 @@ function allAssets(){
   const list = merged.concat(orphans).filter(function(a){
     return a && a.path && !isTrashed(a.path) && !isPurged(a.path) && !_regDead(a.path);
   });
-  return _applyKnownCloudState(list);
+  return _markVideoVariants(_applyKnownCloudState(list));
+}
+
+/* ============================================================
+ * V10.35.29 需求4【同一段视频出现两行: 一个"云端"一个"待入库"】
+ * ------------------------------------------------------------
+ * 现状: _assetIdentity 会把 tcgv_<hex>_2.mp4 认成合法哈希视频(而不是待入库),
+ * 但它与 tcgv_<hex>.mp4 是两个**云端真实对象名**, 不能合并 —— 桶里确实存了两份。
+ * 旧版对这种情况没有任何提示, 组长在"车辆详情 → 资源库"里看到同一段片子的两条记录,
+ * 一条标「云端」一条标「云端✓」或「待入库」, 自然认为系统重复显示了。
+ * 这里给同一 stem 的多版本打上"同源第 N 版"标记, 让现场一眼看出:
+ * 是同一次素材的多次上传, 云端确实各存一份, 不是列表去重失败。
+ * 注意: 只做标记, 绝不合并/删除 —— merge 掉会造成云端有对象但台账无对应行。
+ * ============================================================ */
+const _VIDEO_STEM_RE = new RegExp('^tcgv_([0-9a-f]{6,})(?:_(\\d+))?\\.' + _VIDEO_EXT_ALT + '$', 'i');
+function _videoStem(path){
+  const name = String(path || '').split('/').pop();
+  const m = _VIDEO_STEM_RE.exec(name);
+  if(!m) return '';
+  return 'tcgv_' + String(m[1]).toLowerCase();
+}
+/** 给同一 stem 的多版本视频补 {variantStem, variantIndex, variantTotal}; 单版本不动 */
+function _markVideoVariants(list){
+  const arr = Array.isArray(list) ? list : [];
+  const buckets = {};
+  arr.forEach(function(a){
+    if(!a || !a.path) return;
+    if(!_videoLike(a.path)) return;
+    const stem = _videoStem(a.path);
+    if(!stem) return;
+    (buckets[stem] = buckets[stem] || []).push(a);
+  });
+  Object.keys(buckets).forEach(function(stem){
+    const group = buckets[stem];
+    if(group.length < 2) return;
+    /* 版本序按文件名里的 _N 排, 无后缀(主版本)算第 1 版 */
+    group.sort(function(x, y){
+      const nx = _VIDEO_STEM_RE.exec(String(x.path).split('/').pop()) || [];
+      const ny = _VIDEO_STEM_RE.exec(String(y.path).split('/').pop()) || [];
+      return (Number(nx[2] || 1)) - (Number(ny[2] || 1));
+    });
+    group.forEach(function(a, i){
+      a.variantStem = stem;
+      a.variantIndex = i + 1;
+      a.variantTotal = group.length;
+    });
+  });
+  return arr;
 }
 
 /* ============================================================
@@ -2645,6 +2748,16 @@ function pagerHtml(total, pages){
 }
 
 /* 当前筛选/搜索/车型收窄后的完整列表(分页与总数都以此为准) */
+/* V10.35.28 需求4/5: "只看这台车"作用域内的资产 —— 统计卡与列表必须共用同一口径。
+ * 旧版统计卡直接 statsOf(allAssets()), 于是从车辆详情进资源库时, 顶部写着"330 资产 / 52 视频",
+ * 下面列表却只有 5 项, 组长会以为"这台车有两个视频"(其实就是全库数被当成了本车数)。 */
+function scopedAssets(){
+  const list = allAssets();
+  if(!_vehicleFocus) return list;
+  return list.filter(function(a){
+    return a && (a.vehicles || []).some(function(x){ return x && String(x.id) === String(_vehicleFocus.id); });
+  });
+}
 function filteredAssets(){
   let list = _filter === 'broken' ? brokenRows(_data) : filterAssets(allAssets(), _filter, _query);
   if(_vehicleFocus){
@@ -2656,6 +2769,88 @@ function filteredAssets(){
 }
 
 /* 计数 + 列表 + 分页; 搜索时只重画这一段, 避免整页重建导致输入框失焦 */
+
+/** V10.35.24 需求4: 状态口径说明 —— 现场"一个在云端、一个待入库"看不懂, 把标签翻译成人话 */
+let _legendDismissed = false;
+let _legendDismissedKey = '';
+/* V10.35.26 需求4: 图例"知道了"的失效指纹 —— 只对当时的缺口数量有效。
+ * 旧版 _legendDismissed 一旦置 true 就整个会话不再提示, 组长关掉以后哪怕又冒出 70 项缺失,
+ * 也再看不到口径说明, 只能重启 App。 */
+function _legendKeyOf(list){
+  const arr = Array.isArray(list) ? list : [];
+  let m = 0, n = 0;
+  arr.forEach(function(a){ if(!a) return; if(a.status === 'missing') m++; else if(a.status === 'new') n++; });
+  return m + ':' + n;
+}
+/* 只有"缺口变多"才重新提示: 现场关掉说明后, 若只是清理掉一部分(数量变少)不该再弹一遍;
+ * 但缺失从 3 变 70 还静默, 就等于把口径说明永久藏起来。 */
+function _legendGrew(k){
+  const a = String(k || '0:0').split(':');
+  const b = String(_legendDismissedKey || '0:0').split(':');
+  return (parseInt(a[0], 10) || 0) > (parseInt(b[0], 10) || 0) ||
+         (parseInt(a[1], 10) || 0) > (parseInt(b[1], 10) || 0);
+}
+let _legendLastKey = '';
+function _statusLegendHtml(list){
+  const k = _legendKeyOf(list);
+  if(_legendDismissed && _legendGrew(k)) _legendDismissed = false;
+  if(_trashMode || _legendDismissed) return '';
+  const arr = Array.isArray(list) ? list : [];
+  const hasMissing = arr.some(function(a){ return a && a.status === 'missing'; });
+  const hasNew = arr.some(function(a){ return a && a.status === 'new'; });
+  /* V10.35.26 需求4/5: 云端✓ / 云端✗ 与"同一段视频只算一条"的说明也收到这里,
+   * 保证资源库里所有记号只有一处口径, 不再出现两段图例打架。 */
+  const hasAbsent = arr.some(function(a){ return a && a.cloudState === 'absent'; });
+  if(!hasMissing && !hasNew && !hasAbsent) return '';
+  /* 只在"真的渲染出图例"时记指纹: 正常页(不渲染)不能覆盖, 否则点「知道了」会记成 0:0,
+   * 下一屏只要出现 1 项缺口就被当成"缺口变多"重新弹, 等于没关掉。 */
+  _legendLastKey = k;
+  const parts = [];
+  /* 云端✓ 是正常态, 只要有列表就解释一句, 避免现场把✓当成"已备份完成" */
+  parts.push('<b>云端✓</b>：云端有原件，换台设备也能看');
+  if(hasMissing) parts.push('<b>缺失</b>：云端台账里查不到这条登记记录，不等于文件丢了，先点「更多 → 核对云端」再判断');
+  if(hasNew) parts.push('<b>待入库</b>：只在这台手机有引用、还没上传，云端台账还没登记，上传后换设备也能看');
+  if(hasAbsent) parts.push('<b>云端✗</b>：本机登记过，但云端已无原件');
+  parts.push('同一段视频只算一条，不同来源已合并');
+  return '<div style="margin:8px 12px 0;padding:9px 12px;border-radius:10px;background:#f3f4f6;color:#4b5563">' +
+      '<div style="font-size:11px;line-height:1.7">' + parts.join('<br>') + '</div>' +
+      '<button onclick="MediaLibrary.dismissLegend()" style="margin-top:6px;font-size:11px;color:#2563eb;background:none;padding:0">知道了</button>' +
+    '</div>';
+}
+
+function dismissLegend(){
+  _legendDismissed = true;
+  _legendDismissedKey = _legendLastKey || '';
+  try{ render(); }catch(e){}
+}
+
+/* V10.35.27: 手机端 title 不弹、图例点「知道了」后当场无处再查 —— 两种随时可查的入口:
+ * ① 点行内任何状态标签/云端记号 → 直接弹这句话; ②「更多」里重看整段口径说明。 */
+const CLOUD_HINTS = {
+  'cloud-present': '云端有原件, 换台设备也能看(不代表已经备份完成)',
+  'cloud-absent': '本机登记过这条, 但云端已经找不到原件: 先点「更多 → 核对云端」',
+  /* V10.35.27: 「低清」不是 STATUS_META 里的状态, 单独一条, 否则点它没反应 */
+  'lowRes': '画面分辨率偏低: 手机上看还行, 投屏或放大到大屏会糊, 建议重拍或换原件',
+  /* V10.35.29 需求4: 同源多版本的解释 —— 现场最容易误判成"重复显示" */
+  'variant': '同一段素材上传过多次, 云端各存一份(文件名带 _2/_3): 不是列表重复显示; 抖音等场景建议保留最终版, 其余可删'
+};
+function tagHint(key){
+  if(CLOUD_HINTS[key]) return CLOUD_HINTS[key];
+  const st = STATUS_META[key];
+  return (st && st.hint) ? st.hint : '';
+}
+function explainTag(key){
+  const h = tagHint(key);
+  if(!h) return;
+  showToast(h, { duration: 5200 });
+}
+/* 图例被关掉后重新展开: 只复位关闭态, 不改缺口指纹, 避免下次再被误判成"缺口变多" */
+function showLegend(){
+  _legendDismissed = false;
+  _legendDismissedKey = '';
+  _legendLastKey = '';
+  try{ render(); }catch(e){}
+}
 
 function listBlockHtml(){
   /* 「断链」是纯派生的诊断行(无主目录/改名失配/无素材), 不参与媒体分页索引 */
@@ -2677,6 +2872,7 @@ function listBlockHtml(){
       (shown.length > PAGE_SIZE ? ' · 第 ' + (_page + 1) + '/' + pages + ' 页' : '') +
       ' · 索引生成 ' + esc(((_data && _data.generatedAt) || '').replace('T', ' ').slice(0, 16)) +
     '</div>' +
+    _statusLegendHtml(shown) +
     '<div class="ml-list" id="ml-list">' + (cap.map(rowHtml).join('') || empty) + '</div>' +
     pagerHtml(shown.length, pages);
 }
@@ -2692,26 +2888,40 @@ function bodyHtml(){
   if(!_data){
     return '<div class="mx-4 mt-6 text-center text-sm text-gray-400">' + (_loading ? '正在加载资源索引…' : '点击刷新加载') + '</div>';
   }
-  const st = statsOf(allAssets(), []);
+  /* V10.35.28 需求4: 统计卡跟随"只看这台车", 与列表同口径; 否则顶部 330/52 会和下面 5 项打架 */
+  const scopeList = scopedAssets();
+  const st = statsOf(scopeList, []);
   const broken = brokenRows(_data);
-  st.broken = broken.length;
+  /* 断链是车型与资源的关系问题, 只在全库视图里统计; 单车视图下显示全库断链会误导 */
+  st.broken = _vehicleFocus ? 0 : broken.length;
 
   /* V10.32.0: 5 个小统计卡横排 → 一张主统计卡（资产/照片/视频三段）+ 仅异常时才出现的告警条。
    * 旧版把 资产/照片/视频/缺失/共享 平铺 5 格，字号被压到 10px，缺失与共享还用两种彩色抢注意力。 */
   const stats = '<div class="ml-stats">' +
-      '<div class="ml-stat ml-stat-main"><b>' + st.total + '</b><span>资产</span></div>' +
+      '<div class="ml-stat ml-stat-main"><b>' + st.total + '</b><span>' + (_vehicleFocus ? '本车资产' : '资产') + '</span></div>' +
       '<div class="ml-stat"><b>' + st.photos + '</b><span>照片</span></div>' +
       '<div class="ml-stat"><b>' + st.videos + '</b><span>视频</span></div>' +
     '</div>';
+  /* V10.35.28 需求4: 明确写出统计范围, 组长不用猜"52 视频"是哪来的 */
+  const scopeNote = _vehicleFocus
+    ? '<div class="px-4 pt-2 text-xs text-gray-500">统计范围：仅「' + esc(_vehicleFocus.display) + '」这一台车 · 全库对照可点下方「全部」退出本车视图</div>'
+    : '';
 
   const alerts = [];
   if(st.missing) alerts.push('<button class="ml-alert is-warn" onclick="MediaLibrary.setFilter(\'missing\')">缺失 ' + st.missing + ' 项</button>');
   if(st.shared) alerts.push('<button class="ml-alert is-info" onclick="MediaLibrary.setFilter(\'shared\')">共享 ' + st.shared + ' 项</button>');
   const alertsHtml = alerts.length ? '<div class="ml-alerts">' + alerts.join('') + '</div>' : '';
 
+  /* V10.35.26 需求4: 图例只保留一处(列表上方 _statusLegendHtml)。
+   * V10.35.25 在统计卡下方又拼过一条四段式图例, 与列表上方那条同时存在时,
+   * 首次进资源库会出现两段互相重复的说明(一段讲云端✓/待入库, 一段讲缺失/待入库),
+   * 现场只会更糊涂。这里删掉本处渲染, 全部口径统一到 _statusLegendHtml。 */
+
   return '' +
-    stats + alertsHtml +
-    (broken.length
+    stats + scopeNote + alertsHtml +
+    /* V10.35.28 需求4: 「车型与资源对不上」是全库视图的诊断, 进了某台车的资源库就与本车无关,
+       继续挂着会被读成"这台车有6处问题"。本车视图只看本车资产, 该类诊断回到全库再看。 */
+    (!_vehicleFocus && broken.length
       ? '<div class="px-4 mt-2"><button onclick="MediaLibrary.setFilter(&quot;broken&quot;)" ' +
         'class="w-full text-left px-3 py-2 rounded-xl bg-amber-50 text-amber-800 text-xs leading-relaxed">' +
         '车型与资源有 ' + broken.length + ' 处对不上：' +
@@ -2737,7 +2947,10 @@ function bodyHtml(){
         (_moreFilters ? '收起' : '更多') + '</button>' +
     '</div>' +
     (_moreFilters
-      ? '<div class="ml-filters-more">' + FILTERS.filter(function(f){ return !f.hot; }).map(function(f){ return chipHtml(f, st); }).join('') + '</div>'
+      ? '<div class="ml-filters-more">' + FILTERS.filter(function(f){ return !f.hot; }).map(function(f){ return chipHtml(f, st); }).join('') +
+          /* V10.35.27: 图例点过「知道了」后, 现场想再核对口径得有地方点 —— 入口放在这里, 不占常驻空间 */
+          '<button onclick="MediaLibrary.showLegend()" class="ml-chip-more">状态说明</button>' +
+        '</div>'
       : '') +
     ((_cloud || _cloudErr)
       ? '<div class="ml-cloud ' + (_cloudErr ? 'is-err' : '') + '">' +
@@ -2860,8 +3073,59 @@ function preview(path){
     (cf && _canEdit()
       ? '<div class="mt-2"><button onclick="MediaLibrary.openDeleteChoice(\'' + esc(a.path) + '\')" ' +
         'class="w-full py-2 rounded-xl bg-red-50 text-sm text-red-600">移出资源库（软删除 / 硬删除）</button></div>'
+      : '') +
+    /* V10.35.24 需求5: 资源库这一端也能改归属, 与 COS 端同一入口同一实现, 避免三端各有一套 */
+    (_canEdit()
+      ? '<div class="mt-2"><button onclick="MediaLibrary.openReassign()" ' +
+        'class="w-full py-2 rounded-xl bg-gray-100 text-sm text-gray-700">改归属车型</button></div>' +
+        '<div id="ml-reassign"></div>'
       : '');
   el.classList.add('show');
+}
+
+/** V10.35.24 需求5: 资源库端改归属 —— 复用 onCosObjectReassigned, 与 COS 端完全同一条链路 */
+function openReassign(){
+  const a = _current;
+  const box = document.getElementById('ml-reassign');
+  if(!a || !box) return;
+  const cur = (a.vehicles && a.vehicles.length === 1) ? String(a.vehicles[0].id) : '';
+  /* V10.35.24 修复: 这里必须用模块内部 _vehicles(), 不存在局部函数 vehiclesList()
+   * （那是导出对象上的方法名）。真机上直接 ReferenceError, 沙箱测试因注入 mock 没抓到。 */
+  const opts = _vehicles().map(function(v){
+    const id = String(v.id);
+    return '<option value="' + esc(id) + '"' + (id === cur ? ' selected' : '') + '>' +
+      esc(v.display || id) + '</option>';
+  }).join('');
+  box.innerHTML = '<div style="margin-top:8px;padding:10px;border-radius:12px;background:#f9fafb">' +
+      '<div style="font-size:12px;color:#374151;margin-bottom:6px">改挂到哪台车？只改归属登记，不动文件本身</div>' +
+      '<select id="ml-reassign-sel" style="width:100%;padding:8px;border:1px solid #e5e7eb;border-radius:8px;font-size:13px">' +
+        opts + '</select>' +
+      '<div style="display:flex;gap:8px;margin-top:8px">' +
+        '<button onclick="MediaLibrary.doReassign()" style="flex:1;padding:8px 0;border-radius:8px;background:#2563eb;color:#fff;font-size:13px">确认改归属</button>' +
+        '<button onclick="document.getElementById(\'ml-reassign\').innerHTML=\'\'" style="padding:8px 12px;border-radius:8px;background:#fff;border:1px solid #e5e7eb;font-size:13px">取消</button>' +
+      '</div></div>';
+}
+
+function doReassign(){
+  const a = _current;
+  if(!a) return;
+  const sel = document.getElementById('ml-reassign-sel');
+  const vid = sel ? parseInt(sel.value, 10) || 0 : 0;
+  if(!vid){ _toast('请选择车型'); return; }
+  const cur = (a.vehicles && a.vehicles.length === 1) ? String(a.vehicles[0].id) : '';
+  if(cur && String(vid) === cur){ _toast('已经挂在这台车上了'); return; }
+  const r = onCosObjectReassigned(a.path, vid);
+  if(r && r.ok){
+    /* V10.35.26 需求3/5: 与 COS 端同一提示口径 —— 新建登记必须说出来 */
+    _toast(r.registeredNew
+      ? ('该文件此前没有登记记录，已登记并挂到 ' + (r.display || vid))
+      : ('已改归属到 ' + (r.display || vid)));
+    try{ closePreview(); }catch(e){}
+    try{ _scheduleRegistrySync(); }catch(e){}
+    try{ render(); }catch(e){}
+  } else {
+    _toast('改归属失败：' + ((r && (r.detail || r.error)) || '未知原因'));
+  }
 }
 
 function closePreview(){
@@ -3454,7 +3718,15 @@ function notifyMediaChange(reason){
   }catch(e){ console.warn('[资源库] COS 联动刷新失败', e && e.message); }
   /* ④ 我的页回收站角标 */
   try{ refreshBadges(); }catch(e){}
-  try{ window.TCG_LAST_MEDIA_CHANGE = { at: Date.now(), reason: why }; }catch(e){}
+  /* V10.35.24 需求6: 只留"最后一次动作"喂不出复现步骤 —— 现场连点两三次操作后,
+   * 反馈里只剩最后一句话。这里维护最近 8 条轨迹(只在内存, 不上行), 供反馈诊断生成步骤。 */
+  try{
+    window.TCG_LAST_MEDIA_CHANGE = { at: Date.now(), reason: why };
+    var _tr = Array.isArray(window.TCG_MEDIA_TRACE) ? window.TCG_MEDIA_TRACE : [];
+    _tr.push({ at: Date.now(), reason: why });
+    if(_tr.length > 8) _tr = _tr.slice(_tr.length - 8);
+    window.TCG_MEDIA_TRACE = _tr;
+  }catch(e){}
 }
 
 /** 车型数据变了要落盘 + 标脏 + 触发上行同步，否则改动只活在内存里 */
@@ -3640,10 +3912,15 @@ function onCosObjectReassigned(key, vehicleId){
   }
   if(hit.indexOf(v) < 0) hit.push(v);
   var rows = _regStore();
+  /* V10.35.26 需求3: 台账里没有这条登记时(COS 桶里存在但从未登记/登记被清),
+   * 改归属会顺手建档。旧版静默写成 manual_fix, 事后无法区分"纠正既有登记"和"新建登记",
+   * 一旦传入已删除的 key 就会留下幽灵行。这里显式标记来源并回传 registeredNew,
+   * 由调用端提示"已登记并挂到 X", 现场能立刻发现异常。 */
+  var _isNewRow = !rows[key];
   rows[key] = Object.assign({}, rows[key] || {}, {
     path: key, kind: kind, vehicleId: v.id, display: v.display || '',
     vehicles: [{ id: v.id, display: v.display || '' }],
-    source: 'manual_fix', at: Date.now()
+    source: _isNewRow ? 'cos_register' : 'manual_fix', at: Date.now()
   });
   delete rows[key].deletedAt;
   delete rows[key].deletedReason;
@@ -3654,7 +3931,9 @@ function onCosObjectReassigned(key, vehicleId){
   /* V10.35.20 需求5: 台账/墓碑写完后必须再广播一次 —— detachVehicleRefs 内部的
    * 广播发生在墓碑写入之前, 那一刻资源库仍能看到旧行(会闪一下"幽灵项")。 */
   try{ notifyMediaChange('registry-written'); }catch(e){}
-  return { ok: true, key: key, kind: kind, vehicleId: v.id, display: v.display || '', vehicles: hit.map(function(x){ return x.id; }) };
+  return { ok: true, key: key, kind: kind, vehicleId: v.id, display: v.display || '',
+    vehicles: hit.map(function(x){ return x.id; }), registeredNew: _isNewRow,
+    detail: _isNewRow ? ('该文件此前没有登记记录, 已登记并挂到「' + (v.display || v.id) + '」') : '' };
 }
 
 window.MediaLibrary = {
@@ -3671,6 +3950,14 @@ window.MediaLibrary = {
   setQuery: setQuery,
   preview: preview,
   closePreview: closePreview,
+  /* V10.35.24 需求4/5: 状态口径说明 + 资源库端改归属(与 COS 端同一条实现) */
+  dismissLegend: dismissLegend,
+  /* V10.35.27: 手机端点标签即出人话说明, 图例关掉后可随时重看 */
+  explainTag: explainTag,
+  tagHint: tagHint,
+  showLegend: showLegend,
+  openReassign: openReassign,
+  doReassign: doReassign,
   copyPath: copyPath,
   exportMissing: exportMissing,
   openVehicle: openVehicle,
@@ -3727,6 +4014,7 @@ window.MediaLibrary = {
   setPage: setPage,
   /* V10.28.2 媒体登记表(运行时单一真源) */
   registryRows: registryRows,
+  reloadRegistry: reloadRegistry,
   /* V10.35.20 需求5: 三处(详情/资源库/COS)变更后统一广播刷新 */
   notifyMediaChange: notifyMediaChange,
   assetIdentity: _assetIdentity,

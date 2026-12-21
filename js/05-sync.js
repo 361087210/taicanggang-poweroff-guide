@@ -887,9 +887,26 @@ function loadFeishuConfig(){
     if(isMemberNow){ saveBtn.classList.add('hidden'); }
     else{ saveBtn.classList.remove('hidden'); }
   }
-  if(st)st.textContent=cfg.appId?'飞书账号已配置 ✓':'未配置飞书账号';
+  if(st)st.textContent=_feishuStatusText(cfg);
   const cv=document.getElementById('sync-cloud-ver');
-  if(cv)cv.textContent=cfg.appId?'已连接 · v'+APP_VERSION:'未连接';
+  /* V10.35.24 需求1: 原来只看 appId 就写"已连接", 与自检的"AppSecret 缺失"直接打架,
+   * 现场会认定自检坏了。云连接文案同样要求凭据完整。 */
+  if(cv){
+    if(feishuCfgReady(cfg,false)) cv.textContent='已连接 · v'+APP_VERSION;
+    else if(cfg&&cfg.appId) cv.textContent='未连接 · 缺 App Secret';
+    else cv.textContent='未连接';
+  }
+}
+
+/**
+ * 飞书配置状态三态文案(V10.35.24 需求1)
+ * 旧文案只有"已配置 ✓ / 未配置"两态, 而 appId 常由内置默认补齐、Secret 才是真正门槛,
+ * 于是出现"界面显示已配置 ✓、同步自检显示 AppSecret 缺失"的自相矛盾。
+ */
+function _feishuStatusText(cfg){
+  if(feishuCfgReady(cfg,false)) return '飞书账号已配置 ✓';
+  if(cfg&&cfg.appId) return '仅 AppID 可用 · 缺 App Secret（备份/大文件同步不可用）';
+  return '未配置飞书账号';
 }
 
 function saveFeishuConfig(){
@@ -910,7 +927,7 @@ function saveFeishuConfig(){
   const cfg={appId,appSecretEnc:encSecret,folder,interval,updatedAt:new Date().toISOString(),_writer:'admin'};
   localStorage.setItem('feishu_config',JSON.stringify(cfg));
   const st=document.getElementById('feishu-status');
-  if(st)st.textContent='飞书账号已配置 ✓';
+  if(st)st.textContent=_feishuStatusText(getFeishuCfg());
   const cv=document.getElementById('sync-cloud-ver');
   if(cv)cv.textContent='已连接 · v'+APP_VERSION;
   showToast('飞书配置已保存');
@@ -3048,7 +3065,11 @@ async function syncSelfCheck(){
   const P = (typeof window !== 'undefined' && window.TCGProgress) ? window.TCGProgress : null;
   _diagBusy = true;
   const rows = [];
-  const add = function(name, ok, detail){ rows.push({ name: name, ok: !!ok, detail: detail || '' }); };
+  /* V10.35.24 需求1: 自检结果分三态(正常/需处理/未检查)。
+   * 旧口径把"因为前置凭据缺失而没做检查"也算成"需处理", 现场看到
+   * 「共 9 项，5 项正常，4 项需处理」会误判成同步坏了, 实际只有 1 项真缺 Secret,
+   * 另外 3 项是它的下游连锁。skip=true 的条目只计入"未检查", 不算异常。 */
+  const add = function(name, ok, detail, opts){ rows.push({ name: name, ok: !!ok, detail: detail || '', skip: !!(opts && opts.skip) }); };
   try {
     if (P) P.open({ title: '云端同步自检', subtitle: '正在检查凭据与云端目录…', timeoutMs:300000, stages: ['飞书凭据', '数据目录', '媒体目录', '本地待上云', '对象存储'] });
 
@@ -3064,7 +3085,7 @@ async function syncSelfCheck(){
       try { token = await getFeishuToken(cfg, false); } catch (e) { token = ''; }
       add('tenant_access_token 获取', !!token, token ? '已获取（有效期约 2 小时，自动续期）' : '获取失败：AppSecret 错误 / 应用未开通云文档权限 / 网络异常');
     } else {
-      add('tenant_access_token 获取', false, '跳过：前置凭据缺失');
+      add('tenant_access_token 获取', false, '未检查：飞书 AppSecret 未配置，取不到访问令牌', { skip: true });
     }
     if (token) {
       /* ---- 2. 数据目录（备份 + 同步数据）---- */
@@ -3130,7 +3151,7 @@ async function syncSelfCheck(){
         add('媒体登记表 media_registry.json', false, '下载失败：' + (e && e.message ? e.message : String(e)));
       }
     } else {
-      add('云端目录检查', false, '跳过：未取得访问凭据');
+      add('云端目录检查', false, '未检查：未取得访问凭据，目录与备份状态本次无法核对', { skip: true });
     }
 
     /* ---- 5. 本地待上云媒体 ---- */
@@ -3193,12 +3214,16 @@ async function syncSelfCheck(){
     if (P) { P.set(95, '对象存储检查完成'); P.stage('对象存储', 'done'); }
 
     /* ---- 输出 ---- */
-    const bad = rows.filter(function(r){ return !r.ok; });
-    const summary = '共 ' + rows.length + ' 项，' + (rows.length - bad.length) + ' 项正常' + (bad.length ? ('，' + bad.length + ' 项需处理') : '');
+    /* V10.35.24 需求1: 三态计数。需处理(bad)只算真正失败项; 未检查(skip)
+     * 单独播报, 不触发失败弹窗 —— 否则"缺一个 Secret"会被放大成"4 项异常"。 */
+    const _c = _diagCount(rows);
+    const bad = _c.bad;
+    const summary = _c.summary;
     _renderDiag(rows, summary);
     if (P) P.set(100, summary);
     if (P) {
-      const detail = rows.map(function(r){ return (r.ok ? '[正常] ' : '[异常] ') + r.name + '：' + r.detail; }).join('\n');
+      const _tag = function(r){ return r.skip ? '[未检查] ' : (r.ok ? '[正常] ' : '[异常] '); };
+      const detail = rows.map(function(r){ return _tag(r) + r.name + '：' + r.detail; }).join('\n');
       if (bad.length) P.fail('同步自检：' + summary, detail); else P.success('同步自检：' + summary, detail);
     }
     addSyncLog('同步自检 ' + summary, bad.length ? 'red' : 'green');
@@ -3210,17 +3235,36 @@ async function syncSelfCheck(){
   } finally {
     _diagBusy = false;
     /* 全绿: 1.6s 后自动收起(不打断用户); 有异常: 保持弹窗打开,
-     * 让用户读完"哪一项异常 + 怎么处理", 由用户手动关闭。 */
-    const _bad = (rows || []).filter(function(r){ return !r.ok; }).length;
+     * 让用户读完"哪一项异常 + 怎么处理", 由用户手动关闭。
+     * V10.35.24: "未检查"不算异常, 不该阻塞弹窗。 */
+    const _bad = (rows || []).filter(function(r){ return !r.ok && !r.skip; }).length;
     if (!_bad) setTimeout(function(){ if (P && P.isOpen && P.isOpen()) P.close(); }, 1600);
   }
+}
+
+/**
+ * 自检结果三态统计(V10.35.24 需求1)
+ * 单列成函数是为了可被回归测试直接调用 —— 旧实现把计数/文案写在
+ * syncSelfCheck 内部, 任何一处口径漂移(漏掉 skip 过滤)都只能靠人工看界面发现。
+ * @param {Array} rows [{ name, ok, skip, detail }]
+ * @returns {{ ok: Array, bad: Array, skipped: Array, summary: string }}
+ */
+function _diagCount(rows){
+  const list = Array.isArray(rows) ? rows : [];
+  const ok = list.filter(function(r){ return r && r.ok; });
+  const bad = list.filter(function(r){ return r && !r.ok && !r.skip; });
+  const skipped = list.filter(function(r){ return r && r.skip; });
+  const summary = '共 ' + list.length + ' 项，' + ok.length + ' 项正常'
+    + (bad.length ? ('，' + bad.length + ' 项需处理') : '')
+    + (skipped.length ? ('，' + skipped.length + ' 项未检查（缺前置凭据）') : '');
+  return { ok: ok, bad: bad, skipped: skipped, summary: summary };
 }
 
 function _renderDiag(rows, summary){
   _lastDiagRows = rows || [];
   const box = document.getElementById('sync-diag-box');
   if (!box) return;
-  const bad = rows.filter(function(r){ return !r.ok; });
+  const bad = rows.filter(function(r){ return !r.ok && !r.skip; });
   const esc = function(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
   let html = '';
   html += '<div class="bg-white rounded-2xl p-4 shadow-sm">';
@@ -3229,8 +3273,10 @@ function _renderDiag(rows, summary){
   html += '<div class="text-xs ' + (bad.length ? 'text-amber-600' : 'text-green-600') + ' mb-2">' + esc(summary) + '</div>';
   html += '<div class="space-y-1.5">';
   rows.forEach(function(r){
+    /* V10.35.24: 未检查用灰点, 与"需处理"的红点区分开 */
+    const dot = r.skip ? 'bg-gray-300' : (r.ok ? 'bg-green-500' : 'bg-red-500');
     html += '<div class="flex items-start gap-2 text-xs leading-relaxed">'
-          + '<span class="mt-1 w-1.5 h-1.5 rounded-full flex-shrink-0 ' + (r.ok ? 'bg-green-500' : 'bg-red-500') + '"></span>'
+          + '<span class="mt-1 w-1.5 h-1.5 rounded-full flex-shrink-0 ' + dot + '"></span>'
           + '<div class="min-w-0"><span class="font-medium text-gray-800">' + esc(r.name) + '</span>'
           + '<span class="text-gray-500"> · ' + esc(r.detail) + '</span></div></div>';
   });
@@ -3243,7 +3289,7 @@ function _renderDiag(rows, summary){
 let _lastDiagRows = null;
 function _diagCopy(){
   const rows = _lastDiagRows || [];
-  const text = rows.map(function(r){ return (r.ok ? '[正常] ' : '[异常] ') + r.name + '：' + r.detail; }).join('\n');
+  const text = rows.map(function(r){ return (r.skip ? '[未检查] ' : (r.ok ? '[正常] ' : '[异常] ')) + r.name + '：' + r.detail; }).join('\n');
   if (!text) { showToast('暂无自检结果'); return; }
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text); }

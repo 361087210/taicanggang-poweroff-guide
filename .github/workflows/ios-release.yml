@@ -128,6 +128,22 @@ jobs:
         working-directory: ./tcg_app
         run: cordova platform add ios@7
 
+      # V10.35.24: platform add 会触发 config.xml 的 after_prepare hook(scripts/patch_projectbuilder.js)。
+      #   该 hook 历史上会无条件创建 platforms/android 目录, 使后续 cordova plugin add
+      #   误判存在 android 平台并抛 "Could not load API for android project"。
+      #   hook 已按真实 android 项目门禁修复, 这里再加硬断言, 复发时直接指出原因。
+      - name: Assert only iOS platform present
+        working-directory: ./tcg_app
+        run: |
+          ls -la platforms
+          if [ -d platforms/android ]; then
+            echo "::error::iOS 构建出现 platforms/android 残留: after_prepare hook 又在非 Android 平台创建了 android 目录"
+            find platforms/android -maxdepth 3 | head -20
+            exit 1
+          fi
+          test -f platforms/ios/cordova/Api.js || { echo "::error::platforms/ios 不是有效 Cordova 项目"; exit 1; }
+          echo "platforms 仅含 ios, 通过"
+
       # 安装跨平台插件(排除 Android-only 的 cordova-plugin-android-permissions)
       - name: Install plugins (iOS-safe)
         working-directory: ./tcg_app

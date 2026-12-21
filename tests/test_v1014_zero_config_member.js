@@ -280,7 +280,7 @@ section('Z7: 【修复A稳定性】localStorage.clear → N次 getFeishuCfg 幂�
 section('Z2: 【修复C琥珀】成员无注入 → 琥珀色警示横幅,提示下载官方签名包');
 {
   const { sandbox, ctx, stubs, bannerEl, run } = makeSandbox('user', { withSecrets: false });
-  injectBlocks(ctx, ['DEFAULT_FEISHU_CONFIG', '_INJECTED_SECRETS_CACHE', 'getFeishuCfg', 'feishuCfgReady', 'loadFeishuConfig', 'saveFeishuConfig']);
+  injectBlocks(ctx, ['DEFAULT_FEISHU_CONFIG', '_INJECTED_SECRETS_CACHE', 'getFeishuCfg', 'feishuCfgReady', '_feishuStatusText', 'loadFeishuConfig', 'saveFeishuConfig']);
   run('loadFeishuConfig()');
   // 横幅要显示 + 琥珀色
   const hasAmber = bannerEl.classList.contains('border-amber-500') ||
@@ -300,7 +300,7 @@ section('Z2: 【修复C琥珀】成员无注入 → 琥珀色警示横幅,提示
 section('Z3: 【修复C绿色】成员有注入 → 绿色横幅 + 输入框只读 + 保存按钮隐藏');
 {
   const { sandbox, ctx, elements, bannerEl, saveBtn, run } = makeSandbox('user', { withSecrets: true });
-  injectBlocks(ctx, ['DEFAULT_FEISHU_CONFIG', '_INJECTED_SECRETS_CACHE', 'getFeishuCfg', 'feishuCfgReady', 'loadFeishuConfig', 'saveFeishuConfig']);
+  injectBlocks(ctx, ['DEFAULT_FEISHU_CONFIG', '_INJECTED_SECRETS_CACHE', 'getFeishuCfg', 'feishuCfgReady', '_feishuStatusText', 'loadFeishuConfig', 'saveFeishuConfig']);
   run('loadFeishuConfig()');
   // 横幅绿色文案
   const hasGreen = bannerEl.classList.contains('border-green-500') ||
@@ -324,7 +324,7 @@ section('Z3: 【修复C绿色】成员有注入 → 绿色横幅 + 输入框只�
 section('Z4: 【修复C蓝色】组长登录 → 蓝色说明横幅 + 输入框可编辑 + 保存按钮显示');
 {
   const { sandbox, ctx, elements, bannerEl, saveBtn, run } = makeSandbox('admin', { withSecrets: true });
-  injectBlocks(ctx, ['DEFAULT_FEISHU_CONFIG', '_INJECTED_SECRETS_CACHE', 'getFeishuCfg', 'feishuCfgReady', 'loadFeishuConfig', 'saveFeishuConfig']);
+  injectBlocks(ctx, ['DEFAULT_FEISHU_CONFIG', '_INJECTED_SECRETS_CACHE', 'getFeishuCfg', 'feishuCfgReady', '_feishuStatusText', 'loadFeishuConfig', 'saveFeishuConfig']);
   run('loadFeishuConfig()');
   const hasBlue = bannerEl.classList.contains('border-blue-500') ||
                   bannerEl.classList.contains('bg-blue-50') ||
@@ -344,17 +344,17 @@ section('Z8: 【修复C样式】横幅三种class状态机正确(绿/琥珀/蓝)
 {
   // 成员+有注入 → 绿
   const sb1 = makeSandbox('user', { withSecrets: true });
-  injectBlocks(sb1.ctx, ['DEFAULT_FEISHU_CONFIG', '_INJECTED_SECRETS_CACHE', 'getFeishuCfg', 'feishuCfgReady', 'loadFeishuConfig']);
+  injectBlocks(sb1.ctx, ['DEFAULT_FEISHU_CONFIG', '_INJECTED_SECRETS_CACHE', 'getFeishuCfg', 'feishuCfgReady', '_feishuStatusText', 'loadFeishuConfig']);
   sb1.run('loadFeishuConfig()');
   const greenBanner = /✅|已内置|零配置|无需|组员账号/.test(sb1.bannerEl.innerHTML || '');
   // 成员+无注入 → 琥珀
   const sb2 = makeSandbox('user', { withSecrets: false });
-  injectBlocks(sb2.ctx, ['DEFAULT_FEISHU_CONFIG', '_INJECTED_SECRETS_CACHE', 'getFeishuCfg', 'feishuCfgReady', 'loadFeishuConfig']);
+  injectBlocks(sb2.ctx, ['DEFAULT_FEISHU_CONFIG', '_INJECTED_SECRETS_CACHE', 'getFeishuCfg', 'feishuCfgReady', '_feishuStatusText', 'loadFeishuConfig']);
   sb2.run('loadFeishuConfig()');
   const amberBanner = /⚠️|警告|未注入|下载官方|签名安装包|请更新/.test(sb2.bannerEl.innerHTML || '');
   // 组长 → 蓝
   const sb3 = makeSandbox('admin', { withSecrets: true });
-  injectBlocks(sb3.ctx, ['DEFAULT_FEISHU_CONFIG', '_INJECTED_SECRETS_CACHE', 'getFeishuCfg', 'feishuCfgReady', 'loadFeishuConfig']);
+  injectBlocks(sb3.ctx, ['DEFAULT_FEISHU_CONFIG', '_INJECTED_SECRETS_CACHE', 'getFeishuCfg', 'feishuCfgReady', '_feishuStatusText', 'loadFeishuConfig']);
   sb3.run('loadFeishuConfig()');
   const blueBanner = /🛠|组长|管理员设置区|管理/.test(sb3.bannerEl.innerHTML || '');
   check('Z8-绿 成员+有注入 → 绿色横幅', greenBanner);
@@ -369,7 +369,7 @@ section('Z9: 【修复C深度防御】组员调用 saveFeishuConfig → 拒绝�
   // 先预置假的输入框值(组员若通过调试绕过disabled想提交)
   sandbox.document.getElementById('feishu-appid').value = '组员瞎填_AppId';
   sandbox.document.getElementById('feishu-secret').value = '组员瞎填_Secret';
-  injectBlocks(ctx, ['DEFAULT_FEISHU_CONFIG', '_INJECTED_SECRETS_CACHE', 'getFeishuCfg', 'feishuCfgReady', 'loadFeishuConfig', 'saveFeishuConfig']);
+  injectBlocks(ctx, ['DEFAULT_FEISHU_CONFIG', '_INJECTED_SECRETS_CACHE', 'getFeishuCfg', 'feishuCfgReady', '_feishuStatusText', 'loadFeishuConfig', 'saveFeishuConfig']);
   run('saveFeishuConfig()');
   // localStorage feishu_config 不应有保存值
   const saved = sandbox.localStorage.getItem('feishu_config');
@@ -383,7 +383,7 @@ section('Z9: 【修复C深度防御】组员调用 saveFeishuConfig → 拒绝�
   sbA.sandbox.document.getElementById('feishu-secret').value = 'secret_admin_ok';
   sbA.sandbox.document.getElementById('feishu-folder').value = 'folder_admin_ok';
   sbA.sandbox.document.getElementById('feishu-interval').value = '60';
-  injectBlocks(sbA.ctx, ['DEFAULT_FEISHU_CONFIG', '_INJECTED_SECRETS_CACHE', 'getFeishuCfg', 'feishuCfgReady', 'loadFeishuConfig', 'saveFeishuConfig']);
+  injectBlocks(sbA.ctx, ['DEFAULT_FEISHU_CONFIG', '_INJECTED_SECRETS_CACHE', 'getFeishuCfg', 'feishuCfgReady', '_feishuStatusText', 'loadFeishuConfig', 'saveFeishuConfig']);
   sbA.run('saveFeishuConfig()');
   const savedA = sbA.sandbox.localStorage.getItem('feishu_config');
   check('Z9-组长 saveFeishuConfig 正常写入并带 _writer=admin 标记',

@@ -1,9 +1,15 @@
 {
-  "version": "10.35.23",
-  "versionCode": 103523,
+  "version": "10.35.29",
+  "versionCode": 103529,
   "apkSize": "16.9MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.23/tcg_poweroff_v10.35.23.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.29/tcg_poweroff_v10.35.29.apk",
   "releaseNotes": [
+    "【V10.35.29】车辆详情→资源库\"一个云端/一个待入库\"双行收敛：视频资产身份归一支持 _2 重传后缀，中文原件名引用进入资源库前自动收敛为云端真名（幂等可回滚）",
+    "【V10.35.28】资源库统计卡按当前范围计数，不再用全库 330 资产冒充本车数量；图例与状态文案去术语",
+    "【V10.35.27】资源库图例不再重复、不再永久静默；改归属登记过程透明化；反馈流程去术语",
+    "【V10.35.26】资源库状态文案改为现场可读懂的说法，三端进页面即重算",
+    "【V10.35.25】资源库状态可读性提升，图例入口补齐",
+    "【V10.35.24】问题反馈 AI 诊断证据前置到首行；同步自检删除队列改三态（排队≠失败）并在真机复核",
     "【V10.35.23】发版工作流修复：Android 回写 version.json 前先丢弃 cordova prepare 副产物并切到最新 main，不再因 unstaged changes 卡在 rebase、也不再从 detached HEAD 推 main 被拒",
     "【V10.35.23】Android 回写加版本回退保护：main 上 version.json 已是更高版本时跳过回写并告警，避免旧 tag 把线上版本号改回去",
     "【V10.35.23】iOS 构建平台收敛：安装插件前把 cordova.platforms 收敛为 ios 并移除 platforms/android，修复 macOS runner 报 Could not load API for android project 导致构建在插件阶段失败",

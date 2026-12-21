@@ -1,6 +1,6 @@
 {
   "name": "taicanggang-poweroff-guide",
-  "version": "10.35.23",
+  "version": "10.35.29",
   "private": true,
   "description": "太仓港商品车断电操作标准化指导平台（PWA + Cordova 安卓/iOS 双端）",
   "license": "Apache-2.0",
@@ -179,6 +179,16 @@
     "test:v103521-media-unify": "node tests/test_v103521_media_unify.js",
     "test:v103522-feedback-diag": "node tests/test_v103522_feedback_diag.js",
     "test:v103523-release-workflow": "node tests/test_v103523_release_workflow.js",
-    "test:v103522-feedback-coverage": "node tests/test_v103522_feedback_coverage.js"
+    "test:v103522-feedback-coverage": "node tests/test_v103522_feedback_coverage.js",
+    "test:v103524-ios-hook": "node tests/test_v103524_ios_hook_isolation.js",
+    "test:v103524-selfcheck": "node tests/test_v103524_selfcheck_tristate.js",
+    "test:v103524-ui-clarity": "node tests/test_v103524_ui_clarity.js",
+    "test:v103524-feedback-ai": "node tests/test_v103524_feedback_ai.js",
+    "test:v103525-legend-entry": "node tests/test_v103525_legend_entry.js",
+    "test:v103526-media-clarity": "node tests/test_v103526_media_clarity.js",
+    "test:v103524-shared-ref": "node tests/test_v103524_shared_ref_clarity.js",
+    "test:v103527-tag-explain": "node tests/test_v103527_tag_explain.js",
+    "test:v103528-scope-stats": "node tests/test_v103528_scope_stats.js",
+    "test:v103529-variant-clarity": "node tests/test_v103529_variant_clarity.js"
   }
 }

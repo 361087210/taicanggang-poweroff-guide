@@ -196,6 +196,17 @@ function renderFeedbackForm() {
           </div>
           <div id="fb-diag-hint" class="mt-2 text-xs text-gray-500 leading-relaxed">提交时会自动采集：当前页面 · 版本/角色 · 媒体台账分布 · 删除队列状态 · 回收站数量 · 最近错误。AI 依据这些证据定位，不用你复述环境。</div>
           <pre id="fb-diag-full" class="hidden mt-2 text-[11px] text-gray-600 bg-gray-50 rounded-lg p-2 max-h-48 overflow-auto whitespace-pre-wrap"></pre>
+          <!-- V10.35.24 需求6: 不让用户在 40 个板块里猜 —— 用当前现场证据给建议, 点一下就能采用 -->
+          <div id="fb-ai-suggest" class="hidden mt-3 rounded-xl bg-blue-50 p-3">
+            <div class="text-xs font-bold text-blue-700">AI 参考建议 <span class="font-normal text-blue-500">(可忽略, 以你的判断为准)</span></div>
+            <div id="fb-ai-cat" class="mt-1 text-sm text-gray-800"></div>
+            <div id="fb-ai-why" class="mt-0.5 text-[11px] text-gray-500 leading-relaxed"></div>
+            <div class="mt-2 flex gap-2">
+              <button onclick="applyFeedbackSuggestion('cat')" class="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs">采用这个板块</button>
+              <button onclick="applyFeedbackSuggestion('steps')" class="px-3 py-1.5 bg-white border border-blue-300 text-blue-700 rounded-lg text-xs">填入复现步骤</button>
+              <button onclick="copyFeedbackPackage()" class="px-3 py-1.5 bg-white border border-gray-300 text-gray-600 rounded-lg text-xs">复制诊断包</button>
+            </div>
+          </div>
         </div>
 
         <!-- 联系方式 -->
@@ -244,7 +255,76 @@ function renderFeedbackForm() {
     </div>
   `;
   document.getElementById('screen-feedback').innerHTML = html;
+  /* V10.35.24: 渲染完再懒刷新建议(采集会读队列/台账, 不能放进模板字符串) */
+  try{ refreshFeedbackSuggestion(); }catch(e){}
 }
+
+/* ---------------- V10.35.24 需求6: 建议条交互 ---------------- */
+window.refreshFeedbackSuggestion = function(){
+  const box = document.getElementById('fb-ai-suggest');
+  if(!box) return;
+  let sug = null;
+  try{ sug = (window.TCGFeedbackDiag && TCGFeedbackDiag.suggest) ? TCGFeedbackDiag.suggest() : null; }catch(e){ sug = null; }
+  const catEl = document.getElementById('fb-ai-cat');
+  const whyEl = document.getElementById('fb-ai-why');
+  if(!sug || !sug.category){
+    /* 没有把握就不猜: 隐藏建议条, 而不是给一个错板块把 AI 归类带偏 */
+    box.classList.add('hidden');
+    if(catEl) catEl.textContent = '';
+    if(whyEl) whyEl.textContent = '';
+    window.__fbSuggestion = null;
+    return;
+  }
+  box.classList.remove('hidden');
+  if(catEl) catEl.textContent = sug.category;
+  if(whyEl) whyEl.textContent = '依据: ' + sug.why;
+  window.__fbSuggestion = sug;
+};
+
+window.applyFeedbackSuggestion = function(kind){
+  const sug = window.__fbSuggestion;
+  if(!sug) return;
+  if(kind === 'cat'){
+    if(!sug.category) return;
+    if(typeof selectFeedbackCategory === 'function') selectFeedbackCategory(sug.category);
+    try{ toast('已采用建议板块，可随时改动'); }catch(e){}
+    return;
+  }
+  if(kind === 'steps'){
+    const ta = document.getElementById('fb-description');
+    if(!ta) return;
+    /* 只在描述为空时填入: 用户已经自己写过的内容绝不覆盖 */
+    if(String(ta.value || '').trim()){
+      try{ toast('描述已填写，未覆盖；可手动参考诊断里的步骤'); }catch(e){}
+      return;
+    }
+    const steps = Array.isArray(sug.steps) ? sug.steps : [];
+    ta.value = steps.map(function(x, i){ return (i + 1) + '. ' + x; }).join('\n');
+    /* updateDescCounter 定义在 window 上, 不是函数声明 —— 直接判 window 上的引用, 避免 ReferenceError */
+    if(typeof window.updateDescCounter === 'function') window.updateDescCounter();
+    try{ toast('已填入复现步骤，可直接编辑'); }catch(e){}
+  }
+};
+
+window.copyFeedbackPackage = function(){
+  const sug = window.__fbSuggestion || {};
+  let diag = '';
+  try{ diag = (window.TCGFeedbackDiag && TCGFeedbackDiag.collect) ? TCGFeedbackDiag.collect() : ''; }catch(e){ diag = ''; }
+  let text = '';
+  try{
+    text = (window.TCGFeedbackDiag && TCGFeedbackDiag.buildPackage)
+      ? TCGFeedbackDiag.buildPackage({ category: sug.category, why: sug.why, steps: sug.steps, diag: diag })
+      : diag;
+  }catch(e){ text = diag; }
+  const done = function(){ try{ toast('诊断包已复制，可直接粘贴给组长/飞书'); }catch(e){} };
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(done, done); return; }
+  }catch(e){}
+  try{
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); done();
+  }catch(e){ try{ toast('复制失败，请展开「现场诊断」手动复制'); }catch(_){} }
+};
 
 window.updateDescCounter = function() {
   const v = document.getElementById('fb-description').value.length;
@@ -556,6 +636,124 @@ const DIAG_CONTEXT_MAX = 1800;
 })();
 
 /** 把诊断上下文压成固定格式文本(AI 侧按行解析, 别改键名不加说明) */
+
+/* ===========================================================
+ * V10.35.24 需求6: 反馈「AI 智能化集中度 / 成熟度」增强
+ *   现场问题不是"诊断字段太少", 而是:
+ *     1) 用户仍要自己在 40 个细分板块里猜该选哪个 —— 选错, AI 归类就错;
+ *     2) 用户被要求写"操作步骤", 但现场记不住, 于是复现步骤长期为空;
+ *     3) 诊断文本只能"看", 没法一段贴进飞书。
+ *   这里补三件事(纯函数, 便于单测):
+ *     _fbSuggestCategory(ev) 证据 -> 建议板块 + 理由
+ *     _fbReproSteps(ev)      证据 -> 复现步骤(可编辑, 不强制)
+ *     _fbBuildPackage(...)   合成"一句话可粘贴"的诊断包
+ * =========================================================== */
+
+/** 页面 id -> 人话(复现步骤里用, 用户看得懂) */
+function _fbScreenLabel(screenId){
+  const M = {
+    'screen-vehicles': '车型列表',
+    'screen-vehicle-detail': '车辆详情页',
+    'screen-media-library': '资源库',
+    'screen-cos': 'COS 页面',
+    'screen-my': '我的',
+    'screen-login': '登录页',
+    'screen-feedback': '问题反馈'
+  };
+  return M[String(screenId || '')] || (screenId ? String(screenId) : '未知页面');
+}
+
+/** 证据 -> { category, why } ; 拿不准就返回 null(不猜板块, 让用户自己选) */
+function _fbSuggestCategory(ev){
+  ev = ev || {};
+  const qErr = Number(ev.qErr || 0);
+  const qPend = Number(ev.qPend || 0);
+  /* ⚠️ regRows 未传(undefined) ≠ 台账 0 行: 前者是"没采到", 后者才是异常证据。
+   * 旧写法 Number(ev.regRows || 0) 会把空证据当成"台账为空", 于是任何调用都给出建议 —— 等于瞎猜。 */
+  const regKnown = (ev.regRows !== undefined && ev.regRows !== null);
+  const regRows = regKnown ? Number(ev.regRows || 0) : null;
+  const trashN = Number(ev.trashMediaN || 0) + Number(ev.trashVehicleN || 0);
+  const cosReady = ev.cosReady !== false;
+  const screen = String(ev.screenId || '');
+  const reason = String((ev.lastChange && ev.lastChange.reason) || '');
+
+  if(qErr > 0) return { category: '云同步与COS / 云端删除未生效', why: '删除队列有 ' + qErr + ' 项清理失败, 云端可能仍有残留文件' };
+  /* 台账 0 行排在回收站之前: 回收站有条目通常是用户自己删的(正常), 台账整体 0 行才是"本地数据不完整"的强异常 */
+  if(regKnown && regRows === 0) return { category: '媒体与资源库 / 资源库台账', why: '本地媒体台账 0 行(未加载), 归属与状态只能靠车辆引用推断' };
+  if(trashN > 0) return { category: '媒体与资源库 / 媒体删除与回收站', why: '回收站当前有 ' + trashN + ' 项, 问题很可能与删除/恢复路径有关' };
+  if(!cosReady) return { category: '云同步与COS / COS页面浏览', why: 'COS 通道未就绪, 云端读写能力本次不可用' };
+  if(qPend > 0) return { category: '媒体与资源库 / 媒体删除与回收站', why: '删除队列有 ' + qPend + ' 项待后台清理(正常排队并非故障, 但会让列表看起来不同步)' };
+  if(screen === 'screen-media-library') return { category: '媒体与资源库 / 资源库台账',
+    why: '问题发生在资源库页面' + (regKnown ? '（当前台账 ' + regRows + ' 行' +
+      (qPend ? '，删除队列 ' + qPend + ' 项在排队' : '') + '）' : '') };
+  if(screen === 'screen-cos') return { category: '云同步与COS / COS页面浏览', why: '问题发生在 COS 页面' };
+  if(screen === 'screen-vehicle-detail') return { category: '车辆数据 / 车型详情页', why: '问题发生在车辆详情页' };
+  if(/upload|replace/i.test(reason)) return { category: '媒体与资源库 / 媒体上传或替换', why: '最近一次媒体动作是上传/替换' };
+  if(/delete|purge|trash/i.test(reason)) return { category: '媒体与资源库 / 媒体删除与回收站', why: '最近一次媒体动作是删除/彻底删除' };
+  return null;
+}
+
+/* V10.35.26 需求6: 媒体事件名(registry-written / vehicle-refs-changed)对现场没有意义,
+ * 直接塞进"复现步骤"等于让组长交一份自己看不懂的东西。这里做一次人话映射。 */
+function _fbReasonLabel(reason){
+  const r = String(reason || '');
+  if(!r) return '';
+  if(/registry-written|registry/i.test(r)) return '读写了媒体登记表';
+  if(/vehicle-refs-changed|refs/i.test(r)) return '调整了车型的媒体引用';
+  if(/reassign|owner/i.test(r)) return '改了媒体归属车型';
+  if(/restore/i.test(r)) return '从回收站恢复过媒体';
+  if(/upload|replace|save/i.test(r)) return '上传或替换了媒体文件';
+  if(/delete|purge|trash|hard/i.test(r)) return '删除或彻底删除了媒体';
+  if(/rename/i.test(r)) return '给媒体文件改过名';
+  if(/login|logout/i.test(r)) return '切换过登录账号';
+  return '执行了「' + r + '」';
+}
+
+/** 证据 -> 复现步骤数组(用户可改; 目的: 别让"复现步骤"这一栏永远空着) */
+function _fbReproSteps(ev){
+  ev = ev || {};
+  const steps = [];
+  const screen = _fbScreenLabel(ev.screenId);
+  const role = ev.role || '';
+  const last = ev.lastChange && ev.lastChange.reason ? ev.lastChange.reason : '';
+  const seen = {};
+  const addStep = function(t){
+    const k = String(t || '').trim();
+    if(!k || seen[k]) return;
+    seen[k] = 1;
+    steps.push(k);
+  };
+  addStep('以' + (role || '当前账号') + '身份登录后进入「' + screen + '」');
+  addStep(_fbReasonLabel(last));
+  if(Array.isArray(ev.trace) && ev.trace.length){
+    /* 去重 + 只留最近两次: 旧版同一事件重复三遍("此前还执行过: registry-written"x3),
+     * 现场看着像机器日志, 也说不清到底做了什么。 */
+    ev.trace.slice(-3).forEach(function(t){ if(t && t.reason) addStep(_fbReasonLabel(t.reason)); });
+  }
+  const qErr = Number(ev.qErr || 0);
+  const qPend = Number(ev.qPend || 0);
+  if(qErr) steps.push('观察云端: 删除队列仍有 ' + qErr + ' 项失败, 云端对应文件可能还在');
+  else if(qPend) steps.push('观察云端: 删除队列还有 ' + qPend + ' 项在排队, 稍后才消失');
+  const trashN = Number(ev.trashMediaN || 0) + Number(ev.trashVehicleN || 0);
+  if(trashN) steps.push('检查「我的 → 回收站」: 当前 ' + trashN + ' 项');
+  steps.push('对比三端(车辆详情 / 资源库 / COS)是否一致, 记录不一致的那一端');
+  return steps;
+}
+
+/** 合成一段可直接贴进飞书的诊断包 */
+function _fbBuildPackage(pack){
+  pack = pack || {};
+  const L = [];
+  L.push('【建议板块】' + (pack.category || '未给出建议'));
+  if(pack.why) L.push('【判断依据】' + pack.why);
+  if(Array.isArray(pack.steps) && pack.steps.length){
+    L.push('【复现步骤】');
+    pack.steps.forEach(function(s, i){ L.push(' ' + (i + 1) + '. ' + s); });
+  }
+  if(pack.diag) L.push('【现场诊断】\n' + pack.diag);
+  return L.join('\n');
+}
+
 function collectFeedbackDiagnostics(){
   const lines = [];
   const put = function(k, v){
@@ -593,7 +791,15 @@ function collectFeedbackDiagnostics(){
     const act = document.querySelector('.screen.active');
     return act ? act.id : '';
   }, '');
-  put('当前页面', screenId || '未知');
+  /* V10.35.24 需求6: 诊断里报"当前页面=问题反馈"对定位毫无用处 ——
+   * 真正有价值的是"从哪一页点进来反馈的", 所以显示来源页。 */
+  const evScreenId = safe(function(){
+    if (screenId === 'screen-feedback' && window.__fbEntryScreen) return window.__fbEntryScreen;
+    return screenId;
+  }, screenId);
+  put('当前页面', screenId
+    ? (screenId + (evScreenId && evScreenId !== screenId ? '（来源: ' + evScreenId + '）' : ''))
+    : '未知');
 
   /* ② 环境 */
   let role = '未知';
@@ -601,12 +807,33 @@ function collectFeedbackDiagnostics(){
     /* V10.35.21 需求6: 登录态在 state.currentUser (见 js/02-auth.js),
      * 旧口径查 State.user / window.currentUser 永远是空 → 诊断里角色写"未知",
      * AI 少了"谁在什么权限下遇到问题"这一条关键证据。这里补齐取值链。 */
-    const u = (window.State && State.currentUser) || (window.state && window.state.currentUser) ||
+    /* V10.35.24: state 是 01-state.js 里的顶层 let, 不挂在 window 上 ——
+     * 只查 window.state 在真机/WebView 里永远拿不到, 角色只能写"未知"。
+     * 直接引用词法作用域的 state 才是可靠口径(跨 script 可见)。 */
+    const u = (typeof state !== 'undefined' && state && state.currentUser) ||
+              (window.State && State.currentUser) || (window.state && window.state.currentUser) ||
               (window.State && State.user) || window.currentUser || null;
     if (u && u.role) role = (u.role === 'admin' ? '组长' : '组员');
   }catch(e){}
   put('版本/平台/角色', 'V' + (APP_VERSION || 'unknown') + ' / ' +
     ((window.cordova && window.cordova.platformId) ? 'Android' : '网页') + ' / ' + role);
+
+    /* V10.35.24 需求6: 同一份证据直接产出建议板块与复现步骤 ——
+     * 用户不用在 40 个板块里猜, 也不用凭空回忆操作顺序。 */
+    var _sugEv = {
+      qErr: qErr.length, qPend: qPend.length, regRows: regRows.length,
+      trashMediaN: trashMediaN, trashVehicleN: trashVehicleN,
+      cosReady: !!window.TCG_COS, screenId: evScreenId, role: role,
+      lastChange: safe(function(){ return window.TCG_LAST_MEDIA_CHANGE || null; }, null),
+      trace: safe(function(){ return window.TCG_MEDIA_TRACE || []; }, [])
+    };
+    var _sug = safe(function(){ return _fbSuggestCategory(_sugEv); }, null);
+    if (_sug) put('建议板块', _sug.category + '（依据: ' + _sug.why + '）');
+    var _steps = safe(function(){ return _fbReproSteps(_sugEv); }, []);
+    if (_steps && _steps.length){
+      lines.push('复现步骤(可编辑):');
+      _steps.forEach(function(x, i){ lines.push(' ' + (i + 1) + '. ' + x); });
+    }
 
   /* ③ 数据规模 */
   put('车辆台数', safe(function(){ return (window.VEHICLES && VEHICLES.length) || 0; }, 0));
@@ -680,7 +907,41 @@ function collectFeedbackDiagnostics(){
   if (text.length > DIAG_CONTEXT_MAX) text = text.slice(0, DIAG_CONTEXT_MAX) + '\n…(已截断)';
   return text;
 }
-window.TCGFeedbackDiag = { collect: collectFeedbackDiagnostics };
+window.TCGFeedbackDiag = {
+  collect: collectFeedbackDiagnostics,
+  /* V10.35.24: 表单渲染时用这两项把"建议板块/复现步骤"直接填给用户 */
+  suggest: function(){
+    var ms = window.MediaLibrary || {};
+    var _q = [];
+    try{ _q = (ms.deleteQueueItems && ms.deleteQueueItems()) || []; }catch(e){ _q = []; }
+    var _rows = [];
+    try{ _rows = (ms.registryRows && ms.registryRows()) || []; }catch(e){ _rows = []; }
+    var ev = {
+      qErr: _q.filter(function(i){ return i && i.status === 'error'; }).length,
+      qPend: _q.filter(function(i){ return i && i.status !== 'done'; }).length,
+      regRows: Array.isArray(_rows) ? _rows.length : Object.keys(_rows || {}).length,
+      trashMediaN: (function(){ try{ return (ms.trashEntries && ms.trashEntries().length) || 0; }catch(e){ return 0; } })(),
+      trashVehicleN: (function(){ try{ return (typeof window.vehicleTrashCount === 'function') ? (window.vehicleTrashCount() || 0) : 0; }catch(e){ return 0; } })(),
+      cosReady: !!window.TCG_COS,
+      screenId: (function(){
+        var a = document.querySelector('.screen.active');
+        var cur = a ? a.id : '';
+        if (cur === 'screen-feedback' && window.__fbEntryScreen) return window.__fbEntryScreen;
+        return cur;
+      })(),
+      role: (function(){
+        var u = (typeof state !== 'undefined' && state && state.currentUser) ||
+                (window.State && State.currentUser) || (window.state && window.state.currentUser) || null;
+        return u && u.role ? (u.role === 'admin' ? '组长' : '组员') : '';
+      })(),
+      lastChange: window.TCG_LAST_MEDIA_CHANGE || null,
+      trace: window.TCG_MEDIA_TRACE || []
+    };
+    var sug = _fbSuggestCategory(ev) || null;
+    return { category: sug ? sug.category : '', why: sug ? sug.why : '', steps: _fbReproSteps(ev) };
+  },
+  buildPackage: _fbBuildPackage
+};
 
 /* V10.35.20 需求6: 反馈表单里「现场诊断」的查看开关。
  * 懒采集: 首次展开才采集, 避免打开表单就做一次全量统计。

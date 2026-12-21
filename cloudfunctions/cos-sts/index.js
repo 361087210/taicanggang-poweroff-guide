@@ -374,7 +374,9 @@ exports.main = function main(event, context) {
       return cosOps.headObject(Object.assign({}, opArgs, { key: hk })).then(function (r) {
         return scfJson(200, { ok: true, key: hk, exists: true, status: r.status }, cors);
       }).catch(function (e) {
-        if (e && e.status === 404) return scfJson(200, { ok: true, key: hk, exists: false }, cors);
+        /* V10.35.28: exists=false 只在 COS 明确 404 时产生, 必须把 404 透给客户端,
+         * 否则前端无法区分"真不存在"与"探测异常", V10.35.26 的改归属前置拦截会失效。 */
+        if (e && e.status === 404) return scfJson(200, { ok: true, key: hk, exists: false, status: 404 }, cors);
         return scfJson(502, { ok: false, error: 'cos_head_failed', message: String(e && e.message || e).slice(0, 200) }, cors);
       });
     }

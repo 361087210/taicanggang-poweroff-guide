@@ -835,10 +835,21 @@
     });
   }
 
-  /** 服务端探测对象是否存在(比客户端 head 更可靠: 私有路径也能判) */
+  /** 服务端探测对象是否存在(比客户端 head 更可靠: 私有路径也能判)
+   *  V10.35.28: 必须把 status 透出去。服务端只在 COS 明确 404 时返回 exists:false,
+   *  其它异常是 502 走 catch; 但老部署可能不带 status, 所以 additionally 给一个
+   *  definitelyMissing 供调用方做"明确不存在"判断, 避免把探测异常当成文件被删。 */
   function serverHead(key) {
     return serverOp({ action: 'head', key: key }).then(function (j) {
-      return { ok: true, exists: !!j.exists, key: key };
+      var exists = !!(j && j.exists);
+      var status = j && j.status != null ? Number(j.status) : null;
+      return {
+        ok: true,
+        exists: exists,
+        status: status,
+        definitelyMissing: exists === false && (status === null || status === 404),
+        key: key
+      };
     });
   }
 
