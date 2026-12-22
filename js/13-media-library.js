@@ -1198,7 +1198,7 @@ function _uploadInput(){
   return input;
 }
 
-async function onUploadFiles(fileList){
+async function onUploadFiles(fileList, opts){
   const v = _uploadTarget;
   if(!v){ _toast('请先选择车型'); return; }
   if(!_canEdit()){ _toast('仅组长可上传资源'); return; }
@@ -1270,6 +1270,11 @@ async function onUploadFiles(fileList){
     return dirToken;
   }
   const hi = _hashIndex();
+  /* V10.35.31 需求5: 替换文件时"选一张库里已有的图"是正常意图, 不能按普通上传当重复丢掉。
+   * acceptDuplicate 打开后, 命中的既有资产会被记进 reusePaths, 由替换流程决定它能否当新目标;
+   * 普通上传(默认)行为逐字节保持原样: 跳过并计入 skip。 */
+  const acceptDup = !!(opts && opts.acceptDuplicate);
+  const reusePaths = [], addedPaths = [];
   try{
     let _idx = 0;
     for(const file of files){
@@ -1289,6 +1294,11 @@ async function onUploadFiles(fileList){
         const hash = await _fileContentHash(file);
         const seen = hi[hash];
         if(seen && !isTrashed(seen) && !isPurged(seen)){
+          if(acceptDup){
+            reusePaths.push(seen);
+            if(P) P.set(_pct, '复用资源库已有文件 ' + _idx + '/' + total);
+            continue;
+          }
           skip++;
           if(P) P.set(_pct, '已跳过重复文件 ' + _idx + '/' + total);
           continue;
@@ -1404,6 +1414,7 @@ async function onUploadFiles(fileList){
           cloudState: 'present'
         });
         ok++;
+        addedPaths.push(rowPath);
       }catch(err){
         fail++;
         const _m = (err && err.message) || String(err);
@@ -1418,7 +1429,7 @@ async function onUploadFiles(fileList){
     if(P) P.fail('上传中断', (e && e.message) || e);
     else _toast('上传失败: ' + ((e && e.message) || e));
     render();
-    return;
+    return { ok: ok, fail: fail + 1, skip: skip, reuse: reusePaths, added: addedPaths, error: (e && e.message) || String(e) };
   }
   if(P) P.stage('登记', 'done');
   const _sum = ok + ' 个成功' + (skip ? ('，' + skip + ' 个重复已跳过') : '') + (fail ? ('，' + fail + ' 个失败') : '');
@@ -1436,6 +1447,7 @@ async function onUploadFiles(fileList){
   if(P && !fail) setTimeout(function(){ if(P.isOpen && P.isOpen()) P.close(); }, 1200);
   if(ok) _scheduleRegistrySync();
   render();
+  return { ok: ok, fail: fail, skip: skip, cosErrMsg: cosErrMsg, reuse: reusePaths, added: addedPaths };
 }
 
 /* ============================================================
@@ -2627,15 +2639,15 @@ function decorateVehicleMedia(vehicle){
       const a = map[p];
       if(!a) return;
       const b = badgeOf(a);
-      const btn = document.createElement('button');
-      btn.type = 'button';
+      /* V10.35.31 真机修复: 状态徽标只是信息展示, 旧版是 <button> 且盖在缩略图左上角,
+         在 Android WebView 合成层上会抢走点击 —— 用户点缩略图想开大图时没反应。
+         现在改成不接收指针事件的纯展示层, 点击一律穿透到缩略图(打开大图), 语义更直白。 */
+      const btn = document.createElement('div');
       btn.setAttribute('data-media-badge', '1');
-      btn.className = 'absolute top-1 left-1 z-10 px-1.5 py-0.5 rounded text-[10px] ' + b.cls;
+      btn.className = 'absolute top-1 left-1 px-1.5 py-0.5 rounded text-[10px] ' + b.cls;
+      btn.style.zIndex = '20';
+      btn.style.pointerEvents = 'none';
       btn.textContent = b.text;
-      btn.onclick = function(ev){
-        if(ev && ev.stopPropagation) ev.stopPropagation();
-        openPath(p);
-      };
       tile.appendChild(btn);
       /* V10.35.30 需求5: 详情页也能替换 —— 组长的发现路径几乎都在车型详情,
          让他先去资源库找同一条媒体再替换, 是把两步并成一步的反面。 */
@@ -2643,12 +2655,20 @@ function decorateVehicleMedia(vehicle){
         const rb = document.createElement('button');
         rb.type = 'button';
         rb.setAttribute('data-media-replace', '1');
-        rb.className = 'absolute top-1 right-1 z-10 px-1.5 py-0.5 rounded text-[10px] bg-amber-50 text-amber-700';
+        rb.className = 'absolute top-1 right-1 px-2 py-1 rounded text-[10px] bg-amber-50 text-amber-700';
         rb.textContent = '替换';
-        rb.onclick = function(ev){
+        /* V10.35.31 真机修复: 上一版把点击写在 onclick 属性上, 且依赖 backdrop-filter 做毛玻璃,
+           Android WebView 上该按钮落在缩略图的合成层下方, 点下去命中的是缩略图(直接开大图),
+           替换链路根本走不到文件选择器。这里改成显式定位 + 显式 pointer-events + addEventListener,
+           并在 target 阶段就 stopPropagation, 保证点"替换"不会被缩略图的 onclick 抢走。 */
+        rb.style.position = 'absolute';
+        rb.style.zIndex = '30';
+        rb.style.pointerEvents = 'auto';
+        rb.addEventListener('click', function(ev){
           if(ev && ev.stopPropagation) ev.stopPropagation();
+          if(ev && ev.preventDefault) ev.preventDefault();
           detailReplace(p, v && v.id);
-        };
+        });
         tile.appendChild(rb);
       }
     });
@@ -3733,26 +3753,53 @@ async function onReplaceFile(path, file){
 async function _doReplaceMedia(path, file, oldKind, target, owners){
   const before = Object.keys(registryRows());
   const prevTarget = _uploadTarget;
-  let uploaded = false;
+  let up = null;
   try{
     /* 复用资源库上传通道: COS 直传/飞书回退、判重、登记、云端标记、进度弹窗全部同一套实现。
-     * 这里不重写一份上传逻辑, 否则又是一个"两个入口两种行为"的分裂点。 */
+     * 这里不重写一份上传逻辑, 否则又是一个"两个入口两种行为"的分裂点。
+     * V10.35.31 需求5: acceptDuplicate —— 组长从相册选到的文件常常是库里已有的那张
+     * (修正版重发、同名图再传)。旧实现把它当"重复跳过", 替换随即以"未新增资产"失败,
+     * 现场表现就是"替换文件点了没反应 / 说重复"。现在命中既有资产时按规则复用。 */
     _uploadTarget = target;
-    await onUploadFiles([file]);
-    uploaded = true;
+    up = await onUploadFiles([file], { acceptDuplicate: true });
   }catch(e){
-    uploaded = false;
+    up = null;
   }finally{
     _uploadTarget = prevTarget;
   }
-  if(!uploaded){ _toast('替换失败：新文件没能上传，原文件保持不动'); return; }
+  if(!up || (!up.ok && !(up.reuse && up.reuse.length))){
+    _toast('替换失败：新文件没能上传，原文件保持不动');
+    return;
+  }
   const added = Object.keys(registryRows()).filter(function(p){ return before.indexOf(p) < 0; });
-  const newPath = added.find(function(p){
+  let newPath = added.find(function(p){
     const r = registryRow(p) || {};
     return r.kind === oldKind && String(r.vehicleId) === String(target.id);
   }) || added[0] || '';
+  let reused = false;
+  if(!newPath && up.reuse && up.reuse.length){
+    /* 复用只认"本车可用的同类型资产": 本车登记件、或已与本车共享的基线引用。
+     * 别的车型的独享媒体不能被悄悄抢过来, 否则归属台账会错乱。 */
+    const mine = up.reuse.filter(function(p){
+      const r = registryRow(p) || {};
+      if(r.kind !== oldKind) return false;
+      if(String(r.vehicleId) === String(target.id)) return true;
+      return _ownersOf(p, { baselineOnly: true }).some(function(o){ return String(o.id) === String(target.id); });
+    });
+    if(mine.length){ newPath = mine[0]; reused = true; }
+    else{
+      const r0 = registryRow(up.reuse[0]) || {};
+      const owner = r0.display || (r0.vehicleId != null ? ('车型' + r0.vehicleId) : '其他车型');
+      _toast('所选文件已在资源库里（归属' + owner + '，不是本车共享件），请换一张');
+      return;
+    }
+  }
   if(!newPath){
     _toast('新文件与资源库里已有内容重复（未新增资产），原文件保持不动');
+    return;
+  }
+  if(_assetIdentity(newPath) === _assetIdentity(path)){
+    _toast('所选文件与当前文件内容相同，无需替换');
     return;
   }
   /* 旧文件: 进回收站 + 写墓碑 → 车型视图立刻只显示新文件;
@@ -3763,7 +3810,9 @@ async function _doReplaceMedia(path, file, oldKind, target, owners){
   _scheduleRegistrySync();
   try{ render(); }catch(e){}
   try{ notifyMediaChange('media-replaced'); }catch(e){}
-  _toast('已替换为「' + String(file.name || '').slice(-20) + '」，原文件已移入回收站');
+  _toast(reused
+    ? '已替换为资源库里相同内容的文件，原文件已移入回收站'
+    : ('已替换为「' + String(file.name || '').slice(-20) + '」，原文件已移入回收站'));
 }
 
 /* ================= V10.33.0 需求3: COS 页人为干预 =================

@@ -385,7 +385,7 @@ function renderVehicleList(){
     const _rp=_mediaViewPaths(v,'photo'),_rv=_mediaViewPaths(v,'video');
     const _rc=_rp.length?mediaThumbBox(_rp[0],{display:v.display,label:'照片',boxCls:'w-full h-20 rounded-lg overflow-hidden bg-gray-100 relative',imgCls:'w-full h-full object-cover'})
       :(_rv.length?mediaThumbBox(_rv[0],{display:v.display,label:'视频',boxCls:'w-full h-20 rounded-lg overflow-hidden bg-gray-100 relative',imgCls:'w-full h-full object-cover'}):'<div class="w-full h-20 rounded-lg bg-gray-100 flex items-center justify-center text-gray-300 text-[10px]">无素材</div>');
-    return`<div onclick="openVehicleDetail(${v.id})" class="bg-white rounded-xl p-2 shadow-sm border border-gray-100 flex-shrink-0" style="width:160px;">${_rc}<div class="text-xs font-medium text-gray-900 truncate mt-1">${esc(v.display)}</div><div class="text-xs text-gray-400 mt-0.5 truncate">${esc(v.position)}</div></div>`;}).join('');
+    return`<div onclick="openVehicleDetail(${v.id})" class="ds-recent bg-white rounded-2xl p-2 shadow-sm border border-gray-100 flex-shrink-0" style="width:156px;">${_rc}<div class="text-[13px] font-semibold text-gray-900 truncate mt-1.5">${esc(v.display)}</div><div class="text-[11.5px] text-gray-400 mt-0.5 truncate">${esc(v.position)}</div></div>`;}).join('');
     if(typeof hydrateVideoThumbs==='function')hydrateVideoThumbs(rl);}
 
   const c=document.getElementById('vehicle-list-container');
@@ -501,20 +501,24 @@ function renderVehicleCard(v,i,ml){
   const _thumbSrc=hasPhoto?photoPaths[0]:(videoPaths.length?videoPaths[0]:'');
   const _thumbKind=hasPhoto?'照片':'视频';
   const thumbHtml=_thumbSrc
-    ?mediaThumbBox(_thumbSrc,{display:v.display,label:_thumbKind,title:v.display,boxCls:'w-16 h-12 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100 relative',imgCls:'w-full h-full object-cover'})
-    :'<div class="w-16 h-12 rounded-lg flex-shrink-0 bg-gray-100 flex items-center justify-center text-gray-300 text-[10px]">无图</div>';
-  return `<div onclick="openVehicleDetail(${v.id})" class="${ml} bg-white rounded-xl p-3 shadow-sm border border-gray-100 active:scale-98 transition-transform cursor-pointer mb-1.5 anim-up" style="animation-delay:${i*0.03}s">
-    <div class="flex items-start gap-2">
+    ?mediaThumbBox(_thumbSrc,{display:v.display,label:_thumbKind,title:v.display,boxCls:'w-[72px] h-[54px] rounded-xl overflow-hidden flex-shrink-0 bg-gray-100 relative',imgCls:'w-full h-full object-cover'})
+    :'<div class="w-[72px] h-[54px] rounded-xl flex-shrink-0 bg-gray-100 flex items-center justify-center text-gray-300 text-[10px]">无图</div>';
+  /* V10.35.31 全界面现代化: 卡片信息层级重排。
+   * 旧版三行全是 12px(text-xs), 车名只比辅助信息大 2px, 73 台车连着滚时
+   * 眼睛分不出"哪行是车名"; 同时行距 6px 让卡片彼此黏在一起。
+   * 现为 车名15/600 → 位置12.5 → 状态12(色点+文字) 三档, 行距 10px。 */
+  return `<div onclick="openVehicleDetail(${v.id})" class="${ml} ds-vcard bg-white rounded-2xl px-3 py-3 shadow-sm border border-gray-100 active:scale-[.985] transition-transform cursor-pointer mb-2.5 anim-up" style="animation-delay:${i*0.03}s">
+    <div class="flex items-center gap-3">
       ${thumbHtml}
       <div class="flex-1 min-w-0">
         <div class="flex items-center gap-2">
-          <span class="font-medium text-gray-900 text-sm truncate">${esc(v.display)}</span>
-          <span class="text-xs px-1.5 py-0.5 rounded-full ${ptClass} flex-shrink-0">${esc(v.powerType)}</span>
+          <span class="font-semibold text-gray-900 text-[15px] leading-snug truncate">${esc(v.display)}</span>
+          <span class="ds-tag-plain ${ptClass} flex-shrink-0">${esc(v.powerType)}</span>
         </div>
-        <div class="text-xs text-gray-400 mt-0.5 truncate">${esc(v.position)}</div>
-        <div class="flex items-center gap-1.5 mt-0.5">
-          <span class="text-xs px-1.5 py-0.5 rounded-full ${statusClass}">${esc(statusText)}</span>
-          <span class="text-xs text-gray-400">${v.steps.length}步${hasPhoto?` · ${photoPaths.length}张图`:''}</span>
+        <div class="text-[12.5px] text-gray-500 mt-1 truncate">${esc(v.position)}</div>
+        <div class="flex items-center justify-between mt-1.5 gap-2">
+          <span class="ds-state ${statusClass}">${esc(statusText)}</span>
+          <span class="text-[11.5px] text-gray-400 tabular-nums flex-shrink-0">${v.steps.length} 步${hasPhoto?` · ${photoPaths.length} 张图`:''}</span>
         </div>
       </div>
     </div>
@@ -620,12 +624,12 @@ function _renderVehicleDetail(id){
     <!-- Export buttons -->
     <!-- V5.9.0 问题1: Word/PDF/Excel重定义为两步分享(①生成含照片文档②系统分享面板);原"分享"明确为文字分享 -->
     <div class="px-4 mt-4 mb-6">
-      <div class="grid grid-cols-5 gap-2">
+      <div class="grid ${canEdit()?'grid-cols-3':'grid-cols-2'} gap-2">
         <button onclick="exportSingle('word')" id="btn-detail-export-word" class="flex flex-col items-center gap-1 py-2.5 bg-blue-50 text-blue-600 rounded-xl text-xs font-medium disabled:opacity-50">Word分享</button>
         <button onclick="exportSingle('pdf')" id="btn-detail-export-pdf" class="flex flex-col items-center gap-1 py-2.5 bg-red-50 text-red-600 rounded-xl text-xs font-medium disabled:opacity-50">PDF分享</button>
         <button onclick="exportSingle('excel')" id="btn-detail-export-excel" class="flex flex-col items-center gap-1 py-2.5 bg-green-50 text-green-600 rounded-xl text-xs font-medium disabled:opacity-50">Excel分享</button>
         <button onclick="shareVehicleDetail()" class="flex flex-col items-center gap-1 py-2.5 bg-purple-50 text-purple-600 rounded-xl text-xs font-medium">文字分享</button>
-        ${canEdit()?`<button onclick="openEditVehicle(${v.id})" class="flex flex-col items-center gap-1 py-2.5 bg-gray-50 text-gray-600 rounded-xl text-xs font-medium">编辑</button><button onclick="confirmDeleteVehicle(${v.id})" class="flex flex-col items-center gap-1 py-2.5 bg-red-50 text-red-500 rounded-xl text-xs font-medium">删除</button>`:'<div class="flex flex-col items-center gap-1 py-2.5 bg-gray-50 text-gray-300 rounded-xl text-xs">-</div>'}
+        ${canEdit()?`<button onclick="openEditVehicle(${v.id})" class="flex flex-col items-center gap-1 py-2.5 bg-gray-50 text-gray-600 rounded-xl text-xs font-medium">编辑</button><button onclick="confirmDeleteVehicle(${v.id})" class="flex flex-col items-center gap-1 py-2.5 bg-red-50 text-red-500 rounded-xl text-xs font-medium">删除</button>`:''}
 
       </div>
     </div>

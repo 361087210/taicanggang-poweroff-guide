@@ -3302,3 +3302,26 @@ function _diagCopy(){
   } catch (e) { showToast('复制失败，请长按文本手动复制'); }
 }
 window.SyncDiag = { run: syncSelfCheck, copy: _diagCopy };
+
+/* V10.35.31: 备份方式单选卡片的选中态同步。
+ * 原来高亮 class 写死在第一张卡片上, 点"飞书云备份"后视觉仍停在"本地备份",
+ * 组长会以为没点上。这里只做表现同步, 不改变 radio 的既有取值语义。 */
+(function bindBackupDestVisual(){
+  function sync(){
+    var list = document.querySelectorAll('.ds-opt');
+    for (var i = 0; i < list.length; i++) {
+      var inp = list[i].querySelector('input');
+      if (inp) list[i].classList.toggle('is-on', !!inp.checked);
+    }
+  }
+  document.addEventListener('change', function(e){
+    if (e && e.target && e.target.name === 'backup-dest') sync();
+  });
+  document.addEventListener('click', function(e){
+    var lab = e.target && e.target.closest ? e.target.closest('.ds-opt') : null;
+    if (lab) setTimeout(sync, 0);
+  });
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', sync);
+  } else { sync(); }
+})();

@@ -352,13 +352,21 @@ input::placeholder, textarea::placeholder{color:var(--ds-text-3);}
   background:var(--ds-surface-2);
   object-fit:cover;
 }
-/* 缩略图上的状态徽标/替换按钮: 统一 8px 圆角与描边, 在浅色照片上也看得清 */
+/* 缩略图上的状态徽标/替换按钮: 统一 8px 圆角与描边, 在浅色照片上也看得清。
+ * V10.35.31 真机修复: 旧版这里用了 backdrop-filter 毛玻璃, Android WebView 会把元素
+ * 提升成独立合成层, 缩略图(父级 overflow:hidden + object-fit:cover)命中测试跑到图片上,
+ * 于是"替换"按钮点不动、一点就变成开大图。改用不透明底色 + 描边, 观感更清爽也更可靠。 */
 [data-media-badge], [data-media-replace]{
   border-radius:8px;
   box-shadow:0 1px 2px rgba(15,23,42,.10), 0 0 0 1px rgba(255,255,255,.55) inset;
-  -webkit-backdrop-filter:blur(2px);
-  backdrop-filter:blur(2px);
 }
+[data-media-badge]{pointer-events:none;}
+[data-media-replace]{
+  position:absolute;z-index:30;pointer-events:auto;
+  background:#fff7ed;color:#b45309;border:1px solid #fed7aa;
+  box-shadow:0 1px 3px rgba(15,23,42,.18);
+}
+[data-media-replace]:active{background:#ffedd5;transform:scale(.97);}
 
 /* ---------------------------------------------------------------------------
  * 8. 弹层 / Toast
@@ -470,4 +478,487 @@ input::placeholder, textarea::placeholder{color:var(--ds-text-3);}
 @media print{
   .screen .bg-white.rounded-xl,
   .screen .bg-white.rounded-2xl{box-shadow:none;}
+}
+
+/* ---------------------------------------------------------------------------
+ * 6. 车型列表(主界面)· 现代信息层级
+ * -------------------------------------------------------------------------*/
+/* 现场主诉求是"一屏能扫多少台车", 所以这里做的不是加装饰, 而是把
+ * 行距 6→10px、车名 14→15/600、辅助行 12→12.5, 让"车名 / 位置 / 状态"
+ * 三档字号拉开差, 眼睛不用逐字读也能分出主次。 */
+.ds-vcard{ min-height:78px; }
+.ds-vcard:active{ background:var(--ds-surface-2); }
+
+/* 动力类型: 从"和车名同色的胶囊"降级为标注级别, 不与车名抢注意力 */
+.ds-tag-plain{
+  display:inline-flex;align-items:center;
+  font-size:11px;font-weight:500;line-height:1;
+  padding:4px 7px;border-radius:6px;
+  background:var(--ds-surface-2);
+  color:var(--ds-text-2);
+  border:1px solid var(--ds-line);
+}
+
+/* 状态: 色点 + 文字双通道。色弱/强光下靠文字, 正常视觉靠色点。 */
+.ds-state{
+  display:inline-flex;align-items:center;gap:5px;
+  height:22px;padding:0 9px;
+  border-radius:var(--ds-r-pill);
+  font-size:12px;font-weight:600;letter-spacing:.01em;
+}
+.ds-state::before{
+  content:'';width:6px;height:6px;border-radius:50%;
+  background:currentColor;flex:0 0 auto;
+}
+.ds-state.status-done{background:var(--ds-ok-bg);color:var(--ds-ok-fg);}
+.ds-state.status-pending{background:var(--ds-warn-bg);color:var(--ds-warn-fg);}
+
+/* 品牌筛选 chip: 26px→36px。戴手套的手指横向滑动时不再点错相邻品牌。 */
+#brand-tags button{
+  height:36px;padding:0 14px;
+  display:inline-flex;align-items:center;
+  border-radius:var(--ds-r-pill);
+  border:1px solid var(--ds-line-strong);
+  background:var(--ds-surface);
+  color:var(--ds-text-2);
+  font-size:var(--ds-fs-sm);font-weight:500;
+  transition:background-color var(--ds-dur) var(--ds-ease),
+             border-color var(--ds-dur) var(--ds-ease),
+             color var(--ds-dur) var(--ds-ease),
+             box-shadow var(--ds-dur) var(--ds-ease);
+}
+/* 选中态沿用原有 bg-blue-600 标记, 只接管表现: 实心品牌色 + 轻微投影 */
+#brand-tags button.bg-blue-600{
+  background:var(--ds-brand-600) !important;
+  border-color:var(--ds-brand-600) !important;
+  color:#fff !important;
+  font-weight:600;
+  box-shadow:0 2px 8px rgba(37,99,235,.26);
+}
+
+/* 头部图标按钮(搜索/菜单): 视觉仍是 22px 图标, 但热区抬到 44px。
+   用负 margin 抵消尺寸变化, 不推动标题行布局。 */
+.screen > .sticky button.w-8.h-8{
+  width:var(--ds-tap) !important;
+  height:var(--ds-tap) !important;
+  margin:-6px -6px;
+  border-radius:var(--ds-r-ctl);
+  color:var(--ds-text-2);
+}
+
+/* 视图切换: 由"两个各自带底的胶囊"收敛为一个分段控件。
+   分段控件的价值是让"二选一"这件事在视觉上成立, 而不是两个按钮并排。 */
+#view-mode-seg{
+  display:inline-flex;align-items:center;gap:2px;
+  padding:3px;
+  background:var(--ds-surface-2);
+  border:1px solid var(--ds-line);
+  border-radius:var(--ds-r-pill);
+}
+#view-mode-seg > button{
+  height:32px;padding:0 12px;
+  border:0;background:transparent;
+  border-radius:var(--ds-r-pill);
+  display:inline-flex;align-items:center;gap:4px;
+  font-size:var(--ds-fs-sm) !important;
+  color:var(--ds-text-2) !important;
+  font-weight:500 !important;
+}
+#view-mode-seg > button.text-blue-600{
+  background:var(--ds-surface) !important;
+  color:var(--ds-brand-700) !important;
+  font-weight:600 !important;
+  box-shadow:var(--ds-shadow-1);
+}
+
+/* ---------------------------------------------------------------------------
+ * 7. 分级视图(品牌 → 车系 → 车型)的层级表达
+ * -------------------------------------------------------------------------*/
+/* 旧实现靠"水平缩进"表达层级: 车系 ml-24 / 车型 ml-48。
+ * 390dp 屏减去两侧 px-4 只剩 358dp, 再缩 48dp 后卡片内容宽度不足 310dp,
+ * 车名/位置/状态被挤到换行 —— 现场反馈"某一台车那行有两行提示文字"即此。
+ * 现改为"引导线表达层级 + 缩进收到 16dp", 层级照样清楚, 内容宽度还给正文。 */
+#vehicle-list-container > div > div.ml-6{
+  margin-left:0 !important;
+  padding-left:14px;
+  border-left:2px solid var(--ds-line);
+}
+#vehicle-list-container .ml-12{ margin-left:16px !important; }
+
+/* 品牌分组头: 从"一行小字 + 箭头"升级为可点的分组标题。
+ * 高度 48px 满足戴手套点按, 右侧计数改为胶囊, 与正文区分开。 */
+#vehicle-list-container > div > div:first-child{
+  min-height:48px;
+  border-radius:var(--ds-r-ctl);
+}
+#vehicle-list-container > div > div:first-child:active{
+  background:var(--ds-surface-2);
+}
+#vehicle-list-container > div > div:first-child span.text-sm{
+  font-size:15px;font-weight:700;letter-spacing:-.01em;
+}
+#vehicle-list-container > div > div:first-child span.text-xs{
+  font-size:11.5px;
+  padding:2px 8px;border-radius:var(--ds-r-pill);
+  background:var(--ds-surface-2);
+  border:1px solid var(--ds-line);
+  color:var(--ds-text-2) !important;
+  font-variant-numeric:tabular-nums;
+}
+/* 车系标题: 12.5px 半粗 + 深一档灰, 让它像"小标题"而不是注释 */
+#vehicle-list-container > div > div.ml-6 > div{
+  min-height:36px;
+  align-items:center;
+}
+#vehicle-list-container > div > div.ml-6 > div span:first-of-type{
+  font-size:12.5px;font-weight:600;color:var(--ds-text-2);
+}
+
+/* 品牌筛选条: 右端 16px 内边距, 保证最后一个 chip 能完整滚入视野
+ * (旧版贴边裁切, 现场看到"长"字只剩一半); 右缘加渐隐提示"还能滑"。 */
+#brand-tags{
+  padding-right:16px;
+  scroll-padding-right:16px;
+  -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent);
+  mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent);
+}
+
+/* 视图切换行的"共 N 条": 属于结果元信息, 不该和分段控件抢同一视觉重量 */
+#screen-vehicles .sticky .flex.items-center.justify-between.px-4.py-2 > span:last-child{
+  font-size:11.5px;
+  color:var(--ds-text-3);
+  padding-left:10px;
+  font-variant-numeric:tabular-nums;
+}
+
+/* ---------------------------------------------------------------------------
+ * 8. 设置/详情类列表: 统一行高、分组标题、开关尺寸
+ * -------------------------------------------------------------------------*/
+/* 我的页设置行: 52→56dp。行内是"图标+标题+说明"三要素, 52dp 会把说明压到
+   贴住下边框; 56dp 是 iOS/Android 两端设置类页面的通行值。 */
+#screen-my .bs-item{ min-height:56px; padding-top:12px; padding-bottom:12px; }
+
+/* 功能分组标题(设备信息/账号与安全等): 与行内标题拉开层级。
+ * 旧版分组标题与行内标题同为 text-sm, 只靠 bold 区分, 扫视时层级不成立。 */
+#screen-my .bg-white.rounded-2xl > .text-sm.font-bold,
+#screen-detail .bg-white.rounded-2xl > .text-sm.font-bold{
+  font-size:12px;
+  font-weight:700;
+  letter-spacing:.06em;
+  color:var(--ds-text-3);
+  margin-bottom:10px;
+}
+
+/* 键值对(屏幕尺寸/像素密度/平台/设备型号): label 与 value 之间靠颜色+字重分层,
+ * 数值左对齐同列, 便于竖向扫读。 */
+#screen-my .grid .text-gray-400{ font-size:11.5px; }
+#screen-my .grid .text-gray-700,
+#screen-detail .grid .text-gray-700{ font-size:13px; font-weight:600; color:var(--ds-text-1) !important; }
+
+/* 开关: 40×22 → 44×26, 滑块同步放大。现场戴手套误触的典型控件。 */
+.toggle{
+  width:44px !important;
+  height:26px !important;
+  border-radius:13px;
+  flex:0 0 auto;
+}
+.toggle .knob{
+  width:22px !important;
+  height:22px !important;
+  top:2px !important;
+  left:2px !important;
+}
+.toggle.on .knob{ transform:translateX(18px) !important; }
+
+/* 说明文字(行内副标题)统一到 12px 且不低于 text-2 对比度:
+ * 旧版 text-gray-400 在户外强光下几乎不可读, 而这类文字常是"能不能操作"的依据。 */
+#screen-my .bs-item .text-xs,
+#screen-detail .text-xs{
+  font-size:12px;
+  line-height:1.45;
+}
+
+/* ---------------------------------------------------------------------------
+ * 9. 车辆详情页: 步骤节奏 / 信息密度 / 导出区网格
+ * -------------------------------------------------------------------------*/
+/* 导出区原先写死 grid-cols-5, 但组长/管理员可见的是 6 个按钮(Word/PDF/Excel/
+ * 文字/编辑/删除), 第 6 个单独掉到第二行最左, 视觉上像"漏了一个"。
+ * 改成 3 列 × 2 行: 6 个别满, 4 个(只读角色)也齐整。触控高度补到 44dp。 */
+#detail-content .grid.grid-cols-3,
+#detail-content .grid.grid-cols-2{
+  gap:8px !important;
+}
+#detail-content .grid.grid-cols-2{ grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+#detail-content .grid.grid-cols-3{ grid-template-columns:repeat(3,minmax(0,1fr)) !important; }
+#detail-content .grid.grid-cols-3 > button,
+#detail-content .grid.grid-cols-2 > button{
+  min-height:48px;
+  justify-content:center;
+  border-radius:var(--ds-r-ctl);
+  font-size:12.5px;
+}
+
+/* 步骤序号: 22→28dp, 与两行正文等高, 序号不再"挂"在段落右上角 */
+.step-circle{
+  width:28px !important;height:28px !important;
+  font-size:13px !important;
+  flex:0 0 auto;
+  margin-top:1px;
+}
+/* 步骤正文: 行高 1.6。断电步骤是现场边看边做的动作句, 行距不够时容易串行 */
+#detail-content .step-circle + div{
+  padding-top:0 !important;
+  margin-top:1px;
+  font-size:14px !important;
+  line-height:1.6;
+  color:var(--ds-text-1) !important;
+}
+#detail-content .space-y-3 > .flex.items-start{ gap:12px; }
+
+/* "已完成 0/N": 原为 text-gray-400, 户外强光下基本看不见 —— 它是本页唯一的
+ * 进度反馈, 不该比正文还淡。 */
+#detail-content .flex.items-center.justify-between > span.text-xs.text-gray-400{
+  font-size:12px;
+  font-weight:600;
+  color:var(--ds-text-2) !important;
+  font-variant-numeric:tabular-nums;
+}
+
+/* 信息卡(尺寸/动力/品牌车系/配置): 行距 12→14, 键值上下留白 2→3dp */
+#detail-content .grid.grid-cols-2{ gap:14px 12px !important; }
+
+/* 卡片标题(断电步骤/钥匙处理方式/车辆照片/视频演示)统一字距, 与正文区分 */
+#detail-content .bg-white > .flex.items-center > span.font-bold{
+  font-size:14px;
+  letter-spacing:.01em;
+}
+
+/* 钥匙处理的分支标签(框架/集装箱): 下划线标签高 36dp, 选中态用品牌色 */
+#key-tabs > button{
+  min-height:44px;
+  font-size:13px !important;
+}
+/* 返回键: 40→44dp。它是所有二级页的唯一出口, 不该比正文还难点。 */
+.back-btn{ min-height:44px !important; }
+
+/* ---------------------------------------------------------------------------
+ * 10. 详情页顶部车辆切换器: 从"文字链"改为分段 pill
+ * -------------------------------------------------------------------------*/
+/* 旧版是 "<上一辆 1/73 下一辆>" 三个纯文字块, 单块高 32dp 且彼此贴在一起,
+ * 巡检时逐台翻页会点错; 也吃掉了标题可用宽度。改成 ▲ 索引 ▼ 的分段控件:
+ * 视觉高度 36dp, 用透明 padding 把触控区撑到 44dp, 不做视觉膨胀。 */
+.ds-veh-nav{
+  display:flex;
+  align-items:center;
+  gap:0;
+  flex:0 0 auto;
+  border:1px solid var(--ds-line);
+  border-radius:var(--ds-r-pill);
+  background:var(--ds-surface-2);
+  overflow:hidden;
+}
+.ds-nav-btn{
+  position:relative;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:34px;
+  height:34px;
+  color:var(--ds-text-2);
+  transition:background var(--ds-dur) var(--ds-ease);
+}
+/* 触控热区外扩: 视觉 34dp, 命中 44dp */
+.ds-nav-btn::after{
+  content:"";
+  position:absolute;
+  inset:-5px -3px;
+}
+.ds-nav-btn:active{ background:var(--ds-brand-50); color:var(--ds-brand-600); }
+.ds-nav-btn svg{ pointer-events:none; }
+.ds-nav-idx{
+  min-width:46px;
+  text-align:center;
+  font-size:12px;
+  font-weight:600;
+  color:var(--ds-text-2);
+  font-variant-numeric:tabular-nums;
+  padding:0 2px;
+}
+
+/* 详情页卡片右上的"资源库 ›": 视觉保持轻, 触控抬到 44dp */
+#detail-content button[onclick*="openForVehicle"]{
+  position:relative;
+  min-height:30px;
+  display:inline-flex;
+  align-items:center;
+  font-size:12px;
+  color:var(--ds-brand-600);
+}
+#detail-content button[onclick*="openForVehicle"]::after{
+  content:"";
+  position:absolute;
+  inset:-8px -6px;
+}
+
+/* ---------------------------------------------------------------------------
+ * 11. 单选卡片(备份方式): 选中态必须一眼可见
+ * -------------------------------------------------------------------------*/
+.ds-opt{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-height:64px;
+  padding:10px 12px;
+  border:1.5px solid var(--ds-line);
+  border-radius:var(--ds-r-ctl);
+  background:var(--ds-surface);
+  transition:border-color var(--ds-dur) var(--ds-ease), background var(--ds-dur) var(--ds-ease);
+}
+.ds-opt input[type="radio"]{ width:18px; height:18px; flex:0 0 auto; }
+.ds-opt-t{ font-size:13.5px; font-weight:600; color:var(--ds-text-1); }
+.ds-opt-d{ font-size:11.5px; color:var(--ds-text-3); margin-top:2px; }
+/* 选中: 边框品牌色 + 浅底 + 左侧强调条。三重信号, 强光下也分得清。 */
+.ds-opt.is-on{
+  border-color:var(--ds-brand-600);
+  background:var(--ds-brand-50);
+  box-shadow:inset 3px 0 0 var(--ds-brand-600);
+}
+.ds-opt.is-on .ds-opt-t{ color:var(--ds-brand-700); }
+.ds-opt.is-on .ds-opt-d{ color:var(--ds-brand-600); opacity:.85; }
+
+/* 输入框占位文字: 原 placeholder 接近 disabled 观感, 现场会误判"点不动" */
+input::placeholder, textarea::placeholder{
+  color:var(--ds-text-2);
+  opacity:.72;
+}
+
+/* ---------------------------------------------------------------------------
+ * 12. 登录页: 主按钮留白 + 次级入口分组
+ * -------------------------------------------------------------------------*/
+/* 三个入场动作(登录 / 注册 / 忘记密码)原来挤在一起, 视觉上像同权重。
+ * 主按钮拉开, 次级两枚用一条分割线归到"其他方式"组。 */
+#screen-login #login-hint ~ div,
+#screen-login .bg-white > button[onclick="doLogin()"]{
+  margin-top:20px;
+}
+#screen-login .bg-white > .flex.justify-between{
+  margin-top:16px;
+  padding-top:14px;
+  border-top:1px solid var(--ds-line);
+  align-items:center;
+}
+#screen-login .bg-white > .flex.justify-between > button{
+  min-height:36px;
+  display:inline-flex;
+  align-items:center;
+  font-size:12.5px;
+}
+/* 登录卡片内的标签与输入框: 标签抬半级, 输入框统一 48dp */
+#screen-login label{
+  font-size:12px;
+  font-weight:600;
+  color:var(--ds-text-2);
+  margin-bottom:6px;
+}
+#screen-login input{
+  min-height:48px;
+  font-size:15px;
+  background:var(--ds-surface-2);
+  border-color:var(--ds-line);
+}
+#screen-login input:focus{
+  background:var(--ds-surface);
+  border-color:var(--ds-brand-600);
+  box-shadow:0 0 0 3px rgba(37,99,235,.12);
+}
+/* 登录按钮: 高度与圆角对齐主操作规范, 加静态投影而不只是按压缩放 */
+#screen-login .bg-white > button[onclick="doLogin()"]{
+  min-height:50px;
+  border-radius:var(--ds-r-ctl);
+  box-shadow:0 6px 16px -6px rgba(37,99,235,.55);
+  font-size:15px;
+  letter-spacing:.06em;
+}
+
+/* ---------------------------------------------------------------------------
+ * 13. 组员管理 / 关于: 行高、键值层级、小按钮热区
+ * -------------------------------------------------------------------------*/
+/* 通用列表行: 之前只有「我的」页定义了 min-height, 其它页的行贴着 40dp 上下,
+ * 一屏挤十几行, 指纹粗的手指很容易点错相邻行。 */
+.bs-item{
+  min-height:52px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+}
+.bs-item + .bs-item{ border-top:1px solid var(--ds-line); }
+
+/* 组员列表: 「重置密码 / 删除」原来是裸文字, 行高 ≈18dp, 点「删除」常误触到相邻行。 */
+#member-list > div{
+  min-height:56px;
+  padding:10px 12px !important;
+  border-radius:var(--ds-r-ctl) !important;
+  background:var(--ds-surface-2) !important;
+  gap:8px;
+}
+#member-list > div + div{ margin-top:8px; }
+#member-list button{
+  position:relative;
+  min-height:36px;
+  display:inline-flex;
+  align-items:center;
+  padding:0 10px;
+  border-radius:8px;
+  background:var(--ds-surface);
+  border:1px solid var(--ds-line);
+  font-size:12px;
+}
+#member-list button::after{ content:""; position:absolute; inset:-4px -2px; }
+#member-list button[onclick*="deleteMember"]{
+  color:var(--ds-danger-fg);
+  border-color:var(--ds-danger-fg);
+}
+#screen-members .text-sm.font-bold.text-gray-700{
+  font-size:14px;
+  color:var(--ds-text-1);
+}
+#screen-members input{ min-height:46px; font-size:14px; }
+
+/* 关于页: 卡片标题与键值对原来都是 12px, 扫读时抓不到段落起点。 */
+#screen-about .bg-white.rounded-2xl .text-sm.font-bold{ font-size:14px; color:var(--ds-text-1); }
+#screen-about .bg-white.rounded-2xl .text-xs.text-gray-500{ color:var(--ds-text-3); font-size:12px; }
+#screen-about .bg-white.rounded-2xl .text-xs.text-gray-700{ color:var(--ds-text-1); font-size:12.5px; font-weight:500; }
+#screen-about .bs-item{ min-height:50px; }
+
+/* ---------------------------------------------------------------------------
+ * 14. 资源库 / COS: 触控热区与行层级(真实数据页, 不猜测布局, 只抬可点尺寸)
+ * -------------------------------------------------------------------------*/
+/* 资源库工具栏图标按钮 32dp、筛选 chip 约 22dp, 都在 44dp 门槛下。
+ * 现场反馈过"想刷新结果点到了隔壁删除"这类误触, 这里给视觉尺寸与命中区解耦。 */
+.ml-icon-btn{ position:relative; }
+.ml-icon-btn::after{ content:""; position:absolute; inset:-6px; }
+.ml-tool{
+  position:relative;
+  min-height:30px;
+  display:inline-flex;
+  align-items:center;
+  font-size:11.5px;
+  padding:0 12px;
+  transition:color var(--ds-dur) var(--ds-ease), border-color var(--ds-dur) var(--ds-ease), background var(--ds-dur) var(--ds-ease);
+}
+.ml-tool::after{ content:""; position:absolute; inset:-7px 0; }
+.ml-tool:active{ background:var(--ds-surface-2); }
+.ml-row{
+  min-height:64px;
+  border-radius:var(--ds-r-card) !important;
+  border-color:var(--ds-line) !important;
+}
+.ml-row-title{ font-size:13.5px; font-weight:600; color:var(--ds-text-1); }
+.ml-row-sub{ font-size:11px; color:var(--ds-text-3); margin-top:4px; }
+.ml-row:active{ background:var(--ds-surface-2); }
+/* 资源库空态: 原来是干巴巴一行字, 顶部留白过大给人"没加载出来"的错觉 */
+.ml-empty, .ml-rows > .text-center{
+  padding:28px 16px;
+  color:var(--ds-text-3);
+  line-height:1.6;
 }

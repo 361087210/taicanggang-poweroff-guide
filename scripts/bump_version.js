@@ -69,6 +69,9 @@ function main() {
   const nextCode = Number(versionToCode(next)); /* versionToCode 返回字符串, version.json 必须存数字, 否则 6+ 个测试的 Number.isInteger 断言全红 */
   const note = String(arg('note', 'AI 修复流水线自动发版'));
   const highlight = String(arg('highlight', note)).slice(0, 200);
+  /* V10.35.31: 关于页第二行说明原来写死"由云端 AI 修复流水线自动生成", 人工收敛的发布
+     也这么写会让版本历史失真。允许用 --desc 传真实说明, 不传则保持历史文案。 */
+  const desc = String(arg('desc', '说明: 本版本由云端 AI 修复流水线按组长审批的反馈方案自动生成, 经全量测试门禁与 PR 合并后发版')).replace(/'/g, "\\'").slice(0, 220);
 
   // 1) config.xml
   let xml = read('config.xml');
@@ -137,7 +140,7 @@ function main() {
     "    highlight: '" + highlight.replace(/'/g, "\\'") + "',",
     '    features: [',
     "      '" + String(note).replace(/'/g, "\\'").slice(0, 180) + "',",
-    "      '说明: 本版本由云端 AI 修复流水线按组长审批的反馈方案自动生成, 经全量测试门禁与 PR 合并后发版'",
+    "      '" + desc + "',",
     '    ]',
     '  },',
   ].join('\n');

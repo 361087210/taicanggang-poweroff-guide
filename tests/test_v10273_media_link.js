@@ -170,7 +170,18 @@ sleep(20).then(function () {
     return t.querySelectorAll('[data-media-badge]').length === 1;
   }));
   const btn = env.detail.tiles[1].querySelectorAll('[data-media-badge]')[0];
-  check('L2g 徽标是按钮且可点按(不冒泡到照片查看器)', btn && btn.type === 'button' && typeof btn.onclick === 'function');
+  /* V10.35.31 契约变更: 状态徽标原本断言"必须是 button 且可点按"。
+     真机验证发现 button 压在缩略图上会吃掉点击(用户点图想开大图没反应),
+     所以徽标改为纯展示层: 不是按钮 + 不接收指针事件, 点击穿透给缩略图。
+     真正可点的替换入口另由 data-media-replace 承担。这里同步断言新契约。 */
+  check('L2g 徽标是纯展示层(非按钮且不接收指针, 点击穿透到缩略图)',
+    !!btn && btn.tagName !== 'BUTTON' && btn.style.pointerEvents === 'none');
+  check('L2g2 徽标带 zIndex 但不具备可点语义', !!btn && !btn.onclick && (btn.getAttribute('data-media-badge') === '1'));
+  check('L2g3 若渲染替换入口, 必须是独立定位的 button(不被缩略图抢点击)', (function () {
+    const rb = env.detail.tiles[1].querySelector('[data-media-replace]');
+    if (!rb) return true;
+    return rb.tagName === 'BUTTON' && rb.style.position === 'absolute';
+  })());
 
   section('L3 车型 → 资源库收窄');
   ML.openForVehicle(1);

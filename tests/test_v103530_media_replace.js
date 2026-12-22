@@ -127,8 +127,10 @@ ok('T13 旧文件进回收站 + 写墓碑, 不做物理删除', function(){
 });
 ok('T14 上传失败不动旧资产', function(){
   const body = extractFn('_doReplaceMedia');
-  assert(/if\(!uploaded\)/.test(body));
-  const iFail = body.indexOf('if(!uploaded)');
+  /* V10.35.31: 上传结果从布尔 uploaded 改成结构体 up(需要拿到 reuse/added),
+   * 失败判定仍必须出现在回收之前, 且文案要明确告知旧文件没动。 */
+  assert(/if\(!up \|\| /.test(body), '缺少上传失败判定');
+  const iFail = body.indexOf('if(!up ||');
   const iTrash = body.indexOf('moveToTrash(');
   assert(iFail > 0 && iFail < iTrash, '上传失败分支必须在回收之前返回');
   assert(/原文件保持不动/.test(body));
@@ -167,6 +169,62 @@ ok('T20 共享媒体只替换当前车型, 不整体销毁', function(){
   assert(/_pickVehicleForReplace/.test(body), '共享媒体缺少车主选择');
   const pick = extractFn('_pickVehicleForReplace');
   assert(/owners\.length === 1/.test(pick), '单车主应直接放行');
+});
+
+/* ---------- T6 V10.35.31 现场回归: 选到库里的已有文件也必须能替换 ----------
+ * 现场复现: 详情页点「替换」→ 相册选一张之前传过的照片 → 得到"资源上传失败1个 /
+ * 新文件与资源库里已有内容重复（未新增资产）", 替换不了。组长真实意图没被理解:
+ * 他要的是"这个槽位换成这张图", 内容在不在库里不是重点。 */
+const uploadBody = (function(){
+  const start = SRC.indexOf('async function onUploadFiles(');
+  assert(start >= 0, '找不到 onUploadFiles');
+  let i = SRC.indexOf('{', start), depth = 0;
+  for(; i < SRC.length; i++){
+    if(SRC[i] === '{') depth++;
+    else if(SRC[i] === '}'){ depth--; if(depth === 0){ i++; break; } }
+  }
+  return SRC.slice(start, i);
+})();
+ok('T21 上传支持"允许复用量"并回传命中路径, 不再把意图静默丢弃', function(){
+  assert(/function onUploadFiles\(fileList, opts\)/.test(uploadBody), '缺少 opts 入参');
+  assert(/acceptDuplicate/.test(uploadBody), '缺少复用开关');
+  assert(/reusePaths\.push\(seen\)/.test(uploadBody), '命中的既有资产未回传');
+  assert(/return \{ ok: ok, fail: fail/.test(uploadBody), '缺少结果结构(调用方无法判断是否可复用)');
+  assert(/addedPaths\.push\(rowPath\)/.test(uploadBody), '未记录本轮真实新增资产');
+});
+ok('T22 普通上传仍是"重复跳过", 行为未被替换逻辑污染', function(){
+  const iDup = uploadBody.indexOf('if(acceptDup){');
+  const iSkip = uploadBody.indexOf('skip++;', iDup);
+  assert(iDup > 0 && iSkip > iDup, '默认分支必须继续 count skip');
+  assert(/if\(seen && !isTrashed\(seen\) && !isPurged\(seen\)\)/.test(uploadBody), '墓碑/已清除资产不得被复用');
+});
+const dr = extractFn('_doReplaceMedia');
+ok('T23 替换调用开启复用通道', function(){
+  assert(/onUploadFiles\(\[file\], \{ acceptDuplicate: true \}\)/.test(dr), '替换未开启复用');
+});
+ok('T24 命中本车已有资产时按复用完成替换(旧件仍进回收站)', function(){
+  assert(/let reused = false/.test(dr), '缺少复用分支');
+  assert(/_ownersOf\(p, \{ baselineOnly: true \}\)/.test(dr), '未校验资产是否与本车共享');
+  const iReuse = dr.indexOf('reused = true');
+  const iTrash = dr.indexOf('moveToTrash(');
+  assert(iReuse > 0 && iTrash > iReuse, '复用判定必须在回收旧件之前');
+  assert(/已替换为资源库里相同内容的文件/.test(dr), '复用成功缺少真实提示');
+});
+ok('T25 别的车型独享媒体不许被抢过来', function(){
+  assert(/不是本车共享件/.test(dr), '跨车复用缺少拒绝提示');
+  const iMsg = dr.indexOf('不是本车共享件');
+  const iTrash = dr.indexOf('moveToTrash(');
+  assert(iMsg > 0 && iMsg < iTrash, '拒绝分支必须在回收旧件之前');
+});
+ok('T26 选中与原文件同内容时不做事、不动旧件', function(){
+  assert(/_assetIdentity\(newPath\) === _assetIdentity\(path\)/.test(dr), '缺少自身比对');
+  assert(/所选文件与当前文件内容相同，无需替换/.test(dr));
+  const iSelf = dr.indexOf('无需替换');
+  const iTrash = dr.indexOf('moveToTrash(');
+  assert(iSelf > 0 && iSelf < iTrash, '自身比对必须在回收之前');
+});
+ok('T27 上传整体失败时不再误判为成功', function(){
+  assert(/if\(!up \|\| \(!up\.ok && !\(up\.reuse && up\.reuse\.length\)\)\)/.test(dr), '失败判定不严');
 });
 
 console.log('\nV10.35.30 需求5 汇总: ' + passed + ' passed, ' + failed + ' failed');

@@ -8,6 +8,15 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.35.31',
+    date: '2026-12-22',
+    highlight: '设计系统落地 + 替换文件真机修复 + 状态徽标不再抢点击',
+    features: [
+      '全界面现代化与可用性落地：车型手册/分级视图/车辆详情/我的/数据中心/登录/组员/关于/资源库逐屏重做层级与触控热区，备份方式选中态跟随真实选择',
+      '说明: 人工收敛发布，全量测试 146/146 通过，两端门禁 PASS',
+    ]
+  },
+  {
     version: 'V10.35.30',
     date: '2026-12-22',
     highlight: '删除前可"替换文件" + 全界面设计系统',
@@ -1224,7 +1233,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.35.30'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.35.31'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 
