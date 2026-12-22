@@ -10,7 +10,7 @@
     "cordova-plugin-file": "8.1.0",
     "cordova-plugin-file-opener2": "4.0.0",
     "cordova-plugin-file-transfer": "2.0.0",
-    "cordova-plugin-inappbrowser": "6.0.0",
+    "cordova-plugin-inappbrowser": "6.0.1",
     "cordova-plugin-local-notification": "1.2.3",
     "cordova-plugin-network-information": "3.0.0",
     "cordova-plugin-screen-orientation": "3.0.3",
