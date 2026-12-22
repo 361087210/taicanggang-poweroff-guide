@@ -140,10 +140,11 @@ function toCsv(records) {
  * 唯一真源 manifest 生成(V10.22 需求3第一阶段)
  * ============================================================ */
 
-/** 从 js/00-bootstrap.js 解析 MEDIA_DIRECT_ASSETS(视频文件名 → Release 资产名) */
+/** 从 media_direct_assets.js 解析 MEDIA_DIRECT_ASSETS(视频文件名 → Release 资产名)
+ *  V10.35.33: 映射表已从 js/00-bootstrap.js 外置到根目录数据文件。 */
 function parseMediaDirectAssets() {
-  const src = fs.readFileSync(path.join(ROOT, 'js', '00-bootstrap.js'), 'utf8');
-  const m = src.match(/const MEDIA_DIRECT_ASSETS=\{([\s\S]*?)\};/);
+  const src = fs.readFileSync(path.join(ROOT, 'media_direct_assets.js'), 'utf8');
+  const m = src.match(/var MEDIA_DIRECT_ASSETS\s*=\s*\{([\s\S]*?)\n\};/);
   if (!m) return {};
   const out = {};
   for (const mm of m[1].matchAll(/'([^']+)'\s*:\s*'([^']+)'/g)) out[mm[1]] = mm[2];

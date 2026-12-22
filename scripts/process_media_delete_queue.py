@@ -873,8 +873,8 @@ def asset_candidates(path, rel_map):
 
 
 def strip_bootstrap_asset(original, asset):
-    """从 js/00-bootstrap.js 的 MEDIA_DIRECT_ASSETS 中移除一条直链映射。"""
-    p = os.path.join(ROOT, 'js', '00-bootstrap.js')
+    """从 media_direct_assets.js 的 MEDIA_DIRECT_ASSETS 中移除一条直链映射(V10.35.33 外置)。"""
+    p = os.path.join(ROOT, 'media_direct_assets.js')
     try:
         with open(p, 'r', encoding='utf-8') as f:
             lines = f.readlines()

@@ -24,7 +24,7 @@ cd "$SRC"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
-cp index.html demo.html manifest.json sw.js feishu-api.js vehicles_data.js version.json "$OUT"/
+cp index.html demo.html manifest.json sw.js feishu-api.js vehicles_data.js media_direct_assets.js version.json "$OUT"/
 
 # 资源库索引(docs/ 不在发布白名单, 故索引放根目录)
 [ -f media_library.json ] && cp media_library.json "$OUT"/ || true

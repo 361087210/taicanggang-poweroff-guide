@@ -46,6 +46,8 @@ function section(t) { console.log('\n========== ' + t + ' =========='); }
 const MEDIA_SRC = fs.readFileSync(path.join(ROOT, 'js', '13-media-library.js'), 'utf8');
 const FEEDBACK_SRC = fs.readFileSync(path.join(ROOT, 'js', '10-feedback.js'), 'utf8');
 const BOOTSTRAP_SRC = fs.readFileSync(path.join(ROOT, 'js', '00-bootstrap.js'), 'utf8');
+/* V10.35.33: 直链映射表外置到 media_direct_assets.js */
+const ASSETS_SRC = fs.readFileSync(path.join(ROOT, 'media_direct_assets.js'), 'utf8');
 const VEHICLES_SRC = fs.readFileSync(path.join(ROOT, 'vehicles_data.js'), 'utf8');
 
 /* ---------- 沙箱 ---------- */
@@ -373,7 +375,7 @@ section('U9 真实 104 台车数据: 归一口径下无双行, 旧口径确实�
 (function () {
   const assetsMap = {};
   try {
-    const m = /MEDIA_DIRECT_ASSETS\s*=\s*(\{[\s\S]*?\n\s*\})/.exec(BOOTSTRAP_SRC);
+    const m = /MEDIA_DIRECT_ASSETS\s*=\s*(\{[\s\S]*?\n\s*\})/.exec(ASSETS_SRC);
     if (m) {
       const obj = vm.runInNewContext('(' + m[1] + ')', {});
       Object.keys(obj).forEach(k => { assetsMap[k] = obj[k]; });

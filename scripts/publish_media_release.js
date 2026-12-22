@@ -13,7 +13,7 @@
  *   node scripts/publish_media_release.js                    # 替换/新增
  *   node scripts/publish_media_release.js --only-upload      # 不删旧资产(会重名冲突, 一般不用)
  *
- * 产物: docs/media_release_map.json  { 原始文件名: 资产名 }, 供 js/00-bootstrap.js 的
+ * 产物: docs/media_release_map.json  { 原始文件名: 资产名 }, 供 media_direct_assets.js 的
  *       MEDIA_DIRECT_ASSETS 同步。
  */
 'use strict';
@@ -76,9 +76,9 @@ async function uploadAsset(uploadUrl, filePath, name) {
 function loadExistingMap() {
   const p = path.join(ROOT, 'docs', 'media_release_map.json');
   if (fs.existsSync(p)) return JSON.parse(fs.readFileSync(p, 'utf8')).map || {};
-  // 退化: 从 00-bootstrap.js 的 MEDIA_DIRECT_ASSETS 解析
-  const src = fs.readFileSync(path.join(ROOT, 'js', '00-bootstrap.js'), 'utf8');
-  const m = src.match(/const MEDIA_DIRECT_ASSETS=\{([\s\S]*?)\};/);
+  // 退化: 从 media_direct_assets.js 的 MEDIA_DIRECT_ASSETS 解析(V10.35.33 外置)
+  const src = fs.readFileSync(path.join(ROOT, 'media_direct_assets.js'), 'utf8');
+  const m = src.match(/var MEDIA_DIRECT_ASSETS\s*=\s*\{([\s\S]*?)\n\};/);
   const map = {};
   if (m) {
     for (const [, k, v] of m[1].matchAll(/'([^']+)':\s*'([^']+)'/g)) map[k] = v;
@@ -139,7 +139,7 @@ async function main() {
   fs.writeFileSync(path.join(ROOT, 'docs', 'media_release_map.json'),
     JSON.stringify({ generatedAt: new Date().toISOString(), tag: TAG, map }, null, 1));
   console.log(`\n[publish] 完成: 成功 ${ok} | 失败 ${fail}`);
-  console.log('[publish] 映射已写入 docs/media_release_map.json, 记得同步 js/00-bootstrap.js 的 MEDIA_DIRECT_ASSETS');
+  console.log('[publish] 映射已写入 docs/media_release_map.json, 记得同步 media_direct_assets.js 的 MEDIA_DIRECT_ASSETS');
 }
 
 main().catch(e => { console.error('[publish] 失败:', e.message); process.exit(1); });
