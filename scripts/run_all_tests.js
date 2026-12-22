@@ -172,6 +172,7 @@ const TEST_SUITES = [
   'test:v103530-media-identity',
   'test:v103530-media-replace',
   'test:v103530-ui-design-system',
+  'test:v103531-cos-storm',
   'test:v103524-shared-ref',
   'test:v103522-feedback-coverage',
   'test:v1033-catalog-exec',

@@ -22,6 +22,10 @@
 
   var CFG = window.TCG_CONFIG || {};
   var _cachedCred = null;     // { credentials, bucket, region, expiredAt, serverTime }
+  /* V10.35.31: 换密钥失败负缓存与并发合并（COS 页回退本地索引时 300 个 head 并发取密钥） */
+  var CRED_FAIL_TTL = 15000;  // 失败负缓存窗口(ms)
+  var _credInflight = {};     // intent -> Promise
+  var _credFailCache = {};    // intent -> { at, message }
   var _linkKey = '';          // 登录瞬间注入的 linkKey（内存驻留，绝不落盘）
   var _adapter = null;
 
@@ -310,6 +314,13 @@
     return _cachedCred;
   }
 
+  /** 本地配置类错误(token 不打网络即可判定): 不做负缓存, 免得掩盖刚注入的身份 */
+  function _localErr(msg) {
+    var e = new Error(msg);
+    e.tcgLocal = true;
+    return e;
+  }
+
   /** 从 STS 服务换取临时密钥；TTL 内复用，过期前 60s 刷新 */
   function getCredentials(intent, scopeHint) {
     intent = intent === 'ro' ? 'ro' : 'rw';
@@ -318,9 +329,40 @@
         _cachedCred.expiredAt - 60 > now) {
       return Promise.resolve(_cachedCred);
     }
+    /* V10.35.31 需求7（模拟器回归实测暴露的可靠性问题）：
+     * 服务端列举失败后 COS 页会回退本地索引，对最多 300 个 key 并发 head()；
+     * 旧逻辑"失败不缓存"导致每个 head 都独立走完三通道换密钥 —— 实测一次进页面
+     * 4.3 秒内打出 600 条 STS HTTP 401（云函数计费与限流风险、页面加载被拖长）。
+     * 两道防线把同一批失败收敛成一次：
+     *   ① single-flight：同一 intent 的并发换密钥共用同一个 Promise；
+     *   ② 负缓存：失败后 15 秒内复用同一错误、不再发请求；成功即刻清空。
+     * 语义不变：错误照旧如实抛给上层；注入 linkKey / clearCredentials 会清空负缓存，
+     * 不会挡住"重登后立刻可用"。 */
+    var bad = _credFailCache[intent];
+    if (bad && (Date.now() - bad.at) < CRED_FAIL_TTL) {
+      return Promise.reject(new Error(bad.message));
+    }
+    if (_credInflight[intent]) return _credInflight[intent];
+    var pending = _fetchCred(intent, scopeHint).then(function (c) {
+      delete _credInflight[intent];
+      delete _credFailCache[intent];
+      return c;
+    }, function (err) {
+      delete _credInflight[intent];
+      if (!(err && err.tcgLocal)) {
+        _credFailCache[intent] = { at: Date.now(), message: (err && err.message) || String(err) };
+      }
+      throw err;
+    });
+    _credInflight[intent] = pending;
+    return pending;
+  }
+
+  /** 真正的换密钥链路（缓存/去重由 getCredentials 负责） */
+  function _fetchCred(intent, scopeHint) {
     var ovr = _stsOverride;
     var endpoint = ovr.url || CFG.COS_STS_ENDPOINT || '';
-    if (!endpoint) return Promise.reject(new Error('[TCG_COS] 未配置 COS_STS_ENDPOINT'));
+    if (!endpoint) return Promise.reject(_localErr('[TCG_COS] 未配置 COS_STS_ENDPOINT'));
 
     // 路径一: tcg 协议（cos-sts 云函数 + 共享令牌；令牌由 15-cos-sync 注入, 仅编辑者本机）
     if (ovr.token) {
@@ -336,7 +378,7 @@
     // linkKey（PBKDF2 派生自明文密码，仅登录瞬间存在于内存）。绝不从 localStorage
     // 读 linkKey —— 它不落盘，调用方需在登录后经 setLinkKey 注入。
     var linkKey = _linkKey || (window.TCG && window.TCG.getLinkKey && window.TCG.getLinkKey()) || '';
-    if (!linkKey) return Promise.reject(new Error('[TCG_COS] 缺 linkKey：请在登录成功后调用 TCG_COS.setLinkKey(lk)'));
+    if (!linkKey) return Promise.reject(_localErr('[TCG_COS] 缺 linkKey：请在登录成功后调用 TCG_COS.setLinkKey(lk)'));
 
     /* V10.35.0 修复（真机 COS 上传 401 的客户端根因）：
      * 旧逻辑「表单通道报 401/403 就直接抛出不换通道」，其前提是“401 只可能来自身份无效”。
@@ -362,9 +404,9 @@
       .then(function (data) { return storeCred(intent, data); });
   }
 
-  function clearCredentials() { _cachedCred = null; }
+  function clearCredentials() { _cachedCred = null; _credInflight = {}; _credFailCache = {}; }
   /** 登录成功后由业务层注入 linkKey（deriveLinkKey 的产物，仅内存）。登出时传空串清除。 */
-  function setLinkKey(lk) { _linkKey = (typeof lk === 'string') ? lk : ''; _cachedCred = null; }
+  function setLinkKey(lk) { _linkKey = (typeof lk === 'string') ? lk : ''; _cachedCred = null; _credInflight = {}; _credFailCache = {}; }
 
   // ---------- 幂等 Key ----------
   /** SHA-256(bytes) → hex。优先 SubtleCrypto，Cordova WebView 也支持 */

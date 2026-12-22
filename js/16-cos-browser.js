@@ -155,15 +155,35 @@
     return window.TCG_COS.listObjects({ prefix: '', marker: marker, limit: PAGE_SIZE });
   }
 
-  /** 本地兜底：拿 key 清单后用 head() 校验真实性，只展示桶里确实存在的 */
+  /** 本地兜底：拿 key 清单后用 head() 校验真实性，只展示桶里确实存在的
+   *  V10.35.31 需求7（模拟器回归实测）：旧实现在这里一次性并发 300 个 head，
+   *  凭据不可用时每个 head 都独立换密钥，实测 4.3 秒内 600 条 STS 401。
+   *  改为固定 8 路并发的小池子：同样是"每个 key 都校验"，只是不再瞬时打爆网络。 */
+  var HEAD_CONCURRENCY = 8;
   function fromLocal() {
     var keys = localKeys();
     var head = window.TCG_COS.head ? window.TCG_COS.head : function () { return Promise.resolve({ exists: false }); };
-    return Promise.all(keys.slice(0, 300).map(function (k) {
-      return head(k).then(function (r) {
-        return r && r.exists ? { key: k, size: r.size || 0, lastModified: '' } : null;
-      }).catch(function () { return null; });
-    })).then(function (arr) {
+    var targets = keys.slice(0, 300);
+    var arr = new Array(targets.length);
+    var cursor = 0;
+    var failed = 0;
+    function worker() {
+      if (cursor >= targets.length) return Promise.resolve();
+      var i = cursor++;
+      var k = targets[i];
+      return Promise.resolve().then(function () { return head(k); }).then(function (r) {
+        arr[i] = r && r.exists ? { key: k, size: r.size || 0, lastModified: '' } : null;
+      }).catch(function () { arr[i] = null; failed++; }).then(worker);
+    }
+    var runners = [];
+    var width = Math.min(HEAD_CONCURRENCY, targets.length);
+    for (var w = 0; w < width; w++) runners.push(worker());
+    return Promise.all(runners).then(function () {
+      /* 单个 key 校验失败按"桶里没有"处理(旧语义)；但全部校验都失败时必须如实报错，
+       * 不能把"判定不了"渲染成"桶里空"——这是本项目的诚实空态底线。 */
+      if (targets.length && failed === targets.length) {
+        throw new Error('本地索引校验全部失败（' + failed + ' 个 key 均无法 head）');
+      }
       return { items: arr.filter(Boolean), truncated: keys.length > 300, nextMarker: '' };
     });
   }

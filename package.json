@@ -193,6 +193,7 @@
     "test:v103529-variant-clarity": "node tests/test_v103529_variant_clarity.js",
     "test:v103530-media-identity": "node tests/test_v103530_media_identity_closure.js",
     "test:v103530-media-replace": "node tests/test_v103530_media_replace.js",
-    "test:v103530-ui-design-system": "node tests/test_v103530_ui_design_system.js"
+    "test:v103530-ui-design-system": "node tests/test_v103530_ui_design_system.js",
+    "test:v103531-cos-storm": "node tests/test_v103531_cos_storm.js"
   }
 }

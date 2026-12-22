@@ -31,10 +31,12 @@ V10.35.30 已把设计系统层（`css/design-system.css`）与"替换文件"链
 
 全局：`placeholder` 对比度由 `--ds-text-3` 提到 `--ds-text-2` / 0.72 不透明度，解决户外看不清占位提示。
 
-## 三、真机才暴露的两个问题
+## 三、真机才暴露的三个问题
 
 1. **状态徽标吃掉缩略图点击**：徽标原是 `<button>` 且压在缩略图左上角，Android WebView 合成层上会把点击抢走，用户点图想开大图没反应。本版徽标改为纯展示层（非 button、`pointer-events:none`），点击一律穿透给缩略图。替换入口另由 `data-media-replace` 独立承担，显式定位 + `addEventListener` + 阻止冒泡，且不再用 `backdrop-filter` 毛玻璃（WebView 上会掉到合成层下方）。
+
 2. **选择库里已有图被当成"重复"丢掉**：替换时选同一资源库里的既有资产，原逻辑按重复文件丢弃，导致"换了个寂寞"。本版改为结构体返回（`up`），区分"上传新文件"与"复用已有资产"两条成功路径。
+3. **进一次 COS 页打出 600 条 STS 401（模拟器回归实测）**：服务端列举失败后页面回退本地索引，对最多 300 个 key 一次性并发 `head()`；旧的 `getCredentials` 是"失败不缓存"，于是每个 `head` 各自独立走完三通道换密钥 —— 实测 4.3 秒内 600 条 `[TCG_COS] STS HTTP 401`，既拖慢首屏，也让云函数白白承压。本版两道防线把同一批失败收敛成一次：`getCredentials` 增加 single-flight（同一 intent 的并发请求共用同一个 Promise）与 15 秒失败负缓存（成功、`setLinkKey`、`clearCredentials` 都会清空）；COS 页本地兜底的 `head` 校验从 300 路全并发改为固定 8 路并发，校验数量与结果口径不变。错误语义不变：失败照旧如实抛给上层，只是不再重复打同一张网。10.35.31 包在模拟器 WebView 内复测：30 路并发从 600 条降到 **3 条**，15 秒负缓存窗口内再压 10 次零新增请求。
 
 ## 四、测试契约同步
 
@@ -50,9 +52,11 @@ V10.35.30 已把设计系统层（`css/design-system.css`）与"替换文件"链
 
 | 项目 | 结果 |
 | --- | --- |
-| `npm run test:all` | **146 / 146 通过，0 失败** |
+| `npm run test:all` | **147 / 147 通过，0 失败** |
 | `test:v103530-media-replace`（需求 5 全链路） | 27 passed / 0 failed（含上传失败不动旧件、旧件进回收站+写墓碑、共享媒体只换当前车型、同内容不误判成功、T6 现场回归） |
 | `test:v10273-media-link` | 26 passed / 0 failed |
+| `test:v103531-cos-storm`（本版新增） | 22 passed / 0 failed（30 并发失败只发 3 次请求、负缓存窗口零新增请求、成功路径仅 1 次请求、head 峰值并发 ≤ 8） |
+| 真机复测（模拟器 `emulator-5554`，WebView 内实测） | 30 路并发 `getCredentials('ro')` 失败仅发 **3 次** XHR（旧的 600 条降为 3 条）；负缓存 15 秒窗口内再发 10 次请求，**新增 0 次**；`rw` 不受 `ro` 失败牵连（独立一轮 3 次）；`setLinkKey` 后立即可重试（3 次） |
 | `test:v10261-tailwind` | 21 passed / 0 failed（重跑 `build:tailwind` 补齐 `leading-snug`） |
 | `test:v1020-vehicles-crud` / `test:v1037-honest-empty-state` / `test:v53-runtime` | 51 / 39 / 21，全通过 |
 | `check:two-end` | PASS（升版后再次校验） |
