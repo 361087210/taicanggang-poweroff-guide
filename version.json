@@ -1,8 +1,8 @@
 {
-  "version": "10.35.31",
-  "versionCode": 103531,
+  "version": "10.35.32",
+  "versionCode": 103532,
   "apkSize": "17.0MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.31/tcg_poweroff_v10.35.31.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.32/tcg_poweroff_v10.35.32.apk",
   "releaseNotes": [
     "【V10.35.31】全界面现代化与可用性落地：车型手册/分级视图/车辆详情/我的/数据中心/登录/组员/关于/资源库逐屏重做层级与触控热区，备份方式选中态跟随真实选择",
     "【V10.35.31】设计系统落地 + 替换文件真机修复 + 状态徽标不再抢点击",
