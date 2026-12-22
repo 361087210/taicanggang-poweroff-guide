@@ -8,6 +8,15 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.35.32',
+    date: '2026-12-22',
+    highlight: 'COS 稳定性',
+    features: [
+      '收敛 COS 页 STS 401 请求风暴（600→3），换密钥 single-flight + 15s 失败负缓存，本地兜底 head 改 8 路并发',
+      '说明: 本版本由云端 AI 修复流水线按组长审批的反馈方案自动生成, 经全量测试门禁与 PR 合并后发版',
+    ]
+  },
+  {
     version: 'V10.35.31',
     date: '2026-12-22',
     highlight: '设计系统落地 + 替换文件真机修复 + 状态徽标不再抢点击',
@@ -1233,7 +1242,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.35.31'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.35.32'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 
