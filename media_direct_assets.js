@@ -53,7 +53,6 @@ var MEDIA_DIRECT_ASSETS = {
   '长安悦翔_CS15_CS35MAX_CS75_CS55PLUS_2025款_.mp4': 'tcgv_572084283f.mp4',
   '长安深蓝(G318)_v2.mp4': 'tcgv_ac4b41ffc4.mp4',
   '长安深蓝_G318.mp4': 'tcgv_a93a5f2ac6.mp4',
-  '长安深蓝_S7_S5.mp4': 'tcgv_b1cd814e4b.mp4',
   '长安皮卡_HUNTER_猎手_燃油版_混动版.mp4': 'tcgv_ec0bb6fa76_2.mp4',
   '长安糯米_糯米.mp4': 'tcgv_5f94195e59.mp4',
   '长安长安之星_小货车.mp4': 'tcgv_3a9d541a72.mp4',

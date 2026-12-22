@@ -27,6 +27,7 @@
   "vehicle_images/三向闭环1219D/三向闭环1219D_p3_22e1f139.jpg",
   "vehicle_images/三向闭环1219D/三向闭环1219D_p3_r1.jpg",
   "vehicle_images/测试/x.jpg",
+  "vehicle_videos/长安深蓝S7_S5_S05/tcgv_b1cd814e4b.mp4",
   "vehicle_videos/零跑Leapmotor-B10/零跑零跑_零跑B10.mp4"
  ],
  "items": [
@@ -167,7 +168,12 @@
    "path": "media-library/baseline/338_EX2_v1_mwvgyprd.mp4",
    "at": "2026-12-21T03:28:01.279Z",
    "reason": "queue-ok"
+  },
+  {
+   "path": "vehicle_videos/长安深蓝S7_S5_S05/tcgv_b1cd814e4b.mp4",
+   "at": "2026-12-22T16:25:45.765Z",
+   "reason": "queue-ok"
   }
  ],
- "updatedAt": "2026-12-21T03:28:01.279Z"
+ "updatedAt": "2026-12-22T16:25:45.765Z"
 }
