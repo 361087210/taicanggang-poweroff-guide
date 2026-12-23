@@ -8,6 +8,15 @@
 
 const VERSION_HISTORY = [
   {
+    version: 'V10.35.34',
+    date: '2026-12-23',
+    highlight: '回滚映射外置改动，恢复内联直链映射',
+    features: [
+      '回滚 V10.35.33：视频直链映射恢复内联于 js/00-bootstrap.js，修复车辆详情页无法播放视频',
+      '说明: 本版为回滚版, 由组长确认后人工发版; 功能等价于 V10.35.32 的视频链路, 并同步远端新增视频直链',
+    ]
+  },
+  {
     version: 'V10.35.32',
     date: '2026-12-22',
     highlight: 'COS 稳定性',
@@ -1242,7 +1251,7 @@ function renderAboutPage() {
              留着旧值等于静默展示过期版本。scripts/check_version_consistency.js
              已把这类 APP_VERSION 兜底字面量纳入强校验, 下版忘了改会直接拦下。
              注意: 本文件是模板字符串, 注释里禁止出现反引号, 否则会截断模板。 -->
-        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.35.32'}</div>
+        <div class="text-xs text-white/60 mt-1">V${APP_VERSION || '10.35.34'}</div>
         <div class="text-xs text-white/50 mt-0.5">商品车断电操作标准化平台</div>
       </div>
 
