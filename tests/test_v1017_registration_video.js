@@ -81,9 +81,7 @@ check('B16 安卓端注册链不受影响(02-auth.js 未变)', authJs.includes('
 
 /* ---------- C组 视频恢复与封面(反馈问题3) ---------- */
 section('C组 视频恢复: 直链映射与封面');
-/* V10.35.33: 直链映射表已从 js/00-bootstrap.js 外置到根目录 media_direct_assets.js(数据文件) */
-const assetsSrc = src('media_direct_assets.js');
-const assetsMatch = assetsSrc.match(/var MEDIA_DIRECT_ASSETS\s*=\s*\{([\s\S]*?)\n\};/);
+const assetsMatch = bootstrapJs.match(/const MEDIA_DIRECT_ASSETS=\{([\s\S]*?)\};/);
 const assetKeys = assetsMatch ? [...assetsMatch[1].matchAll(/'([^']+)':/g)].map(x => x[1]) : [];
 const vehicleSrc = src('vehicles_data.js');
 /* V10.25: 媒体路径改为三段式 vehicle_videos/<车型名>/xxx.mp4(见 js/00-media-paths.js)。

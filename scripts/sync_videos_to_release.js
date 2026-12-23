@@ -8,12 +8,12 @@
  *
  * 五阶段:
  *   ① 定位飞书 APP数据备份/vehicle_videos/, 列出全部视频(.mp4/.mov/.webm/.m4v/.avi/.mkv)
- *   ② 解析 media_direct_assets.js 的 MEDIA_DIRECT_ASSETS 键集合(V10.35.33 起外置)
+ *   ② 解析 js/00-bootstrap.js 的 MEDIA_DIRECT_ASSETS 键集合
  *   ③ 检测缺失: 飞书文件名按 _flattenForAssetKey 扁平化(保留 _v<N>)后比对,
  *      归一化仍无映射 → 缺直链(新 _v2 片即新增独立条目, 旧片不动)
  *   ④ 下载→上传: /files/{token}/download 流式下载 → SHA-256 前10位 → 资产名
  *      tcgv_<sha10>.mp4(内容相同加 _2 去重) → gh release upload media-videos
- *   ⑤ 补映射: media_direct_assets.js 末尾插 '<文件名>':'tcgv_<sha10>.mp4', 幂等(整文件重写)
+ *   ⑤ 补映射: MEDIA_DIRECT_ASSETS 末尾插 '<扁平化文件名>':'tcgv_<sha10>.mp4', 幂等
  *
  * 用法:
  *   node scripts/sync_videos_to_release.js            # 同步(幂等, 无新视频零副作用)
@@ -48,38 +48,13 @@ function _flattenForAssetKey(name){
     .replace(/^_+|_+$/g, '');
 }
 
-/** 解析 media_direct_assets.js 的 MEDIA_DIRECT_ASSETS → {扁平化键: 资产名}
- *  V10.35.33: 映射表已从 js/00-bootstrap.js 外置到根目录数据文件(避免日常映射提交触发两端门禁)。 */
+/** 解析 js/00-bootstrap.js 的 MEDIA_DIRECT_ASSETS → {扁平化键: 资产名} */
 function parseMediaDirectAssets(src){
   const out = {};
-  const m = String(src || '').match(/var MEDIA_DIRECT_ASSETS\s*=\s*\{([\s\S]*?)\n\};/);
+  const m = String(src || '').match(/const MEDIA_DIRECT_ASSETS=\{([\s\S]*?)\n\};/);
   if(!m) return out;
   for(const mm of m[1].matchAll(/'([^']+)'\s*:\s*'([^']+)'/g)) out[mm[1]] = mm[2];
   return out;
-}
-
-/** 渲染 media_direct_assets.js 全文(单一写入口, 取代过去对 00-bootstrap.js 的脆性行插入) */
-function renderAssetsFile(map){
-  const keys = Object.keys(map);
-  const lines = [];
-  lines.push('/* ===========================================================');
-  lines.push(' * 数据: media_direct_assets.js');
-  lines.push(' * 内容: 视频文件名 → GitHub Release 直链资产名(media-videos tag)');
-  lines.push(' * 说明: 由 scripts/sync_videos_to_release.js 自动维护(幂等追加), 请勿手改。');
-  lines.push(' *       外置原因: 该映射由定时任务频繁增量提交, 若内联在 js/ 下会持续触发');
-  lines.push(' *       「两端错配门禁」(共享代码改动必须伴随版本升号), 形成发布噪音。');
-  lines.push(' *       本文件不属两端共享代码白名单(js/ demo.html feishu-api.js css/ vendor/),');
-  lines.push(' *       加载顺序: 必须在 js/00-bootstrap.js 之前(defer)。');
-  lines.push(' * =========================================================== */');
-  lines.push('var MEDIA_DIRECT_ASSETS = {');
-  keys.forEach((k, i) => {
-    lines.push(`  '${k}': '${map[k]}',`); // 末项同样保留尾逗号: 与历史格式一致, 追加新条目时 diff 只有一行
-  });
-  lines.push('};');
-  lines.push('');
-  lines.push("if (typeof window !== 'undefined') { window.MEDIA_DIRECT_ASSETS = MEDIA_DIRECT_ASSETS; }");
-  lines.push('');
-  return lines.join('\n');
 }
 
 /** 检测缺直链视频: 飞书文件名(原始名 与 扁平化名)都不在映射键集合 → 缺失。
@@ -210,8 +185,8 @@ async function main(){
   if(!folderToken){ console.error('[错误] 缺少 FEISHU_FOLDER_TOKEN'); process.exit(1); }
 
   // ② 解析现有映射
-  const assetsPath = path.join(ROOT, 'media_direct_assets.js');
-  const assetMap = parseMediaDirectAssets(fs.readFileSync(assetsPath, 'utf8'));
+  const bootstrapPath = path.join(ROOT, 'js', '00-bootstrap.js');
+  const assetMap = parseMediaDirectAssets(fs.readFileSync(bootstrapPath, 'utf8'));
   const assetKeys = Object.keys(assetMap);
   console.log(`[sync-videos] 现有直链映射 ${assetKeys.length} 条`);
 
@@ -270,10 +245,17 @@ async function main(){
   }
 
   if(newLines.length){
-    const cur = parseMediaDirectAssets(fs.readFileSync(assetsPath, 'utf8'));
-    for(const n of newLines) cur[n.key] = n.assetName;
-    fs.writeFileSync(assetsPath, renderAssetsFile(cur), 'utf8');
-    console.log(`[sync-videos] 已补 ${newLines.length} 条映射 → media_direct_assets.js`);
+    const src = fs.readFileSync(bootstrapPath, 'utf8');
+    // 在 MEDIA_DIRECT_ASSETS 最后一个值后插入新行(定位到 `};` 前的最后一项)
+    const insertAt = src.lastIndexOf('\n};');
+    if(insertAt < 0) throw new Error('无法定位 MEDIA_DIRECT_ASSETS 结束位置');
+    // 若原最后一项无尾逗号, 先补逗号, 避免插入后对象字面量语法断裂
+    const head = src.slice(0, insertAt);
+    const headFixed = /,\s*$/.test(head) ? head : head + ',';
+    const insertion = '\n  ' + newLines.map(n => n.line).join('\n  ');
+    const next = headFixed + insertion + src.slice(insertAt);
+    fs.writeFileSync(bootstrapPath, next, 'utf8');
+    console.log(`[sync-videos] 已补 ${newLines.length} 条映射 → js/00-bootstrap.js`);
     console.log('[sync-videos] 提示: 请运行 node scripts/gen_media_mapping.js 重新生成 manifest 并提交');
   }
 }
@@ -283,4 +265,4 @@ if(require.main === module){
 }
 
 module.exports = {
-  feishuListFilesDeep, _flattenForAssetKey, parseMediaDirectAssets, renderAssetsFile, detectMissingVideos, assetNameFor, buildMappingLine };
+  feishuListFilesDeep, _flattenForAssetKey, parseMediaDirectAssets, detectMissingVideos, assetNameFor, buildMappingLine };

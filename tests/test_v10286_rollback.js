@@ -128,7 +128,7 @@ try {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pp-'));
   const site = path.join(tmp, 'site');
   fs.mkdirSync(site);
-  ['index.html', 'demo.html', 'manifest.json', 'sw.js', 'feishu-api.js', 'vehicles_data.js', 'media_direct_assets.js', 'version.json']
+  ['index.html', 'demo.html', 'manifest.json', 'sw.js', 'feishu-api.js', 'vehicles_data.js', 'version.json']
     .forEach((f) => fs.writeFileSync(path.join(site, f), 'x'));
   ['css', 'js', 'vendor', 'vehicle_images'].forEach((d) => fs.mkdirSync(path.join(site, d)));
   const out = path.join(tmp, '_publish');

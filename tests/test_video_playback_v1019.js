@@ -29,8 +29,6 @@ function check(name, cond, extra){
 function section(t){ console.log('\n========== ' + t + ' =========='); }
 
 const BOOT = src('js/00-bootstrap.js');
-/* V10.35.33: 直链映射表外置到根目录数据文件 media_direct_assets.js */
-const ASSETS_SRC = src('media_direct_assets.js');
 const MEDIA = src('js/06-media.js');
 const VEH = src('js/03-vehicles.js');
 const SYNC = src('js/05-sync.js');
@@ -53,7 +51,7 @@ function extractFn(code, name){
 }
 
 /* ---------------- 载入真实映射表与归一化函数 ---------------- */
-const mapBlock = ASSETS_SRC.match(/var MEDIA_DIRECT_ASSETS\s*=\s*\{[\s\S]*?\n\};/)[0];
+const mapBlock = BOOT.match(/const MEDIA_DIRECT_ASSETS=\{[\s\S]*?\n\};/)[0];
 const normFn = extractFn(BOOT, '_normMediaKey');
 const aliasIdx = BOOT.match(/const MEDIA_ALIAS_INDEX=\(function\(\)\{[\s\S]*?\n\}\)\(\);/)[0];
 const aliasRej = BOOT.match(/const MEDIA_ALIAS_REJECTED=\(function\(\)\{[\s\S]*?\n\}\)\(\);/)[0];
@@ -149,12 +147,7 @@ const KNOWN_UNWIRED = [
   '柳工2.5T叉车.mp4',
   /* V10.30.2: 「通用断电视频」同属多车型共用教学资产, 云端在 media-videos 的 _共享/,
    * 只作为播放页通用教学入口/回退使用, 不绑定单一车型, 因此永远不会有车型引用。 */
-  '通用断电视频.mp4',
-  /* V10.35.33: 真机联调上传但车型侧尚未接入的 3 条(直链已在 media_direct_assets.js) —
-   * 2 条「测试同步A-1218」为模拟器验证幂等上传留下的测试视频, 1 条零跑B10 为真实车型
-   * 视频、vehicles_data.js 暂未引用。按"已配直链、引用未接入"处理, 不计入孤儿键;
-   * 车型侧接入或下线后应同步清理。 */
-  '测试同步A-1218_v2_e80d0c33.mp4', '测试同步A-1218_v1_b20cf165.mp4', '零跑零跑_零跑B10.mp4'
+  '通用断电视频.mp4'
 ];
 const unusedKey = Object.keys(MAP).filter(k => !refs.some(r => r.file === k) && !KNOWN_UNWIRED.includes(k));
 check('S1d 映射表无未被任何车型引用的孤儿键(除组长新上传待接入)', unusedKey.length === 0, unusedKey.slice(0, 3).join(', '));
@@ -165,13 +158,13 @@ console.log('  (车型引用 ' + refs.length + ' 条 / 官方资产 ' + Object.k
  *         分号"定位并在其后插入新映射 -> 逗号会被插到注释后面, 新映射被注释掉。
  * 事故 2: 注释里写了"换行 + 右花括号 + 分号"的字面组合, 被多处非贪婪解析正则提前
  *         命中 -> 对象被截断, 键数从 49 悄悄变 48, CRC1/C3 双双转红且极难定位。 */
-const bootstrapSrc = ASSETS_SRC; /* V10.35.33: 映射表断言改看外置数据文件 */
+const bootstrapSrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'js', '00-bootstrap.js'), 'utf8');
 const mapBlockEnd = bootstrapSrc.lastIndexOf('\n};');
 const mapTail = mapBlockEnd > 0 ? bootstrapSrc.slice(0, mapBlockEnd).split('\n').pop().trim() : '';
 check('S1e 映射表最后一项是带尾逗号的真实键值行(注释不得结尾)',
   /^'[^']+'\s*:\s*'[^']+',$/.test(mapTail), '实际末行: ' + JSON.stringify(mapTail));
 // 同一表被不同严格度的正则解读必须得到相同键数(注释内含终止符会在此暴露)
-const KEYS_LOOSE = 'var MEDIA_DIRECT_ASSETS = {';
+const KEYS_LOOSE = 'const MEDIA_DIRECT_ASSETS={';
 const li = bootstrapSrc.indexOf(KEYS_LOOSE);
 const looseBlock = li >= 0 ? bootstrapSrc.slice(li, bootstrapSrc.indexOf('};', li)) : '';
 const looseKeys = [...looseBlock.matchAll(/'([^']+)':/g)].map(x => x[1]).length;
@@ -605,32 +598,6 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   } else {
     console.log('\n(跳过 S8 公网实测: 设置 TCG_LIVE_NET=1 开启)');
   }
-
-  /* =========================================================
-   * S9 映射表外置接线 (V10.35.33)
-   * 直链映射从 js/00-bootstrap.js 迁到根目录 media_direct_assets.js(数据文件),
-   * 目的是让定时任务的高频映射提交不再改到 js/ 共享代码、从而不再触发两端门禁。
-   * 外置的代价是多一条加载依赖 —— 漏接 = 播放页直连全挂, 故在此静态把关。
-   * ========================================================= */
-  section('S9 直链映射外置接线');
-  const demoHtml = src('demo.html');
-  const iAssetsTag = demoHtml.indexOf('media_direct_assets.js');
-  const iBootTag = demoHtml.indexOf('js/00-bootstrap.js');
-  check('S9a demo.html 加载 media_direct_assets.js', iAssetsTag > 0);
-  check('S9b 映射数据先于 00-bootstrap.js 加载', iAssetsTag > 0 && iBootTag > 0 && iAssetsTag < iBootTag,
-    'assets@' + iAssetsTag + ' boot@' + iBootTag);
-  const swSrc = src('sw.js');
-  check('S9c Service Worker 预缓存含 media_direct_assets.js', swSrc.indexOf("'./media_direct_assets.js'") >= 0);
-  /* 内联块必须已退化为兜底声明: 旧形态 const MEDIA_DIRECT_ASSETS={ ... } 不允许回归,
-   * 否则自动提交会再次改到 js/ 目录(门禁噪音复发)。 */
-  check('S9d js/00-bootstrap.js 不再内联映射字面量',
-    !/const MEDIA_DIRECT_ASSETS\s*=\s*\{/.test(BOOT) && !/const MEDIA_DIRECT_ASSETS=\{/.test(BOOT));
-  check('S9e 00-bootstrap.js 保留兜底声明(单独加载不抛 ReferenceError)',
-    /var MEDIA_DIRECT_ASSETS\s*=/.test(BOOT));
-  const relWf = src('.github/workflows/android-release.yml');
-  check('S9f Android 打包把数据文件复制进 www', relWf.indexOf('cp media_direct_assets.js tcg_app/www/') >= 0);
-  const pagesSh = src('scripts/prepare_pages.sh');
-  check('S9g 网页发布脚本复制数据文件', pagesSh.indexOf('media_direct_assets.js') >= 0);
 
   console.log('\n=========================================');
   console.log('结果: 通过 ' + pass + ' / 失败 ' + fail);

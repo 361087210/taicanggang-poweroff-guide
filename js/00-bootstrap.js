@@ -1807,7 +1807,7 @@ function invalidateDataFolderCache(){
 }
 
 // ===================== APP VERSION & UPDATE =====================
-const APP_VERSION='10.35.33';
+const APP_VERSION='10.35.32';
 /* V10.35.13 版本回滚一致性守卫
  * 问题: 历史版本管理器只能下载旧 APK / 按 tag 部署旧网页, 但旧版网页/Service Worker
  *   缓存仍可能命中新版本资源, 造成"版本号回去了、界面/功能还是新的"或新旧模块混用;
@@ -2012,9 +2012,61 @@ const UPDATE_API_SOURCE=`https://api.github.com/repos/${GITHUB_REPO}/contents/ve
  * 未在此映射中的视频(如组长后上传的新视频)自动走飞书云端回退链。
  */
 const MEDIA_RELEASE_BASE=`https://github.com/${GITHUB_REPO}/releases/download/media-videos`;
-/* 直链映射表: 数据已外置到根目录 media_direct_assets.js(自动生成, 由 sync_videos_to_release.js 维护)
- * 该文件须在 js/00-bootstrap.js 之前加载(defer 顺序); 缺失时退化为空表, 视频走飞书云端回退链。 */
-var MEDIA_DIRECT_ASSETS=(typeof MEDIA_DIRECT_ASSETS!=='undefined'&&MEDIA_DIRECT_ASSETS)||{};
+const MEDIA_DIRECT_ASSETS={
+  '上汽名爵_ZS_HS_EHS_PHEV_.mp4':'tcgv_104bb1ef84.mp4',
+  '上汽名爵_赛博斯特.mp4':'tcgv_0267256ec1.mp4',
+  '上汽大通_大通货车.mp4':'tcgv_3d0e993e4d.mp4',
+  '东风VIGO_VIGO_纳米06海外版__纳米06国内版.mp4':'tcgv_f543b57fde.mp4',
+  '东风小康_MPVC37.mp4':'tcgv_4b14a1d1ef.mp4',
+  '东风锐棋_RICH__RICH6.mp4':'tcgv_2390f2570f.mp4',
+  '东风风度_帕拉丁_PALADIN_.mp4':'tcgv_dc3fd70d32.mp4',
+  '东风风神_风神HUGEMHD500T_MAGEMHD500T.mp4':'tcgv_54a5a92db2.mp4',
+  '东风风行_T5EVO.mp4':'tcgv_ba44523dad.mp4',
+  '吉利极氪_极氪001_X_7X.mp4':'tcgv_4cda31cd18.mp4',
+  '吉利沃尔沃_S60.mp4':'tcgv_454b6bb506.mp4',
+  '吉利银河_EX5_银河E5_.mp4':'tcgv_6e6b51930c.mp4',
+  '吉利领克_领克02.mp4':'tcgv_88925e8630.mp4',
+  '奇瑞东南SOUEAST_S07.mp4':'tcgv_78fe67067e.mp4',
+  '奇瑞东南SOUEAST_S08DM.mp4':'tcgv_b3d7b8ed9a.mp4',
+  '奇瑞捷途JETOUR(G700-GAIA)_v1_fce9c2a6.mp4':'tcgv_e3af4b5357.mp4',
+  '奇瑞捷途JETOUR_DASHENG.mp4':'tcgv_44e962a169.mp4',
+  '奇瑞捷途JETOUR_T1_I_DM.mp4':'tcgv_1d7b63d0d5.mp4',
+  '奇瑞捷途JETOUR_T2_I_DM.mp4':'tcgv_8a31a3eac5.mp4',
+  '奇瑞捷途JETOUR_T2_XWD.mp4':'tcgv_abb8e25867.mp4',
+  '奇瑞捷途JETOUR_X50.mp4':'tcgv_77f5a28d53.mp4',
+  '奇瑞捷途JETOUR_X70.mp4':'tcgv_e84bf378ac.mp4',
+  '奇瑞欧萌达_欧萌达5.mp4':'tcgv_6f0841a530.mp4',
+  '奇瑞瑞虎_瑞虎7PRO.mp4':'tcgv_212333ea73.mp4',
+  '奇瑞瑞虎_瑞虎8_CSH.mp4':'tcgv_ec0bb6fa76.mp4',
+  '奇瑞艾瑞泽_艾瑞泽5PRO.mp4':'tcgv_8a190f229f.mp4',
+  '柳工2.5T叉车.mp4':'tcgv_1fac2c61fb.mp4',
+  '比亚迪元_元UP.mp4':'tcgv_22119c21b2.mp4',
+  '比亚迪唐_ATTO8.mp4':'tcgv_1a4e8e380c.mp4',
+  '比亚迪宋_宋PLUS_DM_I.mp4':'tcgv_c8f5274b15.mp4',
+  '比亚迪海豚_低配.mp4':'tcgv_31d9a7e1f6.mp4',
+  '比亚迪海豹_海豹DM_I.mp4':'tcgv_3cbf27c326.mp4',
+  '比亚迪海鸥_高配_天窗_.mp4':'tcgv_899fce1c47.mp4',
+  '比亚迪腾势_方程豹B5.mp4':'tcgv_e01aad92b9.mp4',
+  '江淮E_JS1_4_E_JS1_4.mp4':'tcgv_3af4ec1480.mp4',
+  '通用断电视频.mp4':'tcgv_b5fc668c92.mp4',
+  '长城哈佛_H6.mp4':'tcgv_eb64e09d2f.mp4',
+  '长城好猫_好猫.mp4':'tcgv_83b045688d.mp4',
+  '长安UNI__UNI_T.mp4':'tcgv_cea9e0e51f.mp4',
+  '长安启源(EADO_PLUS)_v2_4ffd5489.mp4':'tcgv_ad959cdfbe.mp4',
+  '长安启源_CS55PLUS_2026款_.mp4':'tcgv_592deb3e23.mp4',
+  '长安启源_EADO_PLUS.mp4':'tcgv_24411bae03.mp4',
+  '长安悦翔_CS15_CS35MAX_CS75_CS55PLUS_2025款_.mp4':'tcgv_572084283f.mp4',
+  '长安深蓝(G318)_v2.mp4':'tcgv_ac4b41ffc4.mp4',
+  '长安深蓝_G318.mp4':'tcgv_a93a5f2ac6.mp4',
+  '长安深蓝_S7_S5.mp4':'tcgv_4b3e39ed2b.mp4',
+  '长安皮卡_HUNTER_猎手_燃油版_混动版.mp4':'tcgv_ec0bb6fa76_2.mp4',
+  '长安糯米_糯米.mp4':'tcgv_5f94195e59.mp4',
+  '长安长安之星_小货车.mp4':'tcgv_3a9d541a72.mp4',
+  '测试同步T1B-1220_v1_75dc043f.mp4':'tcgv_b64fa3bde4.mp4',
+  '测试同步A-1218_v2_e80d0c33.mp4':'tcgv_1e29f0b4a9.mp4',
+  '测试同步A-1218_v1_b20cf165.mp4':'tcgv_1e29f0b4a9_2.mp4',
+  '零跑零跑_零跑B10.mp4':'tcgv_e3e2840a51.mp4',
+};
 
 /* ================= V10.27.3: 播放源注册表 =================
  * 为什么存在: 视频播放源从"只有 GitHub Release 一个"变成"对象存储 CDN 主 +

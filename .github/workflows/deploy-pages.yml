@@ -15,7 +15,6 @@ on:
       - 'sw.js'
       - 'feishu-api.js'
       - 'vehicles_data.js'
-      - 'media_direct_assets.js'
       - 'version.json'
       - 'media_library.json'
       - 'releases_index.json'

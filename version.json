@@ -1,11 +1,9 @@
 {
-  "version": "10.35.33",
-  "versionCode": 103533,
+  "version": "10.35.32",
+  "versionCode": 103532,
   "apkSize": "17.0MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.33/tcg_poweroff_v10.35.33.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.32/tcg_poweroff_v10.35.32.apk",
   "releaseNotes": [
-    "【V10.35.33】视频直链映射外置为数据文件 media_direct_assets.js：自动同步不再改动 js/ 共享代码，两端错配门禁不再被纯数据提交反复点红",
-    "【V10.35.33】打包/站点发布链路同步复制该数据文件，新增 S9 组 7 条静态门禁常驻把关",
     "【V10.35.32】收敛 COS 页 STS 401 请求风暴（600→3），换密钥 single-flight + 15s 失败负缓存，本地兜底 head 改 8 路并发",
     "【V10.35.32】COS 稳定性",
     "【V10.35.31】全界面现代化与可用性落地：车型手册/分级视图/车辆详情/我的/数据中心/登录/组员/关于/资源库逐屏重做层级与触控热区，备份方式选中态跟随真实选择",
