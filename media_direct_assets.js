@@ -60,6 +60,7 @@ var MEDIA_DIRECT_ASSETS = {
   '测试同步A-1218_v2_e80d0c33.mp4': 'tcgv_1e29f0b4a9.mp4',
   '测试同步A-1218_v1_b20cf165.mp4': 'tcgv_1e29f0b4a9_2.mp4',
   '零跑零跑_零跑B10.mp4': 'tcgv_e3e2840a51.mp4',
+  '长安深蓝_S7_S5.mp4': 'tcgv_4b3e39ed2b.mp4',
 };
 
 if (typeof window !== 'undefined') { window.MEDIA_DIRECT_ASSETS = MEDIA_DIRECT_ASSETS; }
