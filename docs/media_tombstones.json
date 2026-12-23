@@ -1,179 +1,184 @@
 {
- "schemaVersion": 1,
- "paths": [
-  "media-library/baseline/338_EX2_v1_mwvgyprd.mp4",
-  "media-library/baseline/tcgv_113e1f3db2.mp4",
-  "media-library/baseline/tcgv_35a537ad.mp4",
-  "media-library/baseline/tcgv_4d973461.mp4",
-  "media-library/baseline/tcgv_a5abd016.mp4",
-  "media-library/baseline/tcgv_bcaa745d.mp4",
-  "media-library/baseline/tcgv_c67c927a.mp4",
-  "media-library/baseline/tcgv_ec49b502.mp4",
-  "media-library/baseline/tcgv_f68be9db.mp4",
-  "media-library/baseline/tcgv_fed28ac.mp4",
-  "vehicle_images/_diag2/a",
-  "vehicle_images/三向闭环1219A/tcg_cos2_photo.jpg",
-  "vehicle_images/三向闭环1219A/三向闭环1219A_p1_cf3424d4.jpeg",
-  "vehicle_images/三向闭环1219B/b3_p.jpg",
-  "vehicle_images/三向闭环1219B/三向闭环1219B_p1_a2f0102e.jpeg",
-  "vehicle_images/三向闭环1219B/三向闭环1219B_p2_55212cb0.jpg",
-  "vehicle_images/三向闭环1219C/三向闭环1219C_p1_767412bb.jpeg",
-  "vehicle_images/三向闭环1219C/三向闭环1219C_p2_767412bb.jpeg",
-  "vehicle_images/三向闭环1219C/三向闭环1219C_p3_767412bb.jpeg",
-  "vehicle_images/三向闭环1219D/_diag2.jpg",
-  "vehicle_images/三向闭环1219D/三向闭环1219D_p1_e9655755.jpg",
-  "vehicle_images/三向闭环1219D/三向闭环1219D_p2_228d3f2f.jpg",
-  "vehicle_images/三向闭环1219D/三向闭环1219D_p2_renamed.jpg",
-  "vehicle_images/三向闭环1219D/三向闭环1219D_p3_22e1f139.jpg",
-  "vehicle_images/三向闭环1219D/三向闭环1219D_p3_r1.jpg",
-  "vehicle_images/测试/x.jpg",
-  "vehicle_videos/长安深蓝S7_S5_S05/tcgv_b1cd814e4b.mp4",
-  "vehicle_videos/零跑Leapmotor-B10/零跑零跑_零跑B10.mp4"
- ],
- "items": [
-  {
-   "path": "media-library/baseline/tcgv_f68be9db.mp4",
-   "at": "2026-12-17T07:37:36.622Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "vehicle_images/三向闭环1219B/三向闭环1219B_p1_a2f0102e.jpeg",
-   "at": "2026-12-19T10:02:05.260Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "vehicle_images/三向闭环1219B/三向闭环1219B_p2_55212cb0.jpg",
-   "at": "2026-12-19T10:02:05.260Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "vehicle_images/三向闭环1219B/b3_p.jpg",
-   "at": "2026-12-19T10:02:05.260Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "vehicle_images/三向闭环1219A/tcg_cos2_photo.jpg",
-   "at": "2026-12-19T10:35:16.726Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "vehicle_images/三向闭环1219A/三向闭环1219A_p1_cf3424d4.jpeg",
-   "at": "2026-12-19T10:35:16.726Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "media-library/baseline/tcgv_113e1f3db2.mp4",
-   "at": "2026-12-19T10:35:16.726Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "media-library/baseline/tcgv_fed28ac.mp4",
-   "at": "2026-12-19T10:35:16.726Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "vehicle_images/三向闭环1219D/三向闭环1219D_p2_228d3f2f.jpg",
-   "at": "2026-12-19T15:16:31.991Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "vehicle_images/三向闭环1219D/三向闭环1219D_p3_22e1f139.jpg",
-   "at": "2026-12-19T15:16:31.991Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "vehicle_images/三向闭环1219D/_diag2.jpg",
-   "at": "2026-12-19T15:16:31.991Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "vehicle_images/_diag2/a",
-   "at": "2026-12-19T15:16:31.991Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "vehicle_images/测试/x.jpg",
-   "at": "2026-12-19T15:16:31.991Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "media-library/baseline/tcgv_4d973461.mp4",
-   "at": "2026-12-19T15:24:14.727Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "vehicle_images/三向闭环1219C/三向闭环1219C_p1_767412bb.jpeg",
-   "at": "2026-12-19T15:24:14.727Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "vehicle_images/三向闭环1219C/三向闭环1219C_p2_767412bb.jpeg",
-   "at": "2026-12-19T15:24:14.727Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "vehicle_images/三向闭环1219C/三向闭环1219C_p3_767412bb.jpeg",
-   "at": "2026-12-19T15:24:14.727Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "media-library/baseline/tcgv_35a537ad.mp4",
-   "at": "2026-12-19T15:24:14.727Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "media-library/baseline/tcgv_a5abd016.mp4",
-   "at": "2026-12-19T15:24:14.727Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "media-library/baseline/tcgv_ec49b502.mp4",
-   "at": "2026-12-19T15:24:14.727Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "vehicle_images/三向闭环1219D/三向闭环1219D_p1_e9655755.jpg",
-   "at": "2026-12-19T15:24:14.727Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "vehicle_images/三向闭环1219D/三向闭环1219D_p2_renamed.jpg",
-   "at": "2026-12-19T15:24:14.727Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "vehicle_images/三向闭环1219D/三向闭环1219D_p3_r1.jpg",
-   "at": "2026-12-19T15:24:14.727Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "media-library/baseline/tcgv_bcaa745d.mp4",
-   "at": "2026-12-19T15:24:14.727Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "media-library/baseline/tcgv_c67c927a.mp4",
-   "at": "2026-12-19T15:24:14.727Z",
-   "reason": "purge-key"
-  },
-  {
-   "path": "vehicle_videos/零跑Leapmotor-B10/零跑零跑_零跑B10.mp4",
-   "at": "2026-12-20T17:38:37.984Z",
-   "reason": "queue-ok",
-   "assets": [
-    "tcgv_e6e7f70cf0.mp4"
-   ]
-  },
-  {
-   "path": "media-library/baseline/338_EX2_v1_mwvgyprd.mp4",
-   "at": "2026-12-21T03:28:01.279Z",
-   "reason": "queue-ok"
-  },
-  {
-   "path": "vehicle_videos/长安深蓝S7_S5_S05/tcgv_b1cd814e4b.mp4",
-   "at": "2026-12-22T16:25:45.765Z",
-   "reason": "queue-ok"
-  }
- ],
- "updatedAt": "2026-12-22T16:25:45.765Z"
+  "schemaVersion": 1,
+  "paths": [
+    "media-library/baseline/338_EX2_v1_mwvgyprd.mp4",
+    "media-library/baseline/tcgv_113e1f3db2.mp4",
+    "media-library/baseline/tcgv_35a537ad.mp4",
+    "media-library/baseline/tcgv_4d973461.mp4",
+    "media-library/baseline/tcgv_a5abd016.mp4",
+    "media-library/baseline/tcgv_bcaa745d.mp4",
+    "media-library/baseline/tcgv_c67c927a.mp4",
+    "media-library/baseline/tcgv_ec49b502.mp4",
+    "media-library/baseline/tcgv_f68be9db.mp4",
+    "media-library/baseline/tcgv_fed28ac.mp4",
+    "vehicle_images/_diag2/a",
+    "vehicle_images/三向闭环1219A/tcg_cos2_photo.jpg",
+    "vehicle_images/三向闭环1219A/三向闭环1219A_p1_cf3424d4.jpeg",
+    "vehicle_images/三向闭环1219B/b3_p.jpg",
+    "vehicle_images/三向闭环1219B/三向闭环1219B_p1_a2f0102e.jpeg",
+    "vehicle_images/三向闭环1219B/三向闭环1219B_p2_55212cb0.jpg",
+    "vehicle_images/三向闭环1219C/三向闭环1219C_p1_767412bb.jpeg",
+    "vehicle_images/三向闭环1219C/三向闭环1219C_p2_767412bb.jpeg",
+    "vehicle_images/三向闭环1219C/三向闭环1219C_p3_767412bb.jpeg",
+    "vehicle_images/三向闭环1219D/_diag2.jpg",
+    "vehicle_images/三向闭环1219D/三向闭环1219D_p1_e9655755.jpg",
+    "vehicle_images/三向闭环1219D/三向闭环1219D_p2_228d3f2f.jpg",
+    "vehicle_images/三向闭环1219D/三向闭环1219D_p2_renamed.jpg",
+    "vehicle_images/三向闭环1219D/三向闭环1219D_p3_22e1f139.jpg",
+    "vehicle_images/三向闭环1219D/三向闭环1219D_p3_r1.jpg",
+    "vehicle_images/测试/x.jpg",
+    "vehicle_videos/长安深蓝S7_S5_S05/tcgv_b1cd814e4b.mp4",
+    "vehicle_videos/零跑Leapmotor-B10/零跑零跑_零跑B10.mp4",
+    "media-library/baseline/tcgv_b20cf165.mp4",
+    "media-library/baseline/tcgv_75dc043f.mp4",
+    "media-library/baseline/tcgv_b64fa3bde4.mp4",
+    "vehicle_videos/测试同步T1B-1220/测试同步T1B-1220_v1_75dc043f.mp4",
+    "vehicle_images/测试同步T1B-1220/测试同步T1B-1220_p1_2f77bf14.jpeg"
+  ],
+  "items": [
+    {
+      "path": "media-library/baseline/tcgv_f68be9db.mp4",
+      "at": "2026-12-17T07:37:36.622Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "vehicle_images/三向闭环1219B/三向闭环1219B_p1_a2f0102e.jpeg",
+      "at": "2026-12-19T10:02:05.260Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "vehicle_images/三向闭环1219B/三向闭环1219B_p2_55212cb0.jpg",
+      "at": "2026-12-19T10:02:05.260Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "vehicle_images/三向闭环1219B/b3_p.jpg",
+      "at": "2026-12-19T10:02:05.260Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "vehicle_images/三向闭环1219A/tcg_cos2_photo.jpg",
+      "at": "2026-12-19T10:35:16.726Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "vehicle_images/三向闭环1219A/三向闭环1219A_p1_cf3424d4.jpeg",
+      "at": "2026-12-19T10:35:16.726Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "media-library/baseline/tcgv_113e1f3db2.mp4",
+      "at": "2026-12-19T10:35:16.726Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "media-library/baseline/tcgv_fed28ac.mp4",
+      "at": "2026-12-19T10:35:16.726Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "vehicle_images/三向闭环1219D/三向闭环1219D_p2_228d3f2f.jpg",
+      "at": "2026-12-19T15:16:31.991Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "vehicle_images/三向闭环1219D/三向闭环1219D_p3_22e1f139.jpg",
+      "at": "2026-12-19T15:16:31.991Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "vehicle_images/三向闭环1219D/_diag2.jpg",
+      "at": "2026-12-19T15:16:31.991Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "vehicle_images/_diag2/a",
+      "at": "2026-12-19T15:16:31.991Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "vehicle_images/测试/x.jpg",
+      "at": "2026-12-19T15:16:31.991Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "media-library/baseline/tcgv_4d973461.mp4",
+      "at": "2026-12-19T15:24:14.727Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "vehicle_images/三向闭环1219C/三向闭环1219C_p1_767412bb.jpeg",
+      "at": "2026-12-19T15:24:14.727Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "vehicle_images/三向闭环1219C/三向闭环1219C_p2_767412bb.jpeg",
+      "at": "2026-12-19T15:24:14.727Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "vehicle_images/三向闭环1219C/三向闭环1219C_p3_767412bb.jpeg",
+      "at": "2026-12-19T15:24:14.727Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "media-library/baseline/tcgv_35a537ad.mp4",
+      "at": "2026-12-19T15:24:14.727Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "media-library/baseline/tcgv_a5abd016.mp4",
+      "at": "2026-12-19T15:24:14.727Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "media-library/baseline/tcgv_ec49b502.mp4",
+      "at": "2026-12-19T15:24:14.727Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "vehicle_images/三向闭环1219D/三向闭环1219D_p1_e9655755.jpg",
+      "at": "2026-12-19T15:24:14.727Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "vehicle_images/三向闭环1219D/三向闭环1219D_p2_renamed.jpg",
+      "at": "2026-12-19T15:24:14.727Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "vehicle_images/三向闭环1219D/三向闭环1219D_p3_r1.jpg",
+      "at": "2026-12-19T15:24:14.727Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "media-library/baseline/tcgv_bcaa745d.mp4",
+      "at": "2026-12-19T15:24:14.727Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "media-library/baseline/tcgv_c67c927a.mp4",
+      "at": "2026-12-19T15:24:14.727Z",
+      "reason": "purge-key"
+    },
+    {
+      "path": "vehicle_videos/零跑Leapmotor-B10/零跑零跑_零跑B10.mp4",
+      "at": "2026-12-20T17:38:37.984Z",
+      "reason": "queue-ok",
+      "assets": [
+        "tcgv_e6e7f70cf0.mp4"
+      ]
+    },
+    {
+      "path": "media-library/baseline/338_EX2_v1_mwvgyprd.mp4",
+      "at": "2026-12-21T03:28:01.279Z",
+      "reason": "queue-ok"
+    },
+    {
+      "path": "vehicle_videos/长安深蓝S7_S5_S05/tcgv_b1cd814e4b.mp4",
+      "at": "2026-12-22T16:25:45.765Z",
+      "reason": "queue-ok"
+    }
+  ],
+  "updatedAt": "2026-12-24T01:29:23.974+08:00"
 }

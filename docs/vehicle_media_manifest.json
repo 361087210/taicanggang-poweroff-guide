@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-23T08:31:47.933Z",
+  "generatedAt": "2026-12-23T22:57:57.538Z",
   "qiniu": {
     "bucket": "tcg-media",
     "cdnBase": "",
@@ -530,8 +530,8 @@
       "videos": [
         {
           "fileName": "tcgv_34bd98ed.mp4",
-          "sha256": "",
-          "size": 0,
+          "sha256": "199d5f76ab825a99af48669b59efca9feb378062a836903319e3eadafc75d258",
+          "size": 13250212,
           "mime": "video/mp4",
           "qiniuKey": "",
           "releaseAsset": ""
@@ -3059,89 +3059,6 @@
         }
       ],
       "videos": []
-    },
-    {
-      "id": 1797610345048148,
-      "display": "测试同步T1-1219",
-      "photos": [
-        {
-          "fileName": "测试同步T1-1219_p1_2f77bf14.jpeg",
-          "sha256": "",
-          "size": 0,
-          "mime": "image/jpeg",
-          "qiniuKey": ""
-        }
-      ],
-      "videos": [
-        {
-          "fileName": "tcgv_b20cf165.mp4",
-          "sha256": "",
-          "size": 0,
-          "mime": "video/mp4",
-          "qiniuKey": "",
-          "releaseAsset": ""
-        }
-      ]
-    },
-    {
-      "id": 1797611367314774,
-      "display": "测试同步T1B-1220",
-      "photos": [
-        {
-          "fileName": "测试同步T1B-1220_p1_2f77bf14.jpeg",
-          "sha256": "ba00f06b1ff21ddb89c2b33b49782d5ad24467c88f79b3e6e259791e0f75af2a",
-          "size": 1795,
-          "mime": "image/jpeg",
-          "qiniuKey": ""
-        }
-      ],
-      "videos": [
-        {
-          "fileName": "测试同步T1B-1220_v1_75dc043f.mp4",
-          "sha256": "",
-          "size": 0,
-          "mime": "video/mp4",
-          "qiniuKey": "",
-          "releaseAsset": "tcgv_b64fa3bde4.mp4"
-        }
-      ]
-    },
-    {
-      "id": 1797611522511149,
-      "display": "测试同步T1C-1220",
-      "photos": [
-        {
-          "fileName": "测试同步T1C-1220_p1_2f77bf14.jpeg",
-          "sha256": "",
-          "size": 0,
-          "mime": "image/jpeg",
-          "qiniuKey": ""
-        }
-      ],
-      "videos": [
-        {
-          "fileName": "tcgv_75dc043f.mp4",
-          "sha256": "",
-          "size": 0,
-          "mime": "video/mp4",
-          "qiniuKey": "",
-          "releaseAsset": ""
-        }
-      ]
-    },
-    {
-      "id": 1797612086923936,
-      "display": "测试同步T2-1220",
-      "photos": [
-        {
-          "fileName": "t3_p1.jpg",
-          "sha256": "",
-          "size": 0,
-          "mime": "image/jpeg",
-          "qiniuKey": ""
-        }
-      ],
-      "videos": []
     }
   ],
   "assets": {
@@ -4519,19 +4436,12 @@
       "vehicleIds": [
         96
       ]
-    },
-    "ba00f06b1ff21ddb89c2b33b49782d5ad24467c88f79b3e6e259791e0f75af2a": {
-      "qiniuKey": "",
-      "releaseAsset": "",
-      "vehicleIds": [
-        1797611367314774
-      ]
     }
   },
   "stats": {
-    "vehicleCount": 104,
-    "photoCount": 278,
-    "videoCount": 52,
-    "totalBytes": 21913598
+    "vehicleCount": 100,
+    "photoCount": 274,
+    "videoCount": 49,
+    "totalBytes": 21911803
   }
 }

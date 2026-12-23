@@ -1,9 +1,11 @@
 {
-  "version": "10.35.34",
-  "versionCode": 103534,
+  "version": "10.35.35",
+  "versionCode": 103535,
   "apkSize": "17.0MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.34/tcg_poweroff_v10.35.34.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.35/tcg_poweroff_v10.35.35.apk",
   "releaseNotes": [
+    "【V10.35.35】修复长安深蓝S7/S5/S05视频10bit HEVC无法解码(转H.264 8bit)；全量核对云端车辆视频COS可播48/48；清理4台历史测试同步车型及测试资产并登记墓碑",
+    "【V10.35.35】视频可播性修复+测试数据清理",
     "【V10.35.34】回滚 V10.35.33：视频直链映射恢复内联于 js/00-bootstrap.js，修复车辆详情页无法播放视频",
     "【V10.35.34】回滚映射外置改动，恢复内联直链映射",
     "【V10.35.32】收敛 COS 页 STS 401 请求风暴（600→3），换密钥 single-flight + 15s 失败负缓存，本地兜底 head 改 8 路并发",

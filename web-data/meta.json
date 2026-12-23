@@ -1,11 +1,12 @@
 {
   "syncedAt": "2026-12-18T19:58:07.380Z",
-  "generatedAt": "2026-12-18T19:58:07.380Z",
+  "generatedAt": "2026-12-24T01:29:23.974+08:00",
   "source": "feishu",
   "version": "v10.34.1",
   "counts": {
-    "vehicles": 104,
+    "vehicles": 100,
     "users": 11,
     "feedback": 6
-  }
+  },
+  "prunedAt": "2026-12-24T01:29:23.974+08:00"
 }
