@@ -99,12 +99,21 @@ check('I1b vehicles_data.js 无任何 U+FFFD', countUFFFD(before) === 0, '实际
 const EXPECTED_FIXES = [
   { name: 'I1c 比亚迪唐ATTO-8 锁住车门',        needle: '锁住车门，再次拉动车门确保关闭' },
   { name: 'I1d 吉利极氪 确认断电无误',          needle: '确认断电无误后放置于车内中控台' },
-  { name: 'I1e 奇瑞捷途JETOUR_T2_I_DM 视频名',  needle: 'vehicle_videos/奇瑞捷途JETOUR(T2_I-DM)/奇瑞捷途JETOUR_T2_I_DM.mp4' },
+  /* V10.35.36: 该车视频引用已随上游同步切为云端哈希名(tcgv_8a31a3eac5.mp4),
+   * 断言改为"目录段可读且无替换符", 末段合法形态由 I1e2 单独把关。 */
+  { name: 'I1e 奇瑞捷途JETOUR_T2_I_DM 视频目录名',  needle: 'vehicle_videos/奇瑞捷途JETOUR(T2_I-DM)/' },
   { name: 'I1f 比亚迪海豹 10号扳手',            needle: '10号扳手逆时针旋转拧松电池负极螺丝' },
 ];
 EXPECTED_FIXES.forEach(({ name, needle }) => {
   check(name, before.includes(needle));
 });
+check('I1e2 奇瑞捷途JETOUR(T2_I-DM) 视频文件名为中文名或云端哈希名, 无替换符',
+  (() => {
+    const m = before.match(/vehicle_videos\/奇瑞捷途JETOUR\(T2_I-DM\)\/([^"']+\.mp4)/);
+    if (!m) return false;
+    return /^tcgv_[0-9a-z]+(_\d+)?\.mp4$/i.test(m[1]) || /^奇瑞捷途JETOUR_T2_I_DM\.mp4$/.test(m[1]);
+  })(),
+  (before.match(/vehicle_videos\/奇瑞捷途JETOUR\(T2_I-DM\)\/[^"']+\.mp4/) || [''])[0]);
 
 /* ---------- I2 生成器: 存在校正/防护逻辑 ---------- */
 section('I2 生成器持久化: 校正与防护逻辑存在');

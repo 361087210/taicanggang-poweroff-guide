@@ -634,6 +634,36 @@ function _playCandidateChain(video,cands,idx,onAllFailed,session,fileName){
   });
 }
 
+/**
+ * V10.35.37: 未映射视频的「COS 资源库原名」直链候选。
+ * 桶内存在一批以中文原件名保存的历史视频对象(media-library/baseline/<原名>.mp4),
+ * 它们既没有 tcgv_<hash> 资产名, 也不在 MEDIA_DIRECT_ASSETS 里。旧链路对这类视频
+ * 取链为空, 直接跳飞书云端(真机无密钥必失败) → 详情页永远加载失败。
+ * 这里按文件名(优先入参, 其次 videoPath 末段)拼一条公有读直链。
+ * 说明: 只用于 COS 未托管(media-library/ 前缀)且无映射的情形; 命中 404 时
+ * _playCandidateChain 会快速失败并回到原有回退链, 不影响既有优先级。
+ * @param {string} fileName - 视频文件名
+ * @param {string} [videoPath] - 车型数据里的视频路径(兜底取末段)
+ * @returns {Array<{sourceId:string,label:string,url:string}>}
+ */
+function _cosLegacyVideoCands(fileName,videoPath){
+  if(typeof mediaCosPhotoUrl!=='function')return [];
+  const pick=function(v){
+    const s=String(v||'').trim();
+    if(!s)return '';
+    return s.split('/').pop();
+  };
+  let bare=pick(fileName)||pick(videoPath);
+  if(!bare)return [];
+  try{ bare=decodeURIComponent(bare); }catch(e){/* 保持原样 */}
+  if(!/\.(mp4|mov|m4v|webm)$/i.test(bare))return [];
+  /* 已经是哈希资产名 → 有映射, 不该走这里 */
+  if(/^tcgv_[0-9a-z]+(_\d+)?\.mp4$/i.test(bare))return [];
+  const url=mediaCosPhotoUrl('media-library/baseline/'+bare);
+  if(!url)return [];
+  return [{sourceId:'cos-legacy',label:'COS资源库',url:url}];
+}
+
 function _playReleaseOrCloud(video,fileName,cdnBase,videoPath,session,canonicalName){
   // 源②: 直链候选链(V10.27.3: 对象存储 CDN 主 → GitHub Release 备)
   const cands=(typeof mediaDirectUrls==='function')?mediaDirectUrls(fileName):[];
@@ -646,6 +676,18 @@ function _playReleaseOrCloud(video,fileName,cdnBase,videoPath,session,canonicalN
     // 未映射的视频(组长新上传)直接走飞书云端
     // V10.35.36: 取链为空本身就是最需要被看见的故障, 记入诊断台账
     try{ if(Array.isArray(video._diagSources))video._diagSources.push('no-direct-chain'); }catch(e){}
+    /* V10.35.37【遗留中文对象兜底】桶里存在以中文原件名存在的历史视频对象
+     * (media-library/baseline/<原名>.mp4, 公有读)。它们没有哈希资产名、也不在
+     * MEDIA_DIRECT_ASSETS 里, 旧链路取链为空后只能去飞书云端(真机无密钥必失败)
+     * → 详情页永远"视频加载失败"。这里补一条 COS 原名直链, 命中即播,
+     * 未命中(404)会在候选链内快速失败并继续原有回退, 不改变原有优先级。 */
+    const _legacyCands=(typeof _cosLegacyVideoCands==='function')?_cosLegacyVideoCands(fileName,videoPath):[];
+    if(_legacyCands.length){
+      _playCandidateChain(video,_legacyCands,0,function(){
+        tryFeishuVideoSource(video,fileName,cdnBase,videoPath,session,canonicalName);
+      },session,fileName);
+      return;
+    }
     tryFeishuVideoSource(video,fileName,cdnBase,videoPath,session,canonicalName);
   }
 }

@@ -37,6 +37,15 @@ const ROOT = path.resolve(__dirname, '..');
 const MIRROR = path.join(ROOT, 'web-data', 'vehicle_sync_data.json');
 const APPLY = process.argv.includes('--apply');
 const CHECK = process.argv.includes('--check');
+/* V10.35.37: 桶内以中文原件名存在的历史视频对象白名单(逐个 HEAD 200 核验) */
+const LEGACY_COS_OBJECTS = (function () {
+  try {
+    const f = path.join(ROOT, 'docs', 'media_cos_legacy_objects.json');
+    return new Set(JSON.parse(fs.readFileSync(f, 'utf8')).objects || []);
+  } catch (e) {
+    return new Set();
+  }
+})();
 
 let MP = null;
 try { MP = require('../js/00-media-paths.js'); } catch (e) { MP = null; }
@@ -66,6 +75,23 @@ function buildPlan(data) {
     FIELDS.forEach(field => {
       (v[field] || []).forEach(p => {
         const parts = String(p == null ? '' : p).split('/');
+        /* V10.35.36: 伪上云引用 —— media-library/baseline/ 下只有 tcgv_<hash>.mp4 才是
+         * 真正上传到 COS 的对象名。若某人把中文原件名直接挂到该前缀(如
+         * media-library/baseline/吉利-银河-E2(EX2).mp4), 云端并没有这个 key,
+         * App 详情页必然 404。这类引用一律退回本地相对路径形态, 由上传流程重新接入。 */
+        if (field === 'videoPaths' && parts.length === 3 && parts[0] === 'media-library' && parts[1] === 'baseline') {
+          const bare = parts[2];
+          if (/^tcgv_[0-9a-z]+(_\d+)?\.mp4$/i.test(bare)) return;   // 真上云, 不动
+          /* V10.35.37: 桶内确有以中文原件名存在的历史视频对象(见
+           * docs/media_cos_legacy_objects.json, 均已逐个 HEAD 200 核验)。
+           * 这类键是合法的 COS 对象, 归一化会把它改回 vehicle_videos/...,
+           * 反而让详情页失去唯一可播的公有读直链 —— 必须放行。 */
+          if (LEGACY_COS_OBJECTS.has(bare)) return;
+          const to = MP.VIDEO_TOP + '/' + MP.folderNameForVehicle(v) + '/' + bare;
+          if (String(p) === to) return;
+          plan.push({ id: v.id, display: v.display || '', field, from: String(p), to });
+          return;
+        }
         if (parts.length !== 3) return;                  // 两段式/裸资产名/COS 路径不动
         const top = parts[0], dir = parts[1], file = parts[2];
         if (!TOP_DIRS.has(top) || KEEP_DIRS.has(dir) || !file) return;

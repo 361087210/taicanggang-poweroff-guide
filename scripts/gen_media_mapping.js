@@ -181,7 +181,12 @@ function loadVideoFingerprints() {
 function mediaEntry(p, type, mediaAssets, localImages, warnings) {
   const name = basename(p);
   const entry = { fileName: name, sha256: '', size: 0, mime: mimeOf(name), qiniuKey: '' };
-  if (type === 'video') entry.releaseAsset = mediaAssets[name] || '';
+  if (type === 'video') {
+    /* V10.35.36: 引用本身已用云端哈希名(tcgv_xxx.mp4)时, 它就是 Release/COS 的资产名,
+     * 不需要再经"中文原件名 → 哈希名"的映射表。上游同步已全面切成哈希名口径,
+     * 旧版只查 mediaAssets 映射, 导致 releaseAsset 全空、App 侧取链为空 → 详情页播不出。 */
+    entry.releaseAsset = mediaAssets[name] || (/^tcgv_[0-9a-z]+(_\d+)?\.mp4$/i.test(name) ? name : '');
+  }
 
   const raw = String(p || '');
   // 云端 base64 / http(s) 引用: 本阶段无法计算指纹

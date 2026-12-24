@@ -1807,7 +1807,7 @@ function invalidateDataFolderCache(){
 }
 
 // ===================== APP VERSION & UPDATE =====================
-const APP_VERSION='10.35.36';
+const APP_VERSION='10.35.37';
 /* V10.35.13 版本回滚一致性守卫
  * 问题: 历史版本管理器只能下载旧 APK / 按 tag 部署旧网页, 但旧版网页/Service Worker
  *   缓存仍可能命中新版本资源, 造成"版本号回去了、界面/功能还是新的"或新旧模块混用;
@@ -2344,6 +2344,10 @@ function mediaDirectUrlsAlias(fileName,canonicalName){
   // 优先用上传时留档的官方原名(精确、零误配);无留档才退回归一化猜测
   if(canonicalName&&MEDIA_DIRECT_ASSETS[canonicalName]){
     asset=MEDIA_DIRECT_ASSETS[canonicalName];
+  }else if(canonicalName&&/^tcgv_[0-9a-z]+(_\d+)?\.mp4$/i.test(String(canonicalName))){
+    /* V10.35.36: 留档原名也可能已经是云端哈希名(上游同步切名后 videoBaseNames 会记哈希名),
+     * 它本身就是资产名 —— 直接走精确直链, 不让它掉进归一化猜测里张冠李戴。 */
+    asset=String(canonicalName);
   }else{
     // 归一化精确命中 → 退化为唯一前缀命中(安全边界见 _mediaAliasByPrefix)
     const nk=_normMediaKey(fileName);

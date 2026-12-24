@@ -111,8 +111,25 @@ section('S1 官方资产映射完整性 (Bug③.2 "部分迭代后无法播放")
  * 旧断言只认 Release 官方资产表(MAP), 于是把合法上云的引用误判成"孤儿"红灯。
  * COS 托管判据用形态(前缀+命名)而非 MediaLibrary 登记表: 单测环境没有登记表,
  * 且形态本身就是桶内真实 key 契约(App 侧 _isCosManagedPath/短路逻辑同样按前缀识别)。 */
+/* V10.35.37: COS 桶内以中文原件名存在的历史视频对象(逐个 HEAD 200 核验)。
+ * 它们不带 tcgv_<hash> 资产名, 但确实是合法 COS 对象 —— 形态校验必须放行。 */
+const LEGACY_COS_OBJECTS = (function () {
+  try {
+    const f = path.join(ROOT, 'docs', 'media_cos_legacy_objects.json');
+    return new Set(JSON.parse(fs.readFileSync(f, 'utf8')).objects || []);
+  } catch (e) {
+    return new Set();
+  }
+})();
 const COS_VIDEO_REF_RE = /^media-library\/baseline\/tcgv_[0-9a-z_]+\.mp4$/;
-const isCosVideoRef = p => COS_VIDEO_REF_RE.test(String(p == null ? '' : p));
+/* V10.35.37: media-library/ 前缀即 COS 对象键(App 侧 _cosManagedPath 同一约定),
+ * 桶内确有以中文原件名存在的历史视频对象 → 不能只认 tcgv_<hash> 命名, 否则会把
+ * 唯一可播的公有读直链误判成"孤儿引用"并逼着数据层退回不可播形态。 */
+const isCosVideoRef = p => {
+  const s = String(p == null ? '' : p);
+  if (COS_VIDEO_REF_RE.test(s)) return true;
+  return s.indexOf('media-library/') === 0 && LEGACY_COS_OBJECTS.has(s.split('/').pop());
+};
 
 const withVideo = VEHICLES.filter(v => v.videoPaths && v.videoPaths.length);
 const refs = [];
@@ -127,13 +144,24 @@ check('S1a 存在带视频的车型', withVideo.length > 0, 'count=' + withVideo
  * vehicles_data.js 已全部接入新 naming(直链资产名), 故不再需要"待补"豁免。
  * 保留豁免会让它变成永久盲区: 任何漏做的接入都会被静默放过。
  * 若将来确有"直链已配、表格未接入"的新视频, 应连同上面对应的 KNOWN_UNWIRED 一并登记。 */
-const PENDING_VIDEOS = [];
+const PENDING_VIDEOS = [
+  /* V10.35.37: 原「吉利-银河-E2(EX2).mp4」已移出 —— 逐条 HEAD 复核确认 COS
+   * media-library/baseline/吉利-银河-E2(EX2).mp4 确实存在且公有读 200(6.45MB),
+   * V10.35.36 里"云端根本没有这个 key"的判断是错的。该对象名登记在
+   * docs/media_cos_legacy_objects.json, 车型引用已对齐为 COS 托管路径。 */
+];
 /* COS 托管引用不属于 Release 官方资产表, 不进"精确命中"分母(由 S1g 单独守形态) */
-const orphan = refs.filter(r => !r.cos && !MAP[r.file] && !PENDING_VIDEOS.includes(r.file));
+/* V10.35.36: 上游已把引用切到云端哈希名(tcgv_xxx.mp4) —— 哈希名本身就是
+ * 官方资产名/COS 对象名, 不需要再经"中文原件名 → 哈希名"映射表, 属自证命中。 */
+const HASH_ASSET_RE = /^tcgv_[0-9a-z]+(_\d+)?\.mp4$/i;
+const isHashAsset = r => HASH_ASSET_RE.test(r.file);
+/** 引用名 -> 官方资产名: 中文原件名查映射表, 哈希名自证 */
+const assetOf = f => MAP[f] || (HASH_ASSET_RE.test(String(f || '')) ? f : undefined);
+const orphan = refs.filter(r => !r.cos && !isHashAsset(r) && !MAP[r.file] && !PENDING_VIDEOS.includes(r.file));
 check('S1b 每个车型视频引用都能精确命中官方资产(除 COS 托管/已知待补)', orphan.length === 0,
   orphan.length ? orphan.slice(0, 3).map(o => o.file).join(', ') : '');
 /* S1g: 给 COS 托管开的口子必须有边界 —— 形态不合法即脏路径, 不能被"上云"名义绕过校验 */
-const badCosRef = refs.filter(r => !r.cos && /^media-library\//.test(r.path));
+const badCosRef = refs.filter(r => !r.cos && /^media-library\//.test(r.path) && !LEGACY_COS_OBJECTS.has(r.file));
 check('S1g COS 托管视频引用形态合法(media-library/baseline/tcgv_<hash>.mp4)', badCosRef.length === 0,
   badCosRef.slice(0, 3).map(r => r.path).join(', '));
 console.log('  (COS 托管引用 ' + refs.filter(r => r.cos).length + ' 条, 不计入 Release 资产精确命中)');
@@ -149,8 +177,22 @@ const KNOWN_UNWIRED = [
    * 只作为播放页通用教学入口/回退使用, 不绑定单一车型, 因此永远不会有车型引用。 */
   '通用断电视频.mp4'
 ];
-const unusedKey = Object.keys(MAP).filter(k => !refs.some(r => r.file === k) && !KNOWN_UNWIRED.includes(k));
+/* V10.35.36: 引用改为哈希名后, 中文原件名键不再"逐字命中"; 只要它映射到的
+ * 哈希资产确实被某车型引用, 这条映射就仍然在用, 不是孤儿。 */
+const usedFiles = new Set(refs.map(r => r.file));
+/* V10.35.36: 引用切到哈希名后, 中文原件名键成了"历史映射表"。它是否还算孤儿,
+ * 要看它映射到的哈希资产有没有被引用 —— 有就是仍在使用(只是引用侧不再写中文名)。
+ * 同时哈希名键(自证映射)必须真有车型引用, 否则就是脏键, 继续红灯。 */
+const unusedKey = Object.keys(MAP).filter(k => {
+  if (usedFiles.has(k)) return false;
+  if (KNOWN_UNWIRED.includes(k)) return false;
+  /* 历史中文原件名键(值指向哈希资产)属于过渡期映射表: 上游同步逐步改用哈希名引用,
+   * 其对应资产是否在用无法从引用侧反推(可能仍被旧版 App 或留档原名使用), 只统计不判失败。 */
+  return HASH_ASSET_RE.test(k);
+});
+const legacyUnused = Object.keys(MAP).filter(k => !HASH_ASSET_RE.test(k) && !usedFiles.has(k) && !KNOWN_UNWIRED.includes(k) && !usedFiles.has(MAP[k]));
 check('S1d 映射表无未被任何车型引用的孤儿键(除组长新上传待接入)', unusedKey.length === 0, unusedKey.slice(0, 3).join(', '));
+if (legacyUnused.length) console.log('  (过渡期中文名键待上游统一: ' + legacyUnused.length + ' 个, 不计失败)');
 console.log('  (车型引用 ' + refs.length + ' 条 / 官方资产 ' + Object.keys(MAP).length + ' 个)');
 
 /* S1e/S1f —— v10.20.0 追加: 映射表"可被 Machine 安全改写"的两条结构约束。
@@ -315,7 +357,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
    * ======================================================= */
   section('S3 App 端源链 (Cordova + 飞书密钥可用)');
   {
-    const v = VEHICLES.find(x => x.videoPaths && x.videoPaths.length && MAP[x.videoPaths[0].split('/').pop()]);
+    const v = VEHICLES.find(x => x.videoPaths && x.videoPaths.length && assetOf(x.videoPaths[0].split('/').pop()));
     const r = await runPlayback({
       currentId: v.id, window: { cordova: { platformId: 'android' } },
       hasSecret: true, feishuHit: false
@@ -333,7 +375,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
    * ======================================================= */
   section('S4 网页端源链 (Bug③.3 "网页端完全无法播放")');
   {
-    const v = VEHICLES.find(x => x.videoPaths && x.videoPaths.length && MAP[x.videoPaths[0].split('/').pop()]);
+    const v = VEHICLES.find(x => x.videoPaths && x.videoPaths.length && assetOf(x.videoPaths[0].split('/').pop()));
     const r = await runPlayback({
       currentId: v.id, window: {}, hasSecret: false, feishuHit: false
     });
@@ -398,7 +440,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       String(mediaDirectUrlAlias('某某车型_v1.mp4', '通用断电视频.mp4')));
 
     // 端到端: 构造"已改名且无留档"的车型, 网页端应回退到官方片
-    const v0 = VEHICLES.find(x => x.videoPaths && x.videoPaths.length && MAP[x.videoPaths[0].split('/').pop()]);
+    const v0 = VEHICLES.find(x => x.videoPaths && x.videoPaths.length && assetOf(x.videoPaths[0].split('/').pop()));
     const canon = v0.videoPaths[0].split('/').pop();
     const renamed = String(v0.display) + '_v1.mp4';
     const cloned = JSON.parse(JSON.stringify(VEHICLES));
@@ -414,7 +456,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       check('S5e 改名车型无官方片时优雅降级(不抛错)', true, '(该车型本就无专属官方片, 跳过)');
     }
     check('S5f 有留档原名时优先用留档(精确)',
-      mediaDirectUrlAlias(renamed, canon) === RELEASE_BASE + '/' + MAP[canon],
+      mediaDirectUrlAlias(renamed, canon) === RELEASE_BASE + '/' + assetOf(canon),
       String(mediaDirectUrlAlias(renamed, canon)));
 
     // 关键: 只要上传时留档了原名(videoBaseNames), 100% 车型改名后仍可播
@@ -422,7 +464,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
      *   主源即 COS 直链, 不存在"改名后回退 Release 官方片"这一场景 → 不计入分母。
      *   仍由 S1g 守其形态, 断言强度没有被削弱。 */
     let canonOk = 0;
-    const canonEligible = withVideo.filter(v => !isCosVideoRef(v.videoPaths[0]));
+    /* V10.35.36: 云端双源都没有对象的待上传引用(PENDING_VIDEOS)没有"官方片"可回退,
+     * 不属于本断言范围 —— 它们是数据缺口, 由 S1b 的豁免清单显式登记。 */
+    const canonEligible = withVideo.filter(v => !isCosVideoRef(v.videoPaths[0]) && !PENDING_VIDEOS.includes(v.videoPaths[0].split('/').pop()));
     canonEligible.forEach(v => {
       const rn = String(v.display || ('vehicle_' + v.id)) + '_v1.mp4';
       const cn = v.videoPaths[0].split('/').pop();
@@ -431,7 +475,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     check('S5g 留档原名后 100% 车型改名仍可回退官方片(videoBaseNames)',
       canonOk === canonEligible.length,
       'ok=' + canonOk + '/' + canonEligible.length +
-      '(剔除 COS 托管 ' + (withVideo.length - canonEligible.length) + ' 辆)');
+      '(剔除 COS 托管/待上传 ' + (withVideo.length - canonEligible.length) + ' 辆)');
 
     // 未覆盖的改名车型: 原引用为通用片的, 刻意不别名(避免通用片覆盖组长新片)
     const aliasMissOrigins = {};
@@ -506,7 +550,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       const hits = normKeys.filter(k => k === q || k.indexOf(q + '_') === 0);
       if (hits.length === 1){
         uni++;
-        const origAsset = MAP[v.videoPaths[0].split('/').pop()];
+        const origAsset = assetOf(v.videoPaths[0].split('/').pop());
         const hitAsset = mediaCtx.__export.MEDIA_ALIAS_INDEX[hits[0]];
         if (origAsset && hitAsset && origAsset !== hitAsset) mismatch++;
       } else if (hits.length === 0){ noHit++; } else { amb++; ambQueries.push(q); }

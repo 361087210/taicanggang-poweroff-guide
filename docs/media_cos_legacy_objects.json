@@ -1,0 +1,8 @@
+{
+  "note": "COS 公有读桶内历史遗留的中文原名视频对象(已逐个 HEAD 200 核验), 允许作为 media-library/baseline/ 引用形态",
+  "objects": [
+    "吉利-银河-E2(EX2).mp4",
+    "奇瑞-OMODA(欧萌达)-E4-EV.mp4",
+    "比亚迪-SEALION（海狮）-7-4.5s-EV-AWD.mp4"
+  ]
+}

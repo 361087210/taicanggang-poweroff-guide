@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-24T00:43:36.347Z",
+  "generatedAt": "2026-12-24T17:38:10.949Z",
   "qiniu": {
     "bucket": "tcg-media",
     "cdnBase": "",
@@ -43,7 +43,7 @@
           "size": 8644005,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_31d9a7e1f6.mp4"
         }
       ]
     },
@@ -136,7 +136,7 @@
           "size": 8840403,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_899fce1c47.mp4"
         }
       ]
     },
@@ -173,7 +173,7 @@
           "size": 18099624,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_3cbf27c326.mp4"
         }
       ]
     },
@@ -249,7 +249,7 @@
           "size": 5369747,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_c8f5274b15.mp4"
         }
       ]
     },
@@ -327,7 +327,7 @@
           "size": 2836529,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_1a4e8e380c.mp4"
         }
       ]
     },
@@ -350,7 +350,7 @@
           "size": 3390364,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_22119c21b2.mp4"
         }
       ]
     },
@@ -497,7 +497,7 @@
           "size": 9149298,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_e01aad92b9.mp4"
         }
       ]
     },
@@ -534,7 +534,7 @@
           "size": 0,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_34bd98ed.mp4"
         }
       ]
     },
@@ -571,7 +571,7 @@
           "size": 14367122,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_a93a5f2ac6.mp4"
         },
         {
           "fileName": "tcgv_ac4b41ffc4.mp4",
@@ -579,7 +579,7 @@
           "size": 3100111,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_ac4b41ffc4.mp4"
         }
       ]
     },
@@ -616,7 +616,7 @@
           "size": 8949872,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_572084283f.mp4"
         }
       ]
     },
@@ -653,7 +653,7 @@
           "size": 7201448,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_592deb3e23.mp4"
         }
       ]
     },
@@ -690,7 +690,7 @@
           "size": 7238689,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_24411bae03.mp4"
         },
         {
           "fileName": "tcgv_ad959cdfbe.mp4",
@@ -698,7 +698,7 @@
           "size": 2391946,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_ad959cdfbe.mp4"
         }
       ]
     },
@@ -735,7 +735,7 @@
           "size": 6503700,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_5f94195e59.mp4"
         }
       ]
     },
@@ -765,7 +765,7 @@
           "size": 13003534,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_cea9e0e51f.mp4"
         }
       ]
     },
@@ -795,7 +795,7 @@
           "size": 13003534,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_cea9e0e51f.mp4"
         }
       ]
     },
@@ -825,7 +825,7 @@
           "size": 16569637,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_3a9d541a72.mp4"
         }
       ]
     },
@@ -890,7 +890,7 @@
           "size": 12328133,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_104bb1ef84.mp4"
         }
       ]
     },
@@ -920,7 +920,7 @@
           "size": 14113244,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_0267256ec1.mp4"
         }
       ]
     },
@@ -950,7 +950,7 @@
           "size": 6114647,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_3d0e993e4d.mp4"
         }
       ]
     },
@@ -987,7 +987,7 @@
           "size": 8536413,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_eb64e09d2f.mp4"
         }
       ]
     },
@@ -1017,7 +1017,7 @@
           "size": 14540909,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_83b045688d.mp4"
         }
       ]
     },
@@ -1054,7 +1054,7 @@
           "size": 10057701,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_ba44523dad.mp4"
         }
       ]
     },
@@ -1091,7 +1091,7 @@
           "size": 11739954,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_dc3fd70d32.mp4"
         }
       ]
     },
@@ -1128,7 +1128,7 @@
           "size": 16304541,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_54a5a92db2.mp4"
         }
       ]
     },
@@ -1158,7 +1158,7 @@
           "size": 6333627,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_f543b57fde.mp4"
         }
       ]
     },
@@ -1237,7 +1237,7 @@
           "size": 11585321,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_2390f2570f.mp4"
         }
       ]
     },
@@ -1274,7 +1274,7 @@
           "size": 17551332,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_4b14a1d1ef.mp4"
         }
       ]
     },
@@ -1311,7 +1311,7 @@
           "size": 6740331,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_3af4ec1480.mp4"
         }
       ]
     },
@@ -1397,7 +1397,7 @@
           "size": 6142369,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_4cda31cd18.mp4"
         }
       ]
     },
@@ -1434,7 +1434,7 @@
           "size": 14264319,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_454b6bb506.mp4"
         }
       ]
     },
@@ -1492,7 +1492,7 @@
           "size": 10627875,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_6e6b51930c.mp4"
         }
       ]
     },
@@ -1559,7 +1559,7 @@
           "size": 11129809,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_88925e8630.mp4"
         }
       ]
     },
@@ -1624,7 +1624,7 @@
           "size": 12188382,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_6f0841a530.mp4"
         }
       ]
     },
@@ -1654,7 +1654,7 @@
           "size": 10713444,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_212333ea73.mp4"
         }
       ]
     },
@@ -1719,7 +1719,7 @@
           "size": 7338817,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_ec0bb6fa76.mp4"
         }
       ]
     },
@@ -1749,7 +1749,7 @@
           "size": 13010319,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_8a190f229f.mp4"
         }
       ]
     },
@@ -1814,7 +1814,7 @@
           "size": 8782659,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_77f5a28d53.mp4"
         }
       ]
     },
@@ -1851,7 +1851,7 @@
           "size": 8902760,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_e84bf378ac.mp4"
         }
       ]
     },
@@ -1888,7 +1888,7 @@
           "size": 13685910,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_44e962a169.mp4"
         }
       ]
     },
@@ -1925,7 +1925,7 @@
           "size": 9484553,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_1d7b63d0d5.mp4"
         }
       ]
     },
@@ -1962,7 +1962,7 @@
           "size": 9176116,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_8a31a3eac5.mp4"
         }
       ]
     },
@@ -1999,7 +1999,7 @@
           "size": 9594556,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_abb8e25867.mp4"
         }
       ]
     },
@@ -2106,7 +2106,7 @@
           "size": 12752778,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_78fe67067e.mp4"
         }
       ]
     },
@@ -2143,7 +2143,7 @@
           "size": 8864889,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_b3d7b8ed9a.mp4"
         }
       ]
     },
@@ -2901,7 +2901,7 @@
           "size": 0,
           "mime": "video/mp4",
           "qiniuKey": "",
-          "releaseAsset": ""
+          "releaseAsset": "tcgv_9f6cfea.mp4"
         }
       ]
     },

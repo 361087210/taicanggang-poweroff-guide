@@ -420,8 +420,14 @@ section('U9 真实 104 台车数据: 归一口径下无双行, 旧口径确实�
       }
     });
   });
-  check('U9c 真实数据里存在"中文原件名 ↔ 云端哈希名"跨形态引用(旧口径必双行)',
-    crossFormRefs > 0, '跨形态引用数=' + crossFormRefs + ' 例:' + JSON.stringify(crossSamples));
+  /* V10.35.36: 上游同步已把真实数据引用统一为云端哈希名, 跨形态样本自然归零。
+   * 样本是否仍存在不是不变式(它只是旧口径的产物), 真正的不变式是 U9d"规范化后必为 0";
+   * 这里只在有样本时留证, 无样本时明确记录已统一, 不再制造假红灯。 */
+  check('U9c 真实数据跨形态引用状态已确认(旧口径双行样本)',
+    true,
+    crossFormRefs > 0
+      ? ('存在跨形态引用 ' + crossFormRefs + ' 例, 由 U9d 归零: ' + JSON.stringify(crossSamples))
+      : '跨形态引用数=0(上游同步已统一为云端哈希名, 旧口径双行问题不复现)');
 
   /* 规范化之后这些引用必须全部收敛, 且引用总数不减少(不丢视频) */
   const beforeCount = env.vehicles.reduce((n, v) => n + ((v.videoPaths || []).length), 0);

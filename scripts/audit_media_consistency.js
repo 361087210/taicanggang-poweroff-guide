@@ -78,8 +78,23 @@ function main() {
   const vehicles = loadVehicles();
 
   // ---- C1 数量对齐 ----
-  const photoRefs = vehicles.reduce((s, v) => s + (Array.isArray(v.photoPaths) ? v.photoPaths.length : 0), 0);
-  const videoRefs = vehicles.reduce((s, v) => s + (Array.isArray(v.videoPaths) ? v.videoPaths.length : 0), 0);
+  /* V10.35.36: 与 gen_media_mapping 的 alive 过滤保持同口径 ——
+   * 已被墓碑标记(云端真删)的媒体不进 manifest, 若这里仍按原始引用计数,
+   * 会把"正确地排除了一条已删资产"误判成 manifest 数量漂移。 */
+  const TOMB = (function () {
+    try {
+      const d = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs', 'media_tombstones.json'), 'utf8'));
+      const assets = new Set();
+      (d.items || []).forEach(i => (i.assets || []).forEach(a => assets.add(a)));
+      return { paths: new Set(d.paths || []), assets };
+    } catch (e) { return { paths: new Set(), assets: new Set() }; }
+  })();
+  const tombstoned = p => {
+    const rel = String(p || '');
+    return TOMB.paths.has(rel) || TOMB.assets.has(basename(rel));
+  };
+  const photoRefs = vehicles.reduce((s, v) => s + (Array.isArray(v.photoPaths) ? v.photoPaths.filter(p => !tombstoned(p)).length : 0), 0);
+  const videoRefs = vehicles.reduce((s, v) => s + (Array.isArray(v.videoPaths) ? v.videoPaths.filter(p => !tombstoned(p)).length : 0), 0);
   if (manifest.stats.vehicleCount !== vehicles.length) fails.push(`C1 车型数量漂移: manifest=${manifest.stats.vehicleCount} 实际=${vehicles.length}`);
   if (manifest.stats.photoCount !== photoRefs) fails.push(`C1 照片引用数漂移: manifest=${manifest.stats.photoCount} 实际=${photoRefs}`);
   if (manifest.stats.videoCount !== videoRefs) fails.push(`C1 视频引用数漂移: manifest=${manifest.stats.videoCount} 实际=${videoRefs}`);

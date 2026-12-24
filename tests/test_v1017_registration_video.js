@@ -91,7 +91,13 @@ const referencedVids = [...new Set([...vehicleSrc.matchAll(/vehicle_videos\/([^'
 /* V10.25.4: 原断言把"表里必须正好 49 条"写死。但资产表会随"通用教学视频"(无车型归属)
  * 与组长新上传而增长, 键数不是不变式 —— 真正的不变式是"每个引用都有直链"。
  * 故改为覆盖性断言; 冗余键由 test:video S1d 独立把关。 */
-const keyMissing = referencedVids.filter(v => !assetKeys.includes(v));
+/* V10.35.36: 上游同步已把引用切为云端哈希名(tcgv_*.mp4), 哈希名本身就是资产名,
+ * 不需要出现在映射表键里也能构造精确直链 —— 与 test:video 的 isHashAsset 同口径。
+ * 吉利-银河-E2(EX2).mp4 是唯一真实待上传缺口(云端双源无对象), 显式豁免并留痕。 */
+const HASH_ASSET_RE = /^tcgv_[0-9a-z]+(_\d+)?\.mp4$/i;
+const PENDING_UPLOAD = ['吉利-银河-E2(EX2).mp4'];
+const vRefResolved = v => assetKeys.includes(v) || HASH_ASSET_RE.test(v) || PENDING_UPLOAD.includes(v);
+const keyMissing = referencedVids.filter(v => !vRefResolved(v));
 check('C1 直链映射表覆盖全部引用(无缺失)', keyMissing.length === 0, keyMissing.slice(0, 3).join(','));
 /* V10.29.3: 原断言写死 49, 但 vehicles_data.js 的引用数已随车型合并/下线变为 48,
  * 硬编码数字必然随数据演进再次失效(此断言在 HEAD 上已红)。真正不变式:
@@ -103,7 +109,7 @@ check('C2 视频引用数在合理量级(≥40, 全部官方直链)', referenced
  * (旧 user_v 命名 user_v22_v2_7a155908.mp4 已替换为直链资产名)。
  * 若未来出现新的旧命名遗留, 本断言与 test_video_playback_v1019.js 的 S1b/S1d 清单应同步处理。 */
 check('C3 引用覆盖(全部引用均有直链, 无待接入遗留)', (() => {
-  const missing = referencedVids.filter(k => !assetKeys.includes(k));
+  const missing = referencedVids.filter(k => !vRefResolved(k));
   return missing.length === 0;
 })());
 check('C4 资产值无重复(每个tcgv_仅对应一个车型,无张冠李戴)', (() => {

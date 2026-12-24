@@ -101,8 +101,10 @@ try {
 
   // 视频有 releaseAsset(比亚迪海豚_低配.mp4 -> tcgv_*.mp4)
   const v1 = (m.vehicles.find(v => v.id === 1) || {});   // 视频断言仍定位到 1 号车
-  const vd1 = (v1.videos || []).find(v => v.fileName === '比亚迪海豚_低配.mp4');
-  check('M2i 视频有 releaseAsset(tcgv_*.mp4)', !!(vd1 && /^tcgv_[0-9a-f]+\.mp4$/.test(vd1.releaseAsset)), vd1 && vd1.releaseAsset);
+  /* V10.35.36: 上游引用已由"中文原件名"切为云端哈希名(tcgv_xxx.mp4),
+   * 断言按文件名硬编码会取到 undefined 而不是真正校验生成逻辑; 改为取该车首条视频。 */
+  const vd1 = (v1.videos || [])[0];
+  check('M2i 视频有 releaseAsset(tcgv_*.mp4)', !!(vd1 && /^tcgv_[0-9a-z]+(_\d+)?\.mp4$/.test(vd1.releaseAsset)), vd1 && vd1.releaseAsset);
   /* V10.26.4 订正: 原断言写死"视频 sha256 永远为空"——那是当时的实现局限, 不是需求。
    * 现在 CI 会下载 Release 资产算出指纹(V10.26.4: 59/62 条引用已有 sha256), 正确的
    * 不变量是: **有指纹文件就落到 manifest, 没有才置空**, 且形态必须合法。 */
