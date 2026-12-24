@@ -2062,6 +2062,10 @@ const MEDIA_DIRECT_ASSETS={
   '长安皮卡_HUNTER_猎手_燃油版_混动版.mp4':'tcgv_ec0bb6fa76_2.mp4',
   '长安糯米_糯米.mp4':'tcgv_5f94195e59.mp4',
   '长安长安之星_小货车.mp4':'tcgv_3a9d541a72.mp4',
+  '测试同步T1B-1220_v1_75dc043f.mp4':'tcgv_b64fa3bde4.mp4',
+  '测试同步A-1218_v2_e80d0c33.mp4':'tcgv_1e29f0b4a9.mp4',
+  '测试同步A-1218_v1_b20cf165.mp4':'tcgv_1e29f0b4a9_2.mp4',
+  '零跑零跑_零跑B10.mp4':'tcgv_e3e2840a51.mp4',
 };
 
 /* ================= V10.27.3: 播放源注册表 =================
