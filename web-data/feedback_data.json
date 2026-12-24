@@ -48,9 +48,27 @@
         "状态": "已修复"
       },
       "record_id": "reczz28mPTZD8FbS"
+    },
+    {
+      "fields": {
+        "反馈ID": "fb_1797748923104_zwt824",
+        "问题板块": "其他 / 其他问题",
+        "问题描述": "云端同步自检异常失败：\n云端待清理删除队列 · 有 1 项排队：GitHub Action 每 15 分钟消费一次（COS/飞书/GitHub 三处清理）\n\n[截图3张,已上传云盘]",
+        "状态": "已修复"
+      },
+      "record_id": "reczz28nhy44YWUd"
+    },
+    {
+      "fields": {
+        "反馈ID": "fb_1798009912138_5pjyb9",
+        "问题板块": "车辆数据 / 照片与视频展示",
+        "问题描述": "COS可以播放视频，但是车辆数据详情页和资源库中无法播放\n\n[诊断上下文]\n诊断结论: 环境各项无异常, 更像功能/交互类问题, 请看下面的页面与最近错误\n当前页面: screen-feedback（来源: screen-my）\n版本/平台/角色: V10.35.33 / Android / 组长\n复现步骤(可编辑):\n 1. 以组长身份登录后进入「我的」\n 2. 对比三端(车辆详情 / 资源库 / COS)是否一致, 记录不一致的那一端\n车辆台数: 100\n媒体台账: 有效 11 行 (ok=11) | 墓碑 48\n删除队列: 队列 48 条 | 待清理 0 | 错误 0\n回收站: 媒体 0 | 车型 0\nCOS 通道: 已加载\n - 15:07 [warn] [视频]源加载失败,切换下一源: vehicle_videos/奇瑞捷途JETOUR(X50)/tcgv_77f5a28d53.mp4\n - 15:08 [warn] [视频]源加载失败,切换下一源: vehicle_videos/奇瑞东南SOUEAST(S08DM)/tcgv_b3d7b8ed9a.mp4\n - 15:08 [warn] [资源库] 客户端直删失败(继续交给 CI): vehicle_videos/长安深蓝S7_S5_S05/tcgv_b1cd814e4b.mp4 TCG_COS_OPS_FAILED: HTTP_200\n - 15:08 [warn] [视频]源加载失败,切换下一源: vehicle_videos/上汽名爵(ZS_HS_EHS(PHEV))/tcgv_104bb1ef84.mp4\n - 15:10 [warn] [视频]源加载失败,切换下一源: https://tcg-poweroff-guide-1539213542.cos.ap-shanghai.myqcloud.com/media-library/baseline/%E9%95%BF%E5%AE%89%E6%B7%B1%E8%93%9DS05.mp4\n - 15:10 [warn] [视频]源加载失败,切换下一源: media-library/baseline/长安深蓝S05.mp4\n - 15:11 [warn] [视频]源加载失败,切换下一源: vehicle_videos/悦翔(CS15_CS35MAX_CS75_CS55PLUS(2025款))/tcgv_572084283f.mp4\n - 15:11 [warn] [视频]源加载失败,切换下一源: vehicle_videos/悦翔(CS15_CS35MAX_CS75_CS55PLUS(2025款))/tcgv_572084283f.mp4\n\n[截图3张,已上传云盘]",
+        "状态": "已修复"
+      },
+      "record_id": "reczz28ou4xuajIW"
     }
   ],
-  "timestamp": "2026-12-18T17:32:46.228Z",
+  "timestamp": "2026-12-23T07:15:45.251Z",
   "sanitized": true,
   "fieldAllowlist": [
     "反馈ID",

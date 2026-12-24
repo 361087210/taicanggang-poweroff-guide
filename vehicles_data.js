@@ -1,4 +1,4 @@
-// 飞书云端同步于 2026-12-20T17:38:38.006Z
+// 飞书云端同步于 2026-12-23T07:15:45.251Z
 window.VEHICLES = [
   {
     "id": 1,
@@ -44,7 +44,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/比亚迪海豚DOLPHIN(低配)/比亚迪海豚_低配.mp4"
+      "vehicle_videos/比亚迪海豚DOLPHIN(低配)/tcgv_31d9a7e1f6.mp4"
     ]
   },
   {
@@ -183,7 +183,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/比亚迪海鸥(高配(天窗))/比亚迪海鸥_高配_天窗_.mp4"
+      "vehicle_videos/比亚迪海鸥(高配(天窗))/tcgv_899fce1c47.mp4"
     ]
   },
   {
@@ -230,7 +230,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/比亚迪海豹SEAL-DM-I/比亚迪海豹_海豹DM_I.mp4"
+      "vehicle_videos/比亚迪海豹SEAL-DM-I/tcgv_3cbf27c326.mp4"
     ]
   },
   {
@@ -415,7 +415,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/比亚迪宋(宋PLUS_DM-I)/比亚迪宋_宋PLUS_DM_I.mp4"
+      "vehicle_videos/比亚迪宋(宋PLUS_DM-I)/tcgv_c8f5274b15.mp4"
     ]
   },
   {
@@ -577,7 +577,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/比亚迪唐ATTO-8/比亚迪唐_ATTO8.mp4"
+      "vehicle_videos/比亚迪唐ATTO-8/tcgv_1a4e8e380c.mp4"
     ]
   },
   {
@@ -618,7 +618,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/比亚迪元(元UP)/比亚迪元_元UP.mp4"
+      "vehicle_videos/比亚迪元(元UP)/tcgv_22119c21b2.mp4"
     ]
   },
   {
@@ -835,7 +835,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/比亚迪腾势(方程豹B5)/比亚迪腾势_方程豹B5.mp4"
+      "vehicle_videos/比亚迪腾势(方程豹B5)/tcgv_e01aad92b9.mp4"
     ]
   },
   {
@@ -879,10 +879,9 @@ window.VEHICLES = [
       "车尾"
     ],
     "keyPhotoRemark": "",
-    "videos": 2,
+    "videos": 1,
     "videoPaths": [
-      "media-library/baseline/tcgv_34bd98ed.mp4",
-      "vehicle_videos/长安深蓝S7_S5_S05/长安深蓝_S7_S5.mp4"
+      "media-library/baseline/tcgv_34bd98ed.mp4"
     ]
   },
   {
@@ -929,8 +928,8 @@ window.VEHICLES = [
     ],
     "videos": 2,
     "videoPaths": [
-      "vehicle_videos/长安深蓝(G318)/长安深蓝_G318.mp4",
-      "vehicle_videos/长安深蓝(G318)/长安深蓝(G318)_v2.mp4"
+      "vehicle_videos/长安深蓝(G318)/tcgv_a93a5f2ac6.mp4",
+      "vehicle_videos/长安深蓝(G318)/tcgv_ac4b41ffc4.mp4"
     ]
   },
   {
@@ -977,7 +976,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/悦翔(CS15_CS35MAX_CS75_CS55PLUS(2025款))/长安悦翔_CS15_CS35MAX_CS75_CS55PLUS_2025款_.mp4"
+      "vehicle_videos/悦翔(CS15_CS35MAX_CS75_CS55PLUS(2025款))/tcgv_572084283f.mp4"
     ]
   },
   {
@@ -1024,7 +1023,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/长安启源(CS55PLUS(2026款))/长安启源_CS55PLUS_2026款_.mp4"
+      "vehicle_videos/长安启源(CS55PLUS(2026款))/tcgv_592deb3e23.mp4"
     ]
   },
   {
@@ -1072,8 +1071,8 @@ window.VEHICLES = [
     "keyPhotoRemark": "",
     "videos": 2,
     "videoPaths": [
-      "vehicle_videos/长安启源(EADO_PLUS)/长安启源_EADO_PLUS.mp4",
-      "vehicle_videos/长安启源(EADO_PLUS)/长安启源(EADO_PLUS)_v2_4ffd5489.mp4"
+      "vehicle_videos/长安启源(EADO_PLUS)/tcgv_24411bae03.mp4",
+      "vehicle_videos/长安启源(EADO_PLUS)/tcgv_ad959cdfbe.mp4"
     ]
   },
   {
@@ -1120,7 +1119,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/长安糯米/长安糯米_糯米.mp4"
+      "vehicle_videos/长安糯米/tcgv_5f94195e59.mp4"
     ]
   },
   {
@@ -1165,7 +1164,7 @@ window.VEHICLES = [
     "keyPhotoRemark": "",
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/长安UNI-T/长安UNI__UNI_T.mp4"
+      "vehicle_videos/长安UNI-T/tcgv_cea9e0e51f.mp4"
     ]
   },
   {
@@ -1210,7 +1209,7 @@ window.VEHICLES = [
     "keyPhotoRemark": "",
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/长安UNI-V/长安UNI__UNI_T.mp4"
+      "vehicle_videos/长安UNI-V/tcgv_cea9e0e51f.mp4"
     ]
   },
   {
@@ -1253,7 +1252,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/长安长安之星(小货车)/长安长安之星_小货车.mp4"
+      "vehicle_videos/长安长安之星(小货车)/tcgv_3a9d541a72.mp4"
     ]
   },
   {
@@ -1299,10 +1298,8 @@ window.VEHICLES = [
       "断电位置"
     ],
     "keyPhotoRemark": "",
-    "videos": 1,
-    "videoPaths": [
-      "vehicle_videos/长安皮卡(HUNTER（猎手）燃油版_混动版)/长安皮卡_HUNTER_猎手_燃油版_混动版.mp4"
-    ]
+    "videos": 0,
+    "videoPaths": []
   },
   {
     "id": 31,
@@ -1348,7 +1345,7 @@ window.VEHICLES = [
     "keyPhotoRemark": "",
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/上汽名爵(ZS_HS_EHS(PHEV))/上汽名爵_ZS_HS_EHS_PHEV_.mp4"
+      "vehicle_videos/上汽名爵(ZS_HS_EHS(PHEV))/tcgv_104bb1ef84.mp4"
     ]
   },
   {
@@ -1392,7 +1389,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/上汽名爵(赛博斯特)/上汽名爵_赛博斯特.mp4"
+      "vehicle_videos/上汽名爵(赛博斯特)/tcgv_0267256ec1.mp4"
     ]
   },
   {
@@ -1436,7 +1433,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/上汽大通(大通货车)/上汽大通_大通货车.mp4"
+      "vehicle_videos/上汽大通(大通货车)/tcgv_3d0e993e4d.mp4"
     ]
   },
   {
@@ -1483,7 +1480,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/长城哈佛(H6)/长城哈佛_H6.mp4"
+      "vehicle_videos/长城哈佛(H6)/tcgv_eb64e09d2f.mp4"
     ]
   },
   {
@@ -1527,7 +1524,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/长城好猫/长城好猫_好猫.mp4"
+      "vehicle_videos/长城好猫/tcgv_83b045688d.mp4"
     ]
   },
   {
@@ -1574,7 +1571,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/东风风行(T5EVO)/东风风行_T5EVO.mp4"
+      "vehicle_videos/东风风行(T5EVO)/tcgv_ba44523dad.mp4"
     ]
   },
   {
@@ -1621,7 +1618,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/东风风度(帕拉丁（PALADIN）)/东风风度_帕拉丁_PALADIN_.mp4"
+      "vehicle_videos/东风风度(帕拉丁（PALADIN）)/tcgv_dc3fd70d32.mp4"
     ]
   },
   {
@@ -1667,7 +1664,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/东风风神(风神HUGEMHD500T_MAGEMHD500T)/东风风神_风神HUGEMHD500T_MAGEMHD500T.mp4"
+      "vehicle_videos/东风风神(风神HUGEMHD500T_MAGEMHD500T)/tcgv_54a5a92db2.mp4"
     ]
   },
   {
@@ -1709,7 +1706,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/东风VIGO(VIGO（纳米06海外版）_纳米06国内版)/东风VIGO_VIGO_纳米06海外版__纳米06国内版.mp4"
+      "vehicle_videos/东风VIGO(VIGO（纳米06海外版）_纳米06国内版)/tcgv_f543b57fde.mp4"
     ]
   },
   {
@@ -1837,7 +1834,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/东风锐棋（RICH）(RICH6)/东风锐棋_RICH__RICH6.mp4"
+      "vehicle_videos/东风锐棋（RICH）(RICH6)/tcgv_2390f2570f.mp4"
     ]
   },
   {
@@ -1883,7 +1880,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/东风小康(MPVC37)/东风小康_MPVC37.mp4"
+      "vehicle_videos/东风小康(MPVC37)/tcgv_4b14a1d1ef.mp4"
     ]
   },
   {
@@ -1930,7 +1927,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/江淮E-JS1_4/江淮E_JS1_4_E_JS1_4.mp4"
+      "vehicle_videos/江淮E-JS1_4/tcgv_3af4ec1480.mp4"
     ]
   },
   {
@@ -2063,7 +2060,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/吉利极氪(极氪001_X_7X)/吉利极氪_极氪001_X_7X.mp4"
+      "vehicle_videos/吉利极氪(极氪001_X_7X)/tcgv_4cda31cd18.mp4"
     ]
   },
   {
@@ -2109,7 +2106,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/吉利沃尔沃(S60)/吉利沃尔沃_S60.mp4"
+      "vehicle_videos/吉利沃尔沃(S60)/tcgv_454b6bb506.mp4"
     ]
   },
   {
@@ -2196,7 +2193,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/吉利银河(EX5（银河E5）)/吉利银河_EX5_银河E5_.mp4"
+      "vehicle_videos/吉利银河(EX5（银河E5）)/tcgv_6e6b51930c.mp4"
     ]
   },
   {
@@ -2205,7 +2202,7 @@ window.VEHICLES = [
     "brand": "吉利",
     "series": "银河",
     "config": "EX2（银河E2）",
-    "display": "吉利银河(EX2（银河E2）)",
+    "display": "吉利-银河-E2(EX2)",
     "size": "",
     "powerType": "纯电",
     "position": "前机盖",
@@ -2227,9 +2224,9 @@ window.VEHICLES = [
     "remarks": "",
     "photos": 3,
     "photoPaths": [
-      "vehicle_images/吉利银河(EX2（银河E2）)/image105.jpeg",
-      "vehicle_images/吉利银河(EX2（银河E2）)/image106.jpeg",
-      "vehicle_images/吉利银河(EX2（银河E2）)/image107.jpeg"
+      "vehicle_images/吉利-银河-E2(EX2)/image105.jpeg",
+      "vehicle_images/吉利-银河-E2(EX2)/image106.jpeg",
+      "vehicle_images/吉利-银河-E2(EX2)/image107.jpeg"
     ],
     "photoSections": [
       "exterior",
@@ -2242,8 +2239,10 @@ window.VEHICLES = [
       ""
     ],
     "keyPhotoRemark": "",
-    "videos": 0,
-    "videoPaths": []
+    "videos": 1,
+    "videoPaths": [
+      "media-library/baseline/吉利-银河-E2(EX2).mp4"
+    ]
   },
   {
     "id": 52,
@@ -2282,7 +2281,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/吉利领克(领克02)/吉利领克_领克02.mp4"
+      "vehicle_videos/吉利领克(领克02)/tcgv_88925e8630.mp4"
     ]
   },
   {
@@ -2371,7 +2370,7 @@ window.VEHICLES = [
     "keyPhotoRemark": "",
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/奇瑞欧萌达OMODA-5/奇瑞欧萌达_欧萌达5.mp4"
+      "vehicle_videos/奇瑞欧萌达OMODA-5/tcgv_6f0841a530.mp4"
     ]
   },
   {
@@ -2415,7 +2414,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/奇瑞瑞虎(瑞虎7PRO)/奇瑞瑞虎_瑞虎7PRO.mp4"
+      "vehicle_videos/奇瑞瑞虎(瑞虎7PRO)/tcgv_212333ea73.mp4"
     ]
   },
   {
@@ -2508,7 +2507,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/奇瑞瑞虎(瑞虎8_CSH)/奇瑞瑞虎_瑞虎8_CSH.mp4"
+      "vehicle_videos/奇瑞瑞虎(瑞虎8_CSH)/tcgv_ec0bb6fa76.mp4"
     ]
   },
   {
@@ -2552,7 +2551,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/奇瑞艾瑞泽(艾瑞泽5PRO)/奇瑞艾瑞泽_艾瑞泽5PRO.mp4"
+      "vehicle_videos/奇瑞艾瑞泽(艾瑞泽5PRO)/tcgv_8a190f229f.mp4"
     ]
   },
   {
@@ -2645,7 +2644,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/奇瑞捷途JETOUR(X50)/奇瑞捷途JETOUR_X50.mp4"
+      "vehicle_videos/奇瑞捷途JETOUR(X50)/tcgv_77f5a28d53.mp4"
     ]
   },
   {
@@ -2692,7 +2691,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/奇瑞捷途JETOUR(X70)/奇瑞捷途JETOUR_X70.mp4"
+      "vehicle_videos/奇瑞捷途JETOUR(X70)/tcgv_e84bf378ac.mp4"
     ]
   },
   {
@@ -2739,7 +2738,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/奇瑞捷途JETOUR(DASHENG)/奇瑞捷途JETOUR_DASHENG.mp4"
+      "vehicle_videos/奇瑞捷途JETOUR(DASHENG)/tcgv_44e962a169.mp4"
     ]
   },
   {
@@ -2786,7 +2785,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/奇瑞捷途JETOUR(T1_I-DM)/奇瑞捷途JETOUR_T1_I_DM.mp4"
+      "vehicle_videos/奇瑞捷途JETOUR(T1_I-DM)/tcgv_1d7b63d0d5.mp4"
     ]
   },
   {
@@ -2833,7 +2832,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/奇瑞捷途JETOUR(T2_I-DM)/奇瑞捷途JETOUR_T2_I_DM.mp4"
+      "vehicle_videos/奇瑞捷途JETOUR(T2_I-DM)/tcgv_8a31a3eac5.mp4"
     ]
   },
   {
@@ -2880,7 +2879,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/奇瑞捷途JETOUR(T2_XWD)/奇瑞捷途JETOUR_T2_XWD.mp4"
+      "vehicle_videos/奇瑞捷途JETOUR(T2_XWD)/tcgv_abb8e25867.mp4"
     ]
   },
   {
@@ -3026,7 +3025,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/奇瑞东南SOUEAST(S07)/奇瑞东南SOUEAST_S07.mp4"
+      "vehicle_videos/奇瑞东南SOUEAST(S07)/tcgv_78fe67067e.mp4"
     ]
   },
   {
@@ -3073,7 +3072,7 @@ window.VEHICLES = [
     ],
     "videos": 1,
     "videoPaths": [
-      "vehicle_videos/奇瑞东南SOUEAST(S08DM)/奇瑞东南SOUEAST_S08DM.mp4"
+      "vehicle_videos/奇瑞东南SOUEAST(S08DM)/tcgv_b3d7b8ed9a.mp4"
     ]
   },
   {
@@ -3158,7 +3157,7 @@ window.VEHICLES = [
       ""
     ],
     "keyPhotoRemark": "",
-    "videos": 1,
+    "videos": 0,
     "videoPaths": []
   },
   {
@@ -3204,8 +3203,10 @@ window.VEHICLES = [
       ""
     ],
     "keyPhotoRemark": "",
-    "videos": 0,
-    "videoPaths": []
+    "videos": 1,
+    "videoPaths": [
+      "media-library/baseline/tcgv_e6e7f70cf0.mp4"
+    ]
   },
   {
     "id": 73,
