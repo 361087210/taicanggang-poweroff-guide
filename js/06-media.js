@@ -379,6 +379,9 @@ async function _fetchFeishuImageBlobUrl(fileName){
  *  - closeVideoPlayer递增会话号使所有在途回调全部失效。
  */
 let _videoSession=0;
+/* V10.35.36: 本地打包视频源开关。发版 APK 内不含任何视频文件, 该源只会带来一次
+ * 必然失败的尝试(最坏 8 秒), 故默认关闭; 详见 openVideoPlayer -> playFromNetwork。 */
+const MEDIA_LOCAL_ASSET_ENABLED=false;
 let _currentVideoIndex=0; // V10.14.2: 当前播放视频索引(多视频支持)
 
 /* ===================== 视频后台预取 (V10.16) =====================
@@ -436,6 +439,9 @@ async function openVideoPlayer(videoIndex){
   // 清除旧的事件监听器与错误提示
   video.onerror=null;
   video.onloadeddata=null;
+  /* V10.35.36: 每次播放重置源链尝试台账, 供失败空态显示诊断信息
+   * (真机只报"无法播放"时, 需要区分是取链为空、COS 不可达还是解码失败) */
+  video._diagSources=[];
   clearVideoError();
 
   // V10.4.0 问题2: 播放标记钩子——观看≥3秒或播放结束(ended)时标记"已播放",
@@ -468,7 +474,13 @@ async function openVideoPlayer(videoIndex){
     // 根因: 源①是相对路径 vehicle_videos/*.mp4,该目录从未随仓库分发(网页端
     // 与jsDelivr分支树内均不存在),在网页端必然404且要白白等一个播放源,
     // 首帧体验极差。App(Cordova)内该路径可能命中打包资源,故予以保留。
-    if(!_isWebStaticEnv()){
+    /* V10.35.36【真机详情页黑屏根治】源①(本地打包路径)默认关闭。
+     * 实测发版 APK(v10.35.35): assets/www 下 vehicle_videos/ 与 media-library/ 均为
+     * 0 个文件 —— 该源 100% 失败; 而部分 ROM 上 file:// 缺失文件不触发 onerror,
+     * 必须白等 tryPlaySource 的 8 秒超时才开始下一个源, 用户看到的就是"点开视频
+     * 一直转圈/黑屏"。线上真正可播的只有 COS 与 Release 两个源, 这里直接进候选链。
+     * 若将来把视频预打包进 APK, 把 MEDIA_LOCAL_ASSET_ENABLED 置 true 即可恢复源①。 */
+    if(typeof MEDIA_LOCAL_ASSET_ENABLED!=='undefined'&&MEDIA_LOCAL_ASSET_ENABLED&&!_isWebStaticEnv()){
       // 源①: 本地APK内路径
       tryPlaySource(video,videoPaths[videoIndex],()=>{
         if(session!==_videoSession)return; // 用户已退出,终止源链
@@ -632,6 +644,8 @@ function _playReleaseOrCloud(video,fileName,cdnBase,videoPath,session,canonicalN
     },session,fileName);
   }else{
     // 未映射的视频(组长新上传)直接走飞书云端
+    // V10.35.36: 取链为空本身就是最需要被看见的故障, 记入诊断台账
+    try{ if(Array.isArray(video._diagSources))video._diagSources.push('no-direct-chain'); }catch(e){}
     tryFeishuVideoSource(video,fileName,cdnBase,videoPath,session,canonicalName);
   }
 }
@@ -708,6 +722,13 @@ function tryPlaySource(video,src,fallback,session,onReady){
   const onErr=()=>{
     if(settled)return;settled=true;
     if(loadingEl)loadingEl.classList.remove('show');
+    // V10.35.36: 记录本源失败现场(错误码 + 域名), 失败空态据此给出可回报的诊断
+    try{
+      if(Array.isArray(video._diagSources)&&video._diagSources.length<12){
+        let host='';try{host=String(src).split('/')[2]||'';}catch(e){host='';}
+        video._diagSources.push((video.error&&video.error.code||0)+'@'+host);
+      }
+    }catch(e){/* 诊断信息记录失败不影响回退 */}
     // V5.9.0: 会话已失效(用户已退出),不再继续回退链
     if(session!==undefined&&session!==_videoSession)return;
     console.warn('[视频]源加载失败,切换下一源:',src);
@@ -950,8 +971,16 @@ function showVideoMissing(fileName,video){
   div.style.cssText='position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#fff;text-align:center;font-size:14px;max-width:90%;z-index:5;';
   // V10.17.0: 区分“待补充”与“源失效”两种空态(反馈问题3),组长额外看到
   // 重新上传入口: 云端目录丢失后旧文案“教学视频待补充”会误导组长以为从未传过
+  /* V10.35.36: 增加一行极小的诊断信息(版本 + 每个失败源的错误码@域名)。
+   * 现场只会说"视频播不了", 没有这一行就无法区分取链为空 / 网络不可达 / 解码失败。 */
+  const diag=(video&&Array.isArray(video._diagSources))?video._diagSources:[];
+  const ver=(typeof APP_VERSION!=='undefined')?APP_VERSION:'';
+  const diagLine=diag.length
+    ? '<div style="font-size:10px;color:#666;margin-top:8px;line-height:1.4;word-break:break-all;">诊断 v'+ver+': '+diag.join(' / ')+'</div>'
+    : '';
   div.innerHTML='<div style="font-size:40px;margin-bottom:10px;">📹</div>教学视频加载失败'+
     '<div style="font-size:12px;color:#999;margin-top:6px;">该视频云端源暂不可用，现场请按图文步骤操作</div>'+
+    diagLine+
     (isAdmin?`<button onclick="pickVideoFile()" style="margin-top:12px;padding:8px 20px;background:#2563eb;color:#fff;border:none;border-radius:8px;font-size:13px;">重新上传本车视频</button>`:'');
   container.appendChild(div);
 }

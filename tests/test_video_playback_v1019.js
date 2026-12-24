@@ -320,10 +320,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       currentId: v.id, window: { cordova: { platformId: 'android' } },
       hasSecret: true, feishuHit: false
     });
-    check('S3a App端首源为本地APK相对路径(保留既有能力)',
-      r.attempted[0] === v.videoPaths[0], String(r.attempted[0]));
-    check('S3b 本地源404后回退到 Release 公网直链',
-      isPublicDirect(r.attempted[1]), String(r.attempted[1]));
+    check('S3a App端首源直接为官方公网直链(本地打包源已关闭: 发版APK内无 vehicle_videos/)',
+      /myqcloud\.com|releases\/download/.test(String(r.attempted[0])), String(r.attempted[0]));
+    check('S3b 尝试过的源全部为公网直链, 不再落到包内相对路径',
+      r.attempted.length > 0 && r.attempted.every(u => /myqcloud\.com|releases\/download|^https:\/\//.test(String(u))),
+      r.attempted.join(','));
     check('S3c 最终未落入"视频加载失败"空态', r.missing.length === 0);
   }
 

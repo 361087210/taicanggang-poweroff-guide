@@ -885,6 +885,12 @@ function _cosReady(){
  * 并保留 hasCosKey 兜底: 登记行显式记录了 cosKey 也视作托管。 */
 const _COS_SOURCES = ['upload-cos', 'cos-upload', 'manual_fix'];
 function _cosManaged(path){
+  /* V10.35.36【真机详情页黑屏根治】media-library/ 前缀本身就是 COS 对象键
+   * (与 _cosKeyFor 同一约定: `media-library/**` 原样即 key)。登记行缺失时旧版返回
+   * false, 播放器就把该路径当仓库相对路径 → App 内拼成 file:///android_asset/www/...
+   * → Format error 黑屏。托管判定不应依赖登记行是否存在。 */
+  const _p = String(path || '');
+  if(_p.indexOf('media-library/') === 0) return true;
   const r = registryRow(path);
   if(!r) return false;
   if(_COS_SOURCES.indexOf(r.source) >= 0) return true;
