@@ -1807,7 +1807,7 @@ function invalidateDataFolderCache(){
 }
 
 // ===================== APP VERSION & UPDATE =====================
-const APP_VERSION='10.35.35';
+const APP_VERSION='10.35.36';
 /* V10.35.13 版本回滚一致性守卫
  * 问题: 历史版本管理器只能下载旧 APK / 按 tag 部署旧网页, 但旧版网页/Service Worker
  *   缓存仍可能命中新版本资源, 造成"版本号回去了、界面/功能还是新的"或新旧模块混用;
@@ -2197,7 +2197,15 @@ const MEDIA_SOURCE_HEALTH=(function(){
  * @returns {Array<{sourceId:string,label:string,url:string}>} 候选链; 未映射返回[]
  */
 function mediaDirectUrls(fileName){
-  const asset=MEDIA_DIRECT_ASSETS[fileName];
+  let asset=MEDIA_DIRECT_ASSETS[fileName];
+  /* V10.35.36【真机详情页黑屏根治】裸资源库资产名(tcgv_*.mp4)本身就是线上真实资产名
+   * (与 Release 资产/COS 对象同名同字节), 不需要映射表就能构造精确直链。
+   * 旧状: 车型 videoPaths 被回写成 media-library/baseline/tcgv_xxx.mp4 后, 文件名取到
+   *   tcgv_xxx.mp4, 映射表里没有这个键 → 候选链为空 → 播放器把相对路径直接塞进
+   *   <video>, 在 App 内被解析成 file:///android_asset/www/media-library/... (包内不存在)
+   *   → MEDIA_ELEMENT_ERROR Format error, 且无候选可回退 → 长安深蓝、比亚迪海狮
+   *   两台车真机上永远黑屏。 */
+  if(!asset&&/^tcgv_[0-9a-z]+(_\d+)?\.mp4$/i.test(String(fileName||'')))asset=fileName;
   if(!asset)return [];
   const all=MEDIA_PLAYBACK_SOURCES.map(function(s){
     return {sourceId:s.id,label:s.label,url:s.build(asset)};
