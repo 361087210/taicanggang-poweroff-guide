@@ -52,10 +52,11 @@ on:
 permissions:
   contents: write
 
-# 串行执行: 两个清理任务并发会同时 git rm/提交, 造成非快进或重复删除
-# V10.35.40: 所有会写 main 的自动化统一串行, 避免并发 push 触发 `fetch first` 非快进拒绝
+# V10.35.40: 多个工作流共用同一 group 时 GitHub 只保留 1 running + 1 pending,
+#   第三个排队会把 pending 取消(实测会丢一轮同步), 故各工作流用独立 group 防自我重叠,
+#   跨工作流写 main 的竞态改由 push 端 fetch+rebase 重试兜底。
 concurrency:
-  group: repo-write
+  group: media-hard-delete
   cancel-in-progress: false
 
 jobs:

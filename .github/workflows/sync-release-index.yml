@@ -23,9 +23,11 @@ on:
 permissions:
   contents: write
 
-# V10.35.40: 所有会写 main 的自动化统一串行, 避免并发 push 触发 `fetch first` 非快进拒绝
+# V10.35.40: 多个工作流共用同一 group 时 GitHub 只保留 1 running + 1 pending,
+#   第三个排队会把 pending 取消(实测会丢一轮同步), 故各工作流用独立 group 防自我重叠,
+#   跨工作流写 main 的竞态改由 push 端 fetch+rebase 重试兜底。
 concurrency:
-  group: repo-write
+  group: sync-release-index
   cancel-in-progress: false
 
 jobs:

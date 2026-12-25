@@ -18,9 +18,11 @@ on:
 permissions:
   contents: write
 
-# V10.35.40: 所有会写 main 的自动化统一串行, 避免并发 push 触发 `fetch first` 非快进拒绝
+# V10.35.40: 多个工作流共用同一 group 时 GitHub 只保留 1 running + 1 pending,
+#   第三个排队会把 pending 取消(实测会丢一轮同步), 故各工作流用独立 group 防自我重叠,
+#   跨工作流写 main 的竞态改由 push 端 fetch+rebase 重试兜底。
 concurrency:
-  group: repo-write
+  group: fingerprint-videos
   cancel-in-progress: false
 
 jobs:
@@ -75,5 +77,14 @@ jobs:
             echo "无变化, 跳过提交"
           else
             git commit -m "chore(media): 视频内容指纹更新 ($(date -u +%Y-%m-%dT%H:%M:%SZ))"
-            git push
+            # V10.35.40: 并发写 main 会被 fetch first 拒绝, rebase 后重试而非直接失败
+            pushed=0
+            for i in 1 2 3 4 5; do
+              if git push; then echo "已推送(第 $i 次)"; pushed=1; break; fi
+              echo "::warning::推送被拒(第 $i 次), rebase 后重试"
+              sleep $((i * 3))
+              git fetch origin main -q
+              git pull --rebase --autostash -q origin main
+            done
+            if [ "$pushed" -ne 1 ]; then echo "::error::推送重试 5 次仍失败"; exit 1; fi
           fi
