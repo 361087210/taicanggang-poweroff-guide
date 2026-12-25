@@ -1112,6 +1112,12 @@ const CACHE_ROOT_DIR='tcg_cache';
 const CACHE_DIR_VIDEOS='video_cache';
 const CACHE_DIR_DOCS='exported_docs';
 const CACHE_MAX_FILE_BYTES=100*1024*1024; // 100MB单文件上限
+/* V10.35.38: 视频缓存最小有效体积。现场"详情页视频打不开"的真实成因之一是:
+ * 历史版本在 HTTP 404/错误页回包上仍把响应体当视频写入 video_cache(COS 返回的
+ * XML 只有几百字节),此后每次点开命中的都是这个坏缓存,播放器报
+ * MEDIA_ELEMENT_ERROR: Format error。教学视频实际最小 2MB 以上,
+ * 64KB 以下一律视为无效缓存,删除并回退网络源链。 */
+const CACHE_MIN_VIDEO_BYTES=64*1024; // 64KB
 
 /** 读取缓存索引(localStorage,文件系统扫描结果的展示元数据补充) */
 function _cacheIndexLoad(){
@@ -1146,6 +1152,11 @@ function _cacheDirEntry(subDir){
  */
 async function cacheSaveBlob(subDir,fileName,blob,meta){
   if(!blob||!(blob instanceof Blob)||blob.size===0)return null;
+  /* V10.35.38: 视频必须是真实视频体量,拒绝把 404/403 错误页回包写成"视频缓存" */
+  if(subDir===CACHE_DIR_VIDEOS&&blob.size<CACHE_MIN_VIDEO_BYTES){
+    console.warn('[缓存]视频响应体过小,判定非视频,跳过缓存:',fileName,blob.size);
+    return null;
+  }
   if(blob.size>CACHE_MAX_FILE_BYTES){console.log('[缓存]文件超100MB上限,跳过:',fileName);return null;}
   const dir=await _cacheDirEntry(subDir);
   if(!dir)return null;
@@ -1183,7 +1194,21 @@ async function cacheFileUrl(subDir,fileName){
   if(!dir)return null;
   const safeName=String(fileName).replace(/[\/\\:*?"<>|]/g,'_');
   return new Promise(resolve=>{
-    dir.getFile(safeName,{create:false},fileEntry=>resolve(fileEntry.toURL()),()=>resolve(null));
+    dir.getFile(safeName,{create:false},fileEntry=>{
+      /* V10.35.38: 视频缓存命中前先验体积。历史版本可能把 404/错误页回包
+       * 缓存成 .mp4(几百字节),命中即播会报 Format error,且要等一次失败
+       * 才回退。这里直接判定损坏 -> 删除 -> 返回 null,由调用方走网络源链。 */
+      if(subDir!==CACHE_DIR_VIDEOS){resolve(fileEntry.toURL());return;}
+      fileEntry.file(f=>{
+        if(f.size<CACHE_MIN_VIDEO_BYTES){
+          console.warn('[缓存]视频缓存体积异常,判定损坏并删除:',safeName,f.size);
+          try{const idx=_cacheIndexLoad();delete idx.videos[safeName];_cacheIndexSave(idx);}catch(e){/*索引异常忽略*/}
+          fileEntry.remove(()=>resolve(null),()=>resolve(null));
+          return;
+        }
+        resolve(fileEntry.toURL());
+      },()=>resolve(null));
+    },()=>resolve(null));
   });
 }
 
@@ -1669,7 +1694,16 @@ async function cacheUrlToDisk(url,fileName){
     if(window.cordova.plugin&&window.cordova.plugin.http){
       blob=await new Promise((resolve,reject)=>{
         window.cordova.plugin.http.sendRequest(url,{method:'GET',responseType:'blob',timeout:120},
-          res=>resolve(asBlob(res.data,'video/mp4')),err=>reject(new Error(String(err.error||'抓取失败'))));
+          res=>{
+            /* V10.35.38: 必须校验状态码与类型,否则会把 COS/GitHub 的 404、403
+             * 错误页(几百字节 XML/HTML)当成视频写进 video_cache */
+            const st=res&&(res.status!==undefined?res.status:res.statusCode);
+            if(st&&Number(st)!==200){reject(new Error('HTTP '+st));return;}
+            const hdr=(res&&res.headers)||{};
+            const ct=String(hdr['Content-Type']||hdr['content-type']||'');
+            if(ct&&!/^video\//i.test(ct)){reject(new Error('Content-Type '+ct));return;}
+            resolve(asBlob(res.data,'video/mp4'));
+          },err=>reject(new Error(String(err.error||'抓取失败'))));
       });
     }else{
       const r=await fetch(url);
@@ -1807,7 +1841,7 @@ function invalidateDataFolderCache(){
 }
 
 // ===================== APP VERSION & UPDATE =====================
-const APP_VERSION='10.35.37';
+const APP_VERSION='10.35.38';
 /* V10.35.13 版本回滚一致性守卫
  * 问题: 历史版本管理器只能下载旧 APK / 按 tag 部署旧网页, 但旧版网页/Service Worker
  *   缓存仍可能命中新版本资源, 造成"版本号回去了、界面/功能还是新的"或新旧模块混用;

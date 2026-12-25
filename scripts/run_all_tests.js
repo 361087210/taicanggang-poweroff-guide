@@ -50,6 +50,7 @@ const TEST_SUITES = [
   'test:logic',
   'test:runtime',
   'test:v103',
+  'test:v103538-cache-guard',
   'test:v104',
   'test:v105',
   'test:v106',
