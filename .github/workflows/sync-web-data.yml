@@ -95,7 +95,15 @@ jobs:
             exit 0
           fi
           git commit -m "chore: 自动同步数据 (web-data + vehicles_data + manifest) ($(date -u +%Y-%m-%dT%H:%M:%SZ))"
-          git push origin HEAD:main
+          # V10.35.40: 并发写 main 时 push 会被 fetch first 拒绝, rebase 后重试而非直接失败
+          for i in 1 2 3 4 5; do
+            if git push origin HEAD:main; then echo "已推送(第 $i 次)"; exit 0; fi
+            echo "::warning::推送被拒(第 $i 次), rebase 后重试"
+            sleep $((i * 3))
+            git fetch origin main -q
+            git pull --rebase --autostash -q origin main
+          done
+          echo "::error::推送重试 5 次仍失败"; exit 1
 
       # 恢复即自动关单: 失败 issue 不再需要人肉收尾
       - name: Close auto-filed failure issue on success

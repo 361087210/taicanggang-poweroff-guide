@@ -8,7 +8,8 @@ name: Media Hard Delete
 on:
   schedule:
     # 每 15 分钟消费一次；GitHub 定时任务高峰期可能顺延几分钟
-    - cron: '*/15 * * * *'
+    # V10.35.40: 与 web-data 镜像(整点 */15)错开 7 分钟触发, 减少同一 repo-write 队列排队
+    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
     inputs:
       probe:
@@ -170,6 +171,7 @@ jobs:
       - name: Commit media deletions
         if: ${{ !inputs.probe }}
         run: |
+          set -e
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add -A
@@ -177,5 +179,14 @@ jobs:
             echo "无变化, 跳过提交"
           else
             git commit -m "chore(media): 硬删除资源并从 COS/飞书/GitHub 同步清理"
-            git push
+            # V10.35.40: 并发写 main 时 push 会被 fetch first 拒绝, rebase 后重试而非直接失败
+            pushed=0
+            for i in 1 2 3 4 5; do
+              if git push; then echo "已推送(第 $i 次)"; pushed=1; break; fi
+              echo "::warning::推送被拒(第 $i 次), rebase 后重试"
+              sleep $((i * 3))
+              git fetch origin main -q
+              git pull --rebase --autostash -q origin main
+            done
+            if [ "$pushed" -ne 1 ]; then echo "::error::推送重试 5 次仍失败"; exit 1; fi
           fi
