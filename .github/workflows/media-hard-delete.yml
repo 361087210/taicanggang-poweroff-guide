@@ -187,7 +187,12 @@ jobs:
               echo "::warning::推送被拒(第 $i 次), rebase 后重试"
               sleep $((i * 3))
               git fetch origin main -q
-              git pull --rebase --autostash -q origin main
+              # 删除结果必须落库: 冲突处保留本次 run 的删除/清理改动(-X theirs 在 rebase 中即"我方")
+              git pull --rebase --autostash -q -X theirs origin main || {
+                git rebase --abort 2>/dev/null || true
+                git fetch origin main -q
+                git pull --rebase --autostash -q origin main || { git rebase --abort 2>/dev/null || true; git reset --hard origin/main; }
+              }
             done
             if [ "$pushed" -ne 1 ]; then echo "::error::推送重试 5 次仍失败"; exit 1; fi
           fi

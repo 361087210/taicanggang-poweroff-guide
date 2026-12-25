@@ -100,10 +100,16 @@ jobs:
           # V10.35.40: 并发写 main 时 push 会被 fetch first 拒绝, rebase 后重试而非直接失败
           for i in 1 2 3 4 5; do
             if git push origin HEAD:main; then echo "已推送(第 $i 次)"; exit 0; fi
-            echo "::warning::推送被拒(第 $i 次), rebase 后重试"
+            echo "::warning::推送被拒(第 $i 次), fetch+rebase 后重试"
             sleep $((i * 3))
             git fetch origin main -q
-            git pull --rebase --autostash -q origin main
+            # 数据文件与远端并发更新重叠时 rebase 会冲突: 本轮放弃推送即可,
+            # 下一轮 cron(≤15min)会按云端最新数据重新全量镜像, 不该因此判失败。
+            if ! git pull --rebase --autostash -q origin main; then
+              git rebase --abort 2>/dev/null || true
+              echo "::warning::rebase 冲突(并发镜像重叠), 放弃本次推送, 下一轮定时任务会补齐"
+              exit 0
+            fi
           done
           echo "::error::推送重试 5 次仍失败"; exit 1
 
