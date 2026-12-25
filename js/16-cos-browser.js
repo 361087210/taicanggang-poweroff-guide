@@ -444,7 +444,7 @@
     }
     var media;
     if (kind === 'photo') media = '<img src="' + esc(url) + '" alt="">';
-    else if (kind === 'video') media = '<video src="' + esc(url) + '" controls playsinline></video>';
+    else if (kind === 'video') media = '<video src="' + esc(url) + '" controls playsinline referrerpolicy="no-referrer"></video>';
     else media = '<div class="cos-preview-file">该类型不支持预览</div>';
 
     box.innerHTML = '' +

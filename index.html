@@ -2,6 +2,10 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
+<meta name="referrer" content="no-referrer">
+<!-- V10.35.39: COS 桶启用了防盗链(带 Referer 直接 403), 页面级统一不发 Referer;
+     否则资源库/网页端 <video> 拉 COS 直链会全量 403, 只有 App 的 file:// 场景才偶然能播 -->
+
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="refresh" content="0;url=./demo.html">
 <title>太仓港车辆断电指导</title>

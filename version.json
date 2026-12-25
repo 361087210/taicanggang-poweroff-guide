@@ -1,9 +1,11 @@
 {
-  "version": "10.35.38",
-  "versionCode": 103538,
+  "version": "10.35.39",
+  "versionCode": 103539,
   "apkSize": "17.0MB",
-  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.38/tcg_poweroff_v10.35.38.apk",
+  "downloadUrl": "https://github.com/361087210/taicanggang-poweroff-guide/releases/download/v10.35.39/tcg_poweroff_v10.35.39.apk",
   "releaseNotes": [
+    "【V10.35.39】资源库视频取链修复+防盗链Referer规避",
+    "【V10.35.39】COS端能播资源库不能播",
     "【V10.35.38】AI 修复流水线自动发版",
     "【V10.35.37】AI 修复流水线自动发版",
     "【V10.35.36】AI 修复流水线自动发版",

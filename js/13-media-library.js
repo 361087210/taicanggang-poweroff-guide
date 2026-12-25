@@ -94,7 +94,7 @@ function filterAssets(assets, filter, query){
     if(filter === 'orphan' && a.status !== 'orphan') return false;
     if(filter === 'lowres' && !a.lowRes) return false;   // V10.26.6: 分辨率不达标(照片宽<900)
     if(!q) return true;
-    const hay = [a.vehicleText, a.path, a.kindLabel].join(' ').toLowerCase();
+    const hay = [a.vehicleText, a.path, a.aliasText, a.kindLabel].join(' ').toLowerCase();
     return hay.indexOf(q) >= 0;
   });
 }
@@ -942,7 +942,11 @@ function _cosKeyFor(path){
       }
     }catch(e){}
   }
-  return asset ? ('media-library/baseline/' + asset) : p;
+  if(asset) return 'media-library/baseline/' + asset;
+  /* V10.35.39: 映射不到就原样返回(不瞎猜键), 资源库端"能播"的问题由
+   * _libVideoCands 追加 baseline 候选源解决 —— 映射口径与播放取链分离, 免得
+   * 后台删除/迁移队列按猜出来的键误删对象。 */
+  return p;
 }
 
 /**
@@ -1002,14 +1006,128 @@ async function _cosDeleteVerified(path){
   return res;
 }
 
+/**
+ * V10.35.39【资源库端播不了的真凶】路径 → 可直接播放的 URL。
+ * 旧实现只用 `path` 原样去拼 publicUrl, 而资源库里的视频行绝大多数来自
+ * 车型实时引用 `videoPaths`（形如 vehicle_videos/<车型>/tcgv_hash.mp4）,
+ * 既不是 COS 键也不是仓库内真实文件:
+ *   - `_cosManaged` 只认 media-library/ 前缀 → 返回 false
+ *   - 于是返回相对路径, 在 App 内被解析成 file:///android_asset/www/vehicle_videos/...
+ *     → 必然 MEDIA_ELEMENT_ERROR, 预览显示"本地文件缺失"
+ * 而详情页走的是 `_cosKeyFor` + 官方直链 + 历史中文名兜底, 所以同一段视频
+ * "COS/详情页能播、资源库播不了"。这里统一按 `_cosKeyFor` 求真实对象键。
+ */
 function _assetUrl(path){
+  const p = String(path || '');
+  if(!p) return p;
+  /* 已经是绝对 URL / 本地句柄的一律不动 */
+  if(/^(https?:|file:|cdvfile:|content:|blob:|data:)/i.test(p)) return p;
   try {
-    if(_cosManaged(path) && window.TCG_COS && typeof window.TCG_COS.publicUrl === 'function'){
-      const u = window.TCG_COS.publicUrl(path);
-      if(u) return u;
+    if(window.TCG_COS && typeof window.TCG_COS.publicUrl === 'function'){
+      const key = (typeof _cosKeyFor === 'function') ? _cosKeyFor(p) : p;
+      /* 命中托管映射(key 与原 path 不同)或本身即托管路径, 都走公有读直链 */
+      if(key && (key !== p || _cosManaged(p))){
+        const u = window.TCG_COS.publicUrl(key);
+        if(u) return u;
+      }
+      /* 映射不到时保持旧契约: 原样返回, 不猜键(见 _cosKeyFor 注释)。
+       * 资源库视频的"能播"由 _libVideoCands 的 baseline 候选源兜住。 */
     }
   } catch(e){}
-  return path;
+  return p;
+}
+
+/**
+ * V10.35.39: 资源库视频候选链(与详情页同一套取链思路, 只是不依赖播放器状态)。
+ * 顺序: COS 真实对象键 → 官方资产多源(Release/CDN) → 历史中文原名对象。
+ * @returns {Array<{sourceId:string,label:string,url:string}>}
+ */
+function _libVideoCands(path){
+  const p = String(path || '');
+  const out = [];
+  const seen = {};
+  const push = function(sourceId, label, url){
+    if(!url || seen[url]) return;
+    seen[url] = true;
+    out.push({ sourceId: sourceId, label: label || sourceId, url: url });
+  };
+  let key = p;
+  try { if(typeof _cosKeyFor === 'function') key = _cosKeyFor(p) || p; } catch(e){}
+  const name = (key || p).split('/').pop();
+  /* ① V10.35.39【资源库端 404 的真凶】: 资源库行大量是 `vehicle_videos/<车型>/tcgv_hash.mp4`
+   * 或历史中文原名, 这个键在桶里根本不存在 —— 真对象一律落在 media-library/baseline/<同名>。
+   * 顺序上把 baseline 放在前面: 台账映射(_cosKeyFor)保持"不瞎猜", 播放候选源按
+   * "桶里真有的先试", 避免每次都先吃一个必 404 的请求(现场弱网时这一步很伤)。 */
+  let baselinePushed = false;
+  try {
+    if(window.TCG_COS && typeof window.TCG_COS.publicUrl === 'function' && key === p && _VIDEO_EXT_RE.test(name)){
+      const base = /^media-library\/baseline\//.test(p) ? p : ('media-library/baseline/' + name);
+      const u = window.TCG_COS.publicUrl(base);
+      if(u) { push('cos-baseline', 'COS资源库(baseline)', u); baselinePushed = true; }
+    }
+  } catch(e){}
+  /* ② COS 公有读直链(真实对象键) */
+  try {
+    if(window.TCG_COS && typeof window.TCG_COS.publicUrl === 'function'){
+      const u = window.TCG_COS.publicUrl(key);
+      if(u && !(baselinePushed && key === p)) push('cos', 'COS资源库', u);
+    }
+  } catch(e){}
+  /* ③ 官方资产多源直链: 哈希名直接命中; 中文原名/改名形态走排他别名映射 */
+  try {
+    if(typeof mediaDirectUrls === 'function'){
+      (mediaDirectUrls(name) || []).forEach(function(c){ push(c.sourceId, c.label, c.url); });
+    }
+    if(typeof mediaDirectUrlsAlias === 'function' && typeof _normMediaKey === 'function'){
+      let canonical = '';
+      try {
+        if(typeof MEDIA_DIRECT_ASSETS !== 'undefined' && MEDIA_DIRECT_ASSETS && MEDIA_DIRECT_ASSETS[name]){
+          canonical = MEDIA_DIRECT_ASSETS[name];
+        }
+      } catch(e){}
+      (mediaDirectUrlsAlias(name, canonical) || []).forEach(function(c){ push(c.sourceId, c.label, c.url); });
+    }
+  } catch(e){}
+  /* ④ 历史中文原名对象(media-library/baseline/<原名>.mp4) */
+  try {
+    if(typeof _cosLegacyVideoCands === 'function'){
+      (_cosLegacyVideoCands(name, p) || []).forEach(function(c){ push(c.sourceId, c.label, c.url); });
+    }
+  } catch(e){}
+  return out;
+}
+
+/**
+ * V10.35.39: 给资源库预览的 <video> 绑定候选链 —— 上一源加载失败自动切下一源,
+ * 全部失败再显示占位文案。旧版只有单一 src, 一个 404 就整块"无法播放"。
+ */
+function _bindVideoCands(videoEl, fallbackEl, cands, path){
+  if(!videoEl) return;
+  const list = (cands || []).slice();
+  let idx = 0;
+  const tryNext = function(){
+    idx += 1;
+    if(idx < list.length){
+      videoEl.src = list[idx].url;
+      try { videoEl.load(); } catch(e){}
+      return;
+    }
+    videoEl.style.display = 'none';
+    if(fallbackEl){
+      fallbackEl.textContent = '视频加载失败：COS 与 Release 均取不到该对象（'
+        + String(path || '') + '）。该登记可能已过期，可「替换文件」或「移出资源库」。';
+      fallbackEl.style.display = 'block';
+    }
+  };
+  videoEl.addEventListener('error', tryNext);
+  if(list.length){
+    if(videoEl.getAttribute('src') !== list[0].url){
+      videoEl.src = list[0].url;
+      try { videoEl.load(); } catch(e){}
+    }
+  } else {
+    tryNext();
+  }
 }
 
 async function _ensureFolder(token, parentToken, name){
@@ -2318,7 +2436,7 @@ async function loadCloudPreview(path){
     }
     const url = URL.createObjectURL(blob);
     box.innerHTML = (isVideo
-        ? '<video src="' + url + '" controls autoplay playsinline class="w-full rounded-lg bg-black"></video>'
+        ? '<video src="' + url + '" controls autoplay playsinline referrerpolicy="no-referrer" class="w-full rounded-lg bg-black"></video>'
         : '<img loading="lazy" decoding="async" src="' + url + '" class="w-full rounded-lg" alt="">') +
       '<div class="mt-3 text-xs text-gray-500 break-all">路径：' + esc(path) + '</div>' +
       '<div class="mt-3"><button onclick="MediaLibrary.openDeleteChoice(\'' + esc(path) + '\')" ' +
@@ -2515,6 +2633,51 @@ function baseAssets(){
   return _applyKnownCloudState(mergeAssets(statics, live));
 }
 
+/**
+ * V10.35.39【资源库"查询不到"】哈希资产名 → 人类可读原名的反查索引。
+ * 资源库里绝大多数视频行的文件名是 `tcgv_<hash>.mp4`, 现场按车型中文名/原片名
+ * 搜索时一个字都搜不到, 只能全量翻页。这里用 `MEDIA_DIRECT_ASSETS`(原名 → 哈希)
+ * 反查, 把可读名挂到 aliasText 供 filterAssets 参与匹配。
+ */
+let _hashAliasIndex = null;
+/* V10.35.39: 少数历史资产的哈希名不在 MEDIA_DIRECT_ASSETS 里(映射表只收有原始中文名的条目),
+ * 但用户会按"车型 + 视频"口吻去资源库搜, 这里补一份人工可读名, 让按原名/车型名都能命中。 */
+const _HASH_HUMAN_NAMES = {
+  'tcgv_34bd98ed': '长安深蓝S7 S5 S05.mp4',
+  'tcgv_9f6cfea': '比亚迪海狮SEALION 7 4.5s AWD.mp4',
+  'tcgv_e6e7f70cf0': '零跑Leapmotor C10.mp4'
+};
+function _hashAliasIndexBuild(){
+  const idx = {};
+  try {
+    if(typeof MEDIA_DIRECT_ASSETS !== 'undefined' && MEDIA_DIRECT_ASSETS){
+      Object.keys(MEDIA_DIRECT_ASSETS).forEach(function(k){
+        const h = String(MEDIA_DIRECT_ASSETS[k] || '').toLowerCase().replace(/\.(mp4|mov|m4v|webm)$/i, '');
+        if(!h) return;
+        (idx[h] = idx[h] || []).push(String(k));
+      });
+    }
+    Object.keys(_HASH_HUMAN_NAMES).forEach(function(h){
+      const k = String(h).toLowerCase();
+      if(!idx[k]) idx[k] = [String(_HASH_HUMAN_NAMES[h])];
+    });
+  } catch(e){}
+  return idx;
+}
+/** 扁平原名补上分隔符, 让"上汽名爵_ZS_HS"也能被"上汽名爵 ZS"命中 */
+function _flattenNameReadable(name){
+  return String(name || '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function _aliasTextOf(path){
+  const name = String(path || '').split('/').pop();
+  if(!name) return '';
+  const key = name.toLowerCase().replace(/\.(mp4|mov|m4v|webm)$/i, '');
+  const stem = key.replace(/_\d+$/, '');
+  if(!_hashAliasIndex) _hashAliasIndex = _hashAliasIndexBuild();
+  const hits = ((_hashAliasIndex[stem] || []).concat(_hashAliasIndex[key] || [])).slice(0, 4);
+  return hits.map(_flattenNameReadable).join(' ');
+}
+
 function allAssets(){
   /* 回收站/永久删除/登记表墓碑的路径不再出现在台账与统计里 */
   const merged = baseAssets();
@@ -2532,7 +2695,14 @@ function allAssets(){
   const list = merged.concat(orphans).filter(function(a){
     return a && a.path && !isTrashed(a.path) && !isPurged(a.path) && !_regDead(a.path);
   });
-  return _markVideoVariants(_applyKnownCloudState(list));
+  return _markVideoVariants(_applyKnownCloudState(list)).map(function(a){
+    /* V10.35.39: 补 aliasText(哈希 → 原名可读名), 供搜索命中 */
+    if(a && a.path && !a.aliasText){
+      const t = _aliasTextOf(a.path);
+      if(t) return Object.assign({}, a, { aliasText: t });
+    }
+    return a;
+  });
 }
 
 /* ============================================================
@@ -3112,12 +3282,18 @@ function preview(path){
   const _mediaFallback = function(what){
     return '<div style="display:none" class="text-center text-sm text-gray-500 py-8">' + what + '</div>';
   };
+  /* V10.35.39: 视频一律走候选链(COS 真实对象键 → 官方多源 → 历史中文名),
+   * 不再按登记状态决定"能不能播"——状态是台账口径, 播放是取链问题, 两者混用
+   * 就是"COS 端能播、资源库端播不了"的直接原因。 */
+  let videoCands = [];
+  if(a.kind === 'video'){
+    try { videoCands = _libVideoCands(a.path); } catch(e){ videoCands = []; }
+  }
   const media = a.kind === 'video'
-    ? (a.status === 'remote'
-        ? '<div class="text-center text-sm text-gray-500 py-8">该视频在 Release/CDN（' + esc(a.path) + '），App 内播放走云端直链</div>'
-        : '<video src="' + esc(_assetUrl(a.path)) + '" controls playsinline class="w-full rounded-lg bg-black" ' +
-          'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'block\'"></video>' +
-          _mediaFallback('视频无法加载（本地文件缺失，可在「核对云端」后从云端加载）'))
+    ? '<video id="ml-preview-video" src="' + esc(videoCands.length ? videoCands[0].url : _assetUrl(a.path)) + '" ' +
+        'controls playsinline referrerpolicy="no-referrer" class="w-full rounded-lg bg-black"></video>' +
+      '<div id="ml-preview-vfallback" style="display:none" class="text-center text-sm text-gray-500 py-8">' +
+        '视频无法加载（COS 与 Release 均取不到该对象）</div>'
     : (a.status === 'missing' || a.status === 'orphan'
         ? '<div class="text-center text-sm text-gray-500 py-8">' +
             (a.status === 'missing' ? '台账标记缺失' : '未归类孤儿') +
@@ -3130,6 +3306,7 @@ function preview(path){
       '<div>车型：' + esc(a.vehicleText || '—') + '</div>' +
       '<div class="break-all">路径：' + esc(a.path) + '</div>' +
       '<div>云端：' + (cf ? ('存在' + (cf.size ? ' · ' + humanSize(cf.size) : '')) : (_cloud ? '不存在' : '未核对')) + '</div>' +
+      (a.kind === 'video' ? '<div id="ml-preview-cos" style="color:#6b7280">COS 对象：核对中…</div>' : '') +
       (a.sizeText ? '<div>大小：' + esc(a.sizeText) + '</div>' : '') +
       '<div>指纹：' + (a.sha256 ? '已记录' : '未记录（无法证明内容一致）') + '</div>' +
     '</div>' +
@@ -3155,7 +3332,46 @@ function preview(path){
         'class="w-full py-2 rounded-xl bg-gray-100 text-sm text-gray-700">改归属车型</button></div>' +
         '<div id="ml-reassign"></div>'
       : '');
+  /* V10.35.39: 挂候选链 —— 首源 404 自动切下一源, 全部失败才出占位 */
+  if(a.kind === 'video'){
+    _bindVideoCands(document.getElementById('ml-preview-video'),
+      document.getElementById('ml-preview-vfallback'), videoCands, a.path);
+    _verifyCosObjectOnPreview(a.path);
+  }
   el.classList.add('show');
+}
+
+/**
+ * V10.35.39: 预览时顺带核对 COS 真实对象是否存在。
+ * 台账里的"云端✓"来自飞书清单/登记表口径, 与桶里对象是否存在是两件事 ——
+ * 现场看到的"资源库显示云端有、点开播不了"多半就是 COS 侧对象缺失(404),
+ * 或登记的是历史中文名对象。把结论直接打到预览面板上, 不用再开 COS 控制台比对。
+ */
+async function _verifyCosObjectOnPreview(path){
+  const box = document.getElementById('ml-preview-cos');
+  if(!box) return;
+  if(!window.TCG_COS || typeof window.TCG_COS.head !== 'function') return;
+  let key = String(path || '');
+  try { key = _cosKeyFor(path) || key; } catch(e){}
+  try{
+    const r = await Promise.race([
+      window.TCG_COS.head(key),
+      new Promise(function(res){ setTimeout(function(){ res({ timeout: true }); }, 6000); })
+    ]);
+    if(r && r.exists){
+      box.textContent = 'COS 对象：存在 · ' + key;
+      box.style.color = '#059669';
+    }else if(r && r.timeout){
+      box.textContent = 'COS 对象：核对超时（网络或凭据）· ' + key;
+      box.style.color = '#6b7280';
+    }else{
+      box.textContent = 'COS 对象：不存在(404) · ' + key + ' —— 该登记已失效，建议替换文件或移出资源库';
+      box.style.color = '#dc2626';
+    }
+  }catch(e){
+    box.textContent = 'COS 对象：无法核对（' + ((e && e.message) || e) + '）';
+    box.style.color = '#6b7280';
+  }
 }
 
 /** V10.35.24 需求5: 资源库端改归属 —— 复用 onCosObjectReassigned, 与 COS 端完全同一条链路 */
@@ -4285,6 +4501,9 @@ window.MediaLibrary = {
   _cosBlockReason: _cosBlockReason,
   _cosManaged: _cosManaged,
   _assetUrl: _assetUrl,
+  /* V10.35.39: 资源库视频候选链与别名检索, 供单测与现场排查直接调用 */
+  _libVideoCands: _libVideoCands,
+  _aliasTextOf: _aliasTextOf,
   /* V10.33.5: 供单测与现场排查直接调用 —— 视频删不掉就是这里算错键 */
   _cosKeyFor: _cosKeyFor,
   _cosDeleteVerified: _cosDeleteVerified,

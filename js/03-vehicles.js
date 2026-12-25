@@ -111,6 +111,7 @@ function _grabVideoThumb(src, cb){
     v.muted = true;
     v.playsInline = true;
     v.crossOrigin = 'anonymous';
+    v.referrerPolicy = 'no-referrer';   /* V10.35.39: COS 桶配了防盗链, 带来源页面 Referer 会 403 */
     v.setAttribute('muted','');
     v.style.position = 'absolute';
     v.style.width = '1px';
@@ -237,14 +238,14 @@ function mediaThumbBox(path, o){
     if(/^data:video\//i.test(real)) real = '';   // 未上云的 base64 视频不喂给 video 标签(会整段解码)
     var attr = real ? (' data-vthumb="' + esc(real) + '"') : '';
     return '<div class="' + boxCls + '">' +
-      '<img src="' + cover + '" alt="' + esc(title || '视频封面') + '" class="' + imgCls + '"' + attr + ' loading="lazy" decoding="async">' +
+      '<img src="' + cover + '" alt="' + esc(title || '视频封面') + '" class="' + imgCls + '"' + attr + ' referrerpolicy="no-referrer" loading="lazy" decoding="async">' +
       '<span class="absolute inset-0 flex items-center justify-center"><svg viewBox="0 0 24 24" class="w-5 h-5 text-white drop-shadow" fill="currentColor"><polygon points="9,6 19,12 9,18"/></svg></span>' +
       '</div>';
   }
   var src = path;
   try{ if(typeof mediaPhotoSrc === 'function') src = mediaPhotoSrc(path) || path; }catch(e){}
   return '<div class="' + boxCls + '">' +
-    '<img src="' + esc(src) + '" data-src="' + esc(path) + '" alt="' + esc(title || '图片') + '" class="' + imgCls + '" loading="lazy" decoding="async" onerror="thumbImgError(this)">' +
+    '<img src="' + esc(src) + '" data-src="' + esc(path) + '" alt="' + esc(title || '图片') + '" class="' + imgCls + '" referrerpolicy="no-referrer" loading="lazy" decoding="async" onerror="thumbImgError(this)">' +
     '</div>';
 }
 
