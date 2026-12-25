@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-24T17:38:10.949Z",
+  "generatedAt": "2026-12-25T08:46:06.142Z",
   "qiniu": {
     "bucket": "tcg-media",
     "cdnBase": "",
@@ -575,8 +575,8 @@
         },
         {
           "fileName": "tcgv_ac4b41ffc4.mp4",
-          "sha256": "ceee1132fec9b9ebc38f7be92fb616072d0b603dc13cecab8120cf770c3628ae",
-          "size": 7993852,
+          "sha256": "ac4b41ffc40960cf67cd36ba5669e03e251ad5981b1fb1ce3f4131d7ddc7d997",
+          "size": 3100111,
           "mime": "video/mp4",
           "qiniuKey": "",
           "releaseAsset": "tcgv_ac4b41ffc4.mp4"
@@ -649,8 +649,8 @@
       "videos": [
         {
           "fileName": "tcgv_592deb3e23.mp4",
-          "sha256": "4b659a3ae1fb3142d095f042cfc5cd3ca9f86598158395e55e3146ad12371059",
-          "size": 14411173,
+          "sha256": "32ec41c62d37396d0a78f5b33548c356035228b47c89240db67beee37110c647",
+          "size": 7201448,
           "mime": "video/mp4",
           "qiniuKey": "",
           "releaseAsset": "tcgv_592deb3e23.mp4"
@@ -686,16 +686,16 @@
       "videos": [
         {
           "fileName": "tcgv_24411bae03.mp4",
-          "sha256": "9e6c15f2fde867670754e6d683d043d3a0b2dd06264b3d124aee1435be2a9189",
-          "size": 21088175,
+          "sha256": "0badf3e31731d129061e983256938a23e629855e516a9e97f0f45b2a1eef873a",
+          "size": 7238689,
           "mime": "video/mp4",
           "qiniuKey": "",
           "releaseAsset": "tcgv_24411bae03.mp4"
         },
         {
           "fileName": "tcgv_ad959cdfbe.mp4",
-          "sha256": "7d1de55e9e2eba8652a52f79cae45e159ab0cf8fc8f144c5a016d07f1d578443",
-          "size": 6358330,
+          "sha256": "ad959cdfbef2d7214af6783e64e30cd29cbb9e71a0f228848ad38d1b57157a58",
+          "size": 2391946,
           "mime": "video/mp4",
           "qiniuKey": "",
           "releaseAsset": "tcgv_ad959cdfbe.mp4"
@@ -731,8 +731,8 @@
       "videos": [
         {
           "fileName": "tcgv_5f94195e59.mp4",
-          "sha256": "865d1292e8c7b530c0979f1492a19c862bed4ce7939b936183c09d6b31bfd41f",
-          "size": 15592743,
+          "sha256": "42d92d9fb1219bd6b2a8b6307d988e7c7565739e1ea1898f95ca91adeb2fc3ca",
+          "size": 6503700,
           "mime": "video/mp4",
           "qiniuKey": "",
           "releaseAsset": "tcgv_5f94195e59.mp4"
@@ -1154,8 +1154,8 @@
       "videos": [
         {
           "fileName": "tcgv_f543b57fde.mp4",
-          "sha256": "22e5affadff0c85f603ed0692ac880662c6f1fdfbd47950cd22e22aa9b09d1f5",
-          "size": 15139376,
+          "sha256": "b348d820f618e720877ea5e5c853e3a383732d70547d3cd286425d3709bb99d7",
+          "size": 6333627,
           "mime": "video/mp4",
           "qiniuKey": "",
           "releaseAsset": "tcgv_f543b57fde.mp4"
@@ -1233,8 +1233,8 @@
       "videos": [
         {
           "fileName": "tcgv_2390f2570f.mp4",
-          "sha256": "1a79b1c84505a4cf8f84e942ba6458eb776d3bdde1a12fdd6543e78387ee64cb",
-          "size": 13633149,
+          "sha256": "1a75db222eae1167c4314aa77dabccc7a73cbbbf28c1888d6b04c242b7ccb86d",
+          "size": 11585321,
           "mime": "video/mp4",
           "qiniuKey": "",
           "releaseAsset": "tcgv_2390f2570f.mp4"
