@@ -51,7 +51,7 @@ const TEST_SUITES = [
   'test:runtime',
   'test:v103',
   'test:v103538-cache-guard',
-  'test:v103539-library-play', 'test:v103539-referrer-guard',
+  'test:v103539-library-play', 'test:v103539-referrer-guard', 'test:v103539-library-ui-cover',
   'test:v104',
   'test:v105',
   'test:v106',
