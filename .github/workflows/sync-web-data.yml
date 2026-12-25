@@ -18,6 +18,11 @@ permissions:
   # 失败自动登记 issue / 成功自动关闭, 需要 issues: write
   issues: write
 
+# V10.35.40: 所有会写 main 的自动化统一串行, 避免并发 push 触发 `fetch first` 非快进拒绝
+concurrency:
+  group: repo-write
+  cancel-in-progress: false
+
 jobs:
   sync:
     runs-on: ubuntu-latest
