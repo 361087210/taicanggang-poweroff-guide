@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T08:46:06.142Z",
+  "generatedAt": "2026-12-26T05:38:31.006Z",
   "qiniu": {
     "bucket": "tcg-media",
     "cdnBase": "",
@@ -36,16 +36,7 @@
           "qiniuKey": ""
         }
       ],
-      "videos": [
-        {
-          "fileName": "tcgv_31d9a7e1f6.mp4",
-          "sha256": "dde8dff0afd0116171c2b98cf5053436bf9da240daddcb5ad56a2138aaffbcbc",
-          "size": 8644005,
-          "mime": "video/mp4",
-          "qiniuKey": "",
-          "releaseAsset": "tcgv_31d9a7e1f6.mp4"
-        }
-      ]
+      "videos": []
     },
     {
       "id": 2,
@@ -101,7 +92,16 @@
           "qiniuKey": ""
         }
       ],
-      "videos": []
+      "videos": [
+        {
+          "fileName": "tcgv_31d9a7e1f6.mp4",
+          "sha256": "dde8dff0afd0116171c2b98cf5053436bf9da240daddcb5ad56a2138aaffbcbc",
+          "size": 8644005,
+          "mime": "video/mp4",
+          "qiniuKey": "",
+          "releaseAsset": "tcgv_31d9a7e1f6.mp4"
+        }
+      ]
     },
     {
       "id": 4,
@@ -1593,27 +1593,55 @@
     },
     {
       "id": 54,
-      "display": "奇瑞欧萌达OMODA-5",
+      "display": "奇瑞欧萌达OMODA-5-HEV",
       "photos": [
         {
-          "fileName": "image112.jpeg",
-          "sha256": "6ed55978e9cbb3441d23b5c8bb30f79574f996894091e87f9c1d21164ed630f4",
-          "size": 43979,
+          "fileName": "奇瑞欧萌达OMODA-5_p2_beed8d05.jpeg",
+          "sha256": "",
+          "size": 0,
           "mime": "image/jpeg",
           "qiniuKey": ""
         },
         {
-          "fileName": "image113.jpeg",
-          "sha256": "740c6b27cbbe4b6f360644efeb93adf7a7e6283938beb99f88ab9c9447a44624",
-          "size": 37156,
+          "fileName": "奇瑞欧萌达OMODA-5_p3_ed5a088.jpeg",
+          "sha256": "",
+          "size": 0,
           "mime": "image/jpeg",
           "qiniuKey": ""
         },
         {
-          "fileName": "image114.png",
-          "sha256": "b9c29c4c9e885f98cef2d3bf6e309a946330d77a87af8432f2fdf491464d8582",
-          "size": 369269,
-          "mime": "image/png",
+          "fileName": "奇瑞欧萌达OMODA-5_p4_8c95ca77.jpeg",
+          "sha256": "",
+          "size": 0,
+          "mime": "image/jpeg",
+          "qiniuKey": ""
+        },
+        {
+          "fileName": "奇瑞欧萌达OMODA-5_p5_54c6ff86.jpeg",
+          "sha256": "",
+          "size": 0,
+          "mime": "image/jpeg",
+          "qiniuKey": ""
+        },
+        {
+          "fileName": "奇瑞欧萌达OMODA-5_p6_37551aeb.jpeg",
+          "sha256": "",
+          "size": 0,
+          "mime": "image/jpeg",
+          "qiniuKey": ""
+        },
+        {
+          "fileName": "奇瑞欧萌达OMODA-5_p6_4d0c8bb4.jpeg",
+          "sha256": "",
+          "size": 0,
+          "mime": "image/jpeg",
+          "qiniuKey": ""
+        },
+        {
+          "fileName": "奇瑞欧萌达OMODA-5-HEV_p7_7ca8dd32.jpeg",
+          "sha256": "",
+          "size": 0,
+          "mime": "image/jpeg",
           "qiniuKey": ""
         }
       ],
@@ -3863,27 +3891,6 @@
         53
       ]
     },
-    "6ed55978e9cbb3441d23b5c8bb30f79574f996894091e87f9c1d21164ed630f4": {
-      "qiniuKey": "",
-      "releaseAsset": "",
-      "vehicleIds": [
-        54
-      ]
-    },
-    "740c6b27cbbe4b6f360644efeb93adf7a7e6283938beb99f88ab9c9447a44624": {
-      "qiniuKey": "",
-      "releaseAsset": "",
-      "vehicleIds": [
-        54
-      ]
-    },
-    "b9c29c4c9e885f98cef2d3bf6e309a946330d77a87af8432f2fdf491464d8582": {
-      "qiniuKey": "",
-      "releaseAsset": "",
-      "vehicleIds": [
-        54
-      ]
-    },
     "68f4a7846563d104437736e79802940717f4135a8432fb4f1ab0a7d9bc36c226": {
       "qiniuKey": "",
       "releaseAsset": "",
@@ -4432,8 +4439,8 @@
   },
   "stats": {
     "vehicleCount": 100,
-    "photoCount": 274,
+    "photoCount": 278,
     "videoCount": 48,
-    "totalBytes": 21911803
+    "totalBytes": 21461399
   }
 }

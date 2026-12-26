@@ -1,4 +1,4 @@
-// 飞书云端同步于 2026-12-25T15:32:45.996Z
+// 飞书云端同步于 2026-12-26T05:21:54.828Z
 window.VEHICLES = [
   {
     "id": 1,
@@ -42,10 +42,8 @@ window.VEHICLES = [
       "",
       ""
     ],
-    "videos": 1,
-    "videoPaths": [
-      "vehicle_videos/比亚迪海豚DOLPHIN(低配)/tcgv_31d9a7e1f6.mp4"
-    ]
+    "videos": 0,
+    "videoPaths": []
   },
   {
     "id": 2,
@@ -136,8 +134,10 @@ window.VEHICLES = [
       ""
     ],
     "keyPhotoRemark": "",
-    "videos": 0,
-    "videoPaths": []
+    "videos": 1,
+    "videoPaths": [
+      "vehicle_videos/比亚迪海豚DOLPHIN(低配)/tcgv_31d9a7e1f6.mp4"
+    ]
   },
   {
     "id": 4,
@@ -2331,7 +2331,7 @@ window.VEHICLES = [
     "brand": "奇瑞",
     "series": "欧萌达",
     "config": "标准",
-    "display": "奇瑞欧萌达OMODA-5",
+    "display": "奇瑞欧萌达OMODA-5-HEV",
     "size": "",
     "powerType": "混动",
     "position": "后备箱盖板下方",
@@ -2351,23 +2351,35 @@ window.VEHICLES = [
       "2.确认断电无误后放置于车内中控台。"
     ],
     "remarks": "",
-    "photos": 3,
+    "photos": 7,
     "photoPaths": [
-      "vehicle_images/奇瑞欧萌达OMODA-5/image112.jpeg",
-      "vehicle_images/奇瑞欧萌达OMODA-5/image113.jpeg",
-      "vehicle_images/奇瑞欧萌达OMODA-5/image114.png"
+      "vehicle_images/奇瑞欧萌达OMODA-5/奇瑞欧萌达OMODA-5_p2_beed8d05.jpeg",
+      "vehicle_images/奇瑞欧萌达OMODA-5/奇瑞欧萌达OMODA-5_p3_ed5a088.jpeg",
+      "vehicle_images/奇瑞欧萌达OMODA-5/奇瑞欧萌达OMODA-5_p4_8c95ca77.jpeg",
+      "vehicle_images/奇瑞欧萌达OMODA-5/奇瑞欧萌达OMODA-5_p5_54c6ff86.jpeg",
+      "vehicle_images/奇瑞欧萌达OMODA-5/奇瑞欧萌达OMODA-5_p6_37551aeb.jpeg",
+      "vehicle_images/奇瑞欧萌达OMODA-5/奇瑞欧萌达OMODA-5_p6_4d0c8bb4.jpeg",
+      "vehicle_images/奇瑞欧萌达OMODA-5-HEV/奇瑞欧萌达OMODA-5-HEV_p7_7ca8dd32.jpeg"
     ],
     "photoSections": [
       "exterior",
       "exterior",
-      "exterior"
+      "exterior",
+      "exterior",
+      "exterior",
+      "key",
+      "position"
     ],
     "photoLabels": [
-      "",
-      "",
-      ""
+      "车头",
+      "侧面",
+      "车尾",
+      "尾标",
+      "尾标",
+      "车钥匙",
+      "断电位置"
     ],
-    "keyPhotoRemark": "",
+    "keyPhotoRemark": "2把遥控钥匙2把机械钥匙",
     "videos": 1,
     "videoPaths": [
       "vehicle_videos/奇瑞欧萌达OMODA-5/tcgv_6f0841a530.mp4"
@@ -4233,11 +4245,11 @@ window.VEHICLES = [
       "车尾",
       "尾标",
       "尾标",
-      "",
-      "",
-      "",
-      "",
-      "",
+      "车尾",
+      "尾标",
+      "侧面",
+      "尾标",
+      "车头",
       "断电位置"
     ],
     "keyPhotoRemark": "",

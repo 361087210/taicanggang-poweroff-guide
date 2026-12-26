@@ -80,9 +80,17 @@
       "role": "admin",
       "status": "active",
       "created": "2026/12/19"
+    },
+    {
+      "id": 1798247170684,
+      "name": "波*",
+      "linkKey": "22d7d2b046d1c7bda0aa1c0b6f8d84e47b5586c24aa2f64b33cc3e6c7f4344a0",
+      "role": "user",
+      "status": "active",
+      "created": "2026/12/26"
     }
   ],
-  "timestamp": "2026-12-25T15:29:30.845Z",
+  "timestamp": "2026-12-26T04:46:49.384Z",
   "sanitized": true,
   "fieldAllowlist": [
     "id",
